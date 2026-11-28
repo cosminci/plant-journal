@@ -95,8 +95,8 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       seedPlant(resource.dataSource, id = "p2")
       val dormancy = SqliteDormancyStore.make(resource.connection.transactor)
       val plant    = PlantId("p1")
-      val period   = DormancyPeriod(DormancyPeriodId("winter"), date, maybeEndedAt = None)
-      val closed   = period.copy(maybeEndedAt = Some(date.plusSeconds(5)))
+      val period   = DormancyPeriod(DormancyPeriodId("winter"), java.time.LocalDate.of(2026, 1, 1), maybeEndedAt = None)
+      val closed   = period.copy(maybeEndedAt = Some(period.startedAt.plusDays(1)))
       assertEquals(dormancy.insertPeriod(plant, period), Right(()))
       assert(dormancy.insertPeriod(plant, period).isLeft)
       assertEquals(dormancy.listPeriods(plant), Right(Vector(period)))
@@ -111,6 +111,30 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       assertEquals(dormancy.insertPeriod(otherPlant, historical), Right(()))
       assertEquals(dormancy.listPeriods(otherPlant), Right(Vector(historical)))
 
+  test("migrates existing periods to UTC dates without changing IDs or closing open periods"):
+    Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
+      val source = connection.dataSource
+      val _      = Flyway.configure().dataSource(source).target("3").load().migrate()
+      val plant  = PlantId("p1")
+      seedPlant(source, id = plant.value)
+      execute(
+        source,
+        "insert into dormancy_period values (?, ?, ?, ?)",
+        "closed",
+        plant.value,
+        "2025-12-30T15:00:00Z",
+        "2025-12-31T23:59:59.999999999Z"
+      )
+      execute(source, "insert into dormancy_period values (?, ?, ?, null)", "open", plant.value, "2025-12-31T23:59:59.999999999Z")
+      val _        = Flyway.configure().dataSource(source).load().migrate()
+      val end      = java.time.LocalDate.of(2025, 12, 31)
+      val expected = Vector(
+        DormancyPeriod(DormancyPeriodId("closed"), end.minusDays(1), Some(end)),
+        DormancyPeriod(DormancyPeriodId("open"), end, maybeEndedAt = None)
+      )
+      val migrated = SqliteDormancyStore.make(connection.transactor).listPeriods(plant)
+      assertEquals(migrated, Right(expected))
+
   test("reports an incomplete backfill and unavailable tables"):
     Using.resource(storeResource): resource =>
       val source   = resource.dataSource
@@ -121,7 +145,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       assertEquals(resource.plantStore.listActivePlants().left.map(_.getMessage), Left("missing plant registration timestamp"))
       execute(source, "drop table dormancy_period")
       assert(dormancy.listPeriods(plant).isLeft)
-      val period = DormancyPeriod(DormancyPeriodId("winter"), date, maybeEndedAt = None)
+      val period = DormancyPeriod(DormancyPeriodId("winter"), java.time.LocalDate.of(2026, 1, 1), maybeEndedAt = None)
       assert(dormancy.updatePeriods(plant, cats.data.NonEmptyList.one(period)).isLeft)
       execute(source, "drop table operation")
       assert(resource.plantStore.readWaterings(plant, unbounded, 20).isLeft)

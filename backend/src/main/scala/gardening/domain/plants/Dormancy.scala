@@ -1,18 +1,21 @@
 package gardening.domain.plants
 
 import cats.data.NonEmptyList
-import java.time.Instant
+import java.time.{Instant, LocalDate, ZoneOffset}
 
 opaque type DormancyPeriodId = String
 object DormancyPeriodId:
   def apply(value: String): DormancyPeriodId         = value
   extension (id: DormancyPeriodId) def value: String = id
 
-final case class DormancyPeriod(id: DormancyPeriodId, startedAt: Instant, maybeEndedAt: Option[Instant])
+final case class DormancyPeriod(id: DormancyPeriodId, startedAt: LocalDate, maybeEndedAt: Option[LocalDate])
+
+object DormancyDay:
+  def fromInstant(instant: Instant): LocalDate = LocalDate.ofInstant(instant, ZoneOffset.UTC)
+  def midnight(day: LocalDate): Instant        = day.atStartOfDay().toInstant(ZoneOffset.UTC)
 
 enum DormancyEdit:
-  case Start(since: Instant)
-  case End(since: Instant)
+  case Start, End
   case CorrectDates(periods: NonEmptyList[DormancyPeriod])
 
 type ListDormancyPeriodsResult   = Either[Throwable, Vector[DormancyPeriod]]

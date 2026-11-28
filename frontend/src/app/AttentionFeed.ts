@@ -1,5 +1,5 @@
 import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import type * as Journal from "../domain/Journal";
+import * as Journal from "../domain/Journal";
 import type { FeedConnectionState, PlantAttentionFeed } from "../domain/PlantAttention";
 import { isAttentionProjectionValid } from "../domain/PlantAttention";
 import type { GardenHistory } from "./JournalList";
@@ -32,14 +32,16 @@ export const createAttentionFeed = (
   const recentlyArchived = new Set<Journal.PlantId>();
 
   const orderedGardenHistories = createMemo(() => {
-    const proj = attentionProjection();
-    const histories = gardenHistories();
-    if (proj === undefined) return histories;
-    const samplesById = new Map(proj.plants.map((s) => [s.plant, s]));
+    const samplesById = new Map(attentionProjection()?.plants.map((s) => [s.plant, s]));
+    const dormant: GardenHistory[] = [];
     const pending: GardenHistory[] = [];
     const knownHistories: GardenHistory[] = [];
     const plantAttentions: { plant: Journal.Plant; watering: Journal.WateringAttention }[] = [];
-    for (const h of histories) {
+    for (const h of gardenHistories()) {
+      if (Journal.openDormancyPeriod(h.periods) !== undefined) {
+        dormant.push(h);
+        continue;
+      }
       const sample = samplesById.get(h.plant.id);
       if (sample !== undefined) {
         knownHistories.push(h);
@@ -54,7 +56,7 @@ export const createAttentionFeed = (
         ordered.findIndex((pa) => pa.plant.id === a.plant.id) -
         ordered.findIndex((pa) => pa.plant.id === b.plant.id),
     );
-    return [...pending, ...sortedKnown];
+    return [...pending, ...sortedKnown, ...dormant];
   });
 
   onMount(() => {

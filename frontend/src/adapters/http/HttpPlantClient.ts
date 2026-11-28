@@ -29,12 +29,7 @@ export const makeHttpPlantClient = (
       try {
         const { data, error, response } = await client.PATCH("/plants/{plantId}/dormancy", {
           params: { path: { plantId } },
-          body:
-            edit.kind === "correctDates"
-              ? edit
-              : edit.kind === "start"
-                ? { kind: "start", since: edit.since }
-                : { kind: "end", since: edit.since },
+          body: edit,
         });
         if (response.status === 422) return { kind: "invalid" };
         return data === undefined
@@ -153,8 +148,8 @@ const toPlant = (value: Wire["Plant"]): Journal.Plant => ({
 
 const toPeriod = (period: Wire["DormancyPeriod"]): Journal.DormancyPeriod => ({
   id: period.id,
-  startedAt: Journal.instant(period.startedAt),
-  endedAt: period.endedAt === null ? null : Journal.instant(period.endedAt),
+  startedAt: Journal.calendarDate(period.startedAt),
+  endedAt: period.endedAt === null ? null : Journal.calendarDate(period.endedAt),
 });
 
 const requestFailure = (error: unknown): Error => coerceToError(error, "plant request failed");

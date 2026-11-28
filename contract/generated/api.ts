@@ -413,9 +413,9 @@ export interface components {
         /** DormancyPeriod */
         DormancyPeriod: {
             id: string;
-            /** Format: date-time */
+            /** Format: date */
             startedAt: string;
-            /** Format: date-time */
+            /** Format: date */
             endedAt: string | null;
         };
         /** Empty */
@@ -428,8 +428,6 @@ export interface components {
         };
         /** End */
         End: {
-            /** Format: date-time */
-            since: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -575,8 +573,6 @@ export interface components {
         };
         /** Start */
         Start: {
-            /** Format: date-time */
-            since: string;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

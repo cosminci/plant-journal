@@ -26,6 +26,8 @@ export const nickname = (value: string): Nickname => value as Nickname;
 export const location = (value: string): Location => value as Location;
 export const note = (value: string): Note => value as Note;
 export const instant = (value: string): Instant => value as Instant;
+export type CalendarDate = Brand<string, "CalendarDate">;
+export const calendarDate = (value: string): CalendarDate => value as CalendarDate;
 export const milliseconds = (value: string): Milliseconds => {
   if (!/^[0-9]+$/.test(value)) throw new RangeError(`invalid milliseconds: ${value}`);
   return BigInt(value) as Milliseconds;
@@ -123,12 +125,16 @@ export interface Plant {
 
 export interface DormancyPeriod {
   readonly id: string;
-  readonly startedAt: Instant;
-  readonly endedAt: Instant | null;
+  readonly startedAt: CalendarDate;
+  readonly endedAt: CalendarDate | null;
 }
 
+export const openDormancyPeriod = (periods: readonly DormancyPeriod[]) =>
+  periods.find((period) => period.endedAt === null);
+
 export type DormancyEdit =
-  | { readonly kind: "start" | "end"; readonly since: Instant }
+  | { readonly kind: "start" }
+  | { readonly kind: "end" }
   | { readonly kind: "correctDates"; readonly periods: DormancyPeriod[] };
 
 export type DormancyResult =

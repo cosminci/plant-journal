@@ -80,7 +80,9 @@ describe("browsing the journal", () => {
         editDormancy: () =>
           Promise.resolve({
             kind: "read" as const,
-            periods: [{ id: "winter", startedAt: instant("2026-03-01T00:00:00Z"), endedAt: null }],
+            periods: [
+              { id: "winter", startedAt: Journal.calendarDate("2026-03-01"), endedAt: null },
+            ],
           }),
       };
       renderJournal(journal);
@@ -110,15 +112,52 @@ describe("browsing the journal", () => {
     },
   );
 
+  it("lists dormant plants last without an attention projection", async () => {
+    const journal = {
+      ...JournalFixtures.buildJournal({
+        getPlantsResults: [
+          { kind: "read", plants: [JournalFixtures.ficus(), JournalFixtures.monstera()] },
+        ],
+        getOperationsByPlantId: {
+          p1: [JournalFixtures.operationsPage()],
+          p2: [JournalFixtures.operationsPage()],
+        },
+      }),
+      getDormancy: (id: PlantId): Promise<Journal.DormancyResult> =>
+        Promise.resolve({
+          kind: "read",
+          periods:
+            id === JournalFixtures.ficus().id
+              ? [{ id: "winter", startedAt: Journal.calendarDate("2026-03-01"), endedAt: null }]
+              : [],
+        }),
+    };
+    renderJournal(journal);
+    const cards = await screen.findAllByRole("article");
+    expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
+      "Monstera deliciosa",
+      "Fern",
+    ]);
+  });
+
   it("uses saved dormancy immediately and keeps an invalid correction in the editor", async () => {
     const period = {
       id: "winter",
-      startedAt: instant("2026-03-01T00:00:00Z"),
+      startedAt: Journal.calendarDate("2026-03-01"),
       endedAt: null,
     };
     const journal = {
       ...JournalFixtures.buildJournal({
-        attentionProjection: unavailableFicusAttention,
+        attentionProjection: {
+          ...unavailableFicusAttention,
+          plants: [
+            ...unavailableFicusAttention.plants,
+            {
+              plant: JournalFixtures.monstera().id,
+              watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+            },
+          ],
+        },
         getPlantsResults: [
           { kind: "read", plants: [JournalFixtures.ficus(), JournalFixtures.monstera()] },
         ],
@@ -135,7 +174,7 @@ describe("browsing the journal", () => {
             case "end":
               return Promise.resolve({
                 kind: "read",
-                periods: [{ ...period, endedAt: edit.since }],
+                periods: [{ ...period, endedAt: Journal.calendarDate("2026-11-28") }],
               });
             case "correctDates":
               return Promise.resolve({ kind: "invalid" });
@@ -144,7 +183,10 @@ describe("browsing the journal", () => {
       ),
     };
     renderJournal(journal);
+    const plantOrder = () =>
+      screen.getAllByRole("article").map((card) => card.getAttribute("aria-label"));
     fireEvent.click(await screen.findByRole("button", { name: "Edit Fern" }));
+    expect(plantOrder()).toEqual(["Fern", "Monstera deliciosa"]);
     const editor = screen.getByRole("dialog", { name: "Plant editor" });
     const plantFields = within(editor);
     const launcher = plantFields.getByRole("button", { name: "Dormancy" });
@@ -181,7 +223,6 @@ describe("browsing the journal", () => {
       fireEvent.click(confirmStart);
       expect(journal.editDormancy).toHaveBeenCalledExactlyOnceWith("p1", {
         kind: "start",
-        since: "2026-11-28T08:25:30.123Z",
       });
     } finally {
       vi.useRealTimers();
@@ -189,6 +230,7 @@ describe("browsing the journal", () => {
     expect(confirmStart).toBeDisabled();
     resolveStart({ kind: "read", periods: [period] });
     await fields.findByRole("button", { name: "End dormancy" });
+    expect(plantOrder()).toEqual(["Monstera deliciosa", "Fern"]);
     const dormant = screen.getByRole("complementary", { name: "Dormant" });
     expect(within(dormant).getByRole("img", { name: "Dormancy icon" })).toBeVisible();
     expect(dormant).toHaveTextContent(/\d+ days/);
@@ -216,6 +258,7 @@ describe("browsing the journal", () => {
     expect(await ending.findByRole("alert")).toHaveTextContent("Dormancy could not be changed");
     fireEvent.click(confirmEnd);
     const endDate = await history.findByLabelText("End", { exact: true });
+    expect(plantOrder()).toEqual(["Fern", "Monstera deliciosa"]);
     const startDate = history.getByLabelText("Start", { exact: true });
     expect(startDate.closest("li")).toBe(endDate.closest("li"));
     expect(startDate.closest("li")).toHaveTextContent(/^→$/);
@@ -249,11 +292,11 @@ describe("browsing the journal", () => {
   });
 
   it("shows only the latest ten periods, newest end first, and saves changed dates together", async () => {
-    const ongoing = { id: "ongoing", startedAt: instant("2025-12-01T12:00:00Z"), endedAt: null };
+    const ongoing = { id: "ongoing", startedAt: Journal.calendarDate("2025-12-01"), endedAt: null };
     const periods = Array.from({ length: 11 }, (_, i) => ({
       id: `period-${String(i)}`,
-      startedAt: instant(`2025-${String(i + 1).padStart(2, "0")}-01T12:00:00Z`),
-      endedAt: instant(`2025-${String(i + 1).padStart(2, "0")}-02T12:00:00Z`),
+      startedAt: Journal.calendarDate(`2025-${String(i + 1).padStart(2, "0")}-01`),
+      endedAt: Journal.calendarDate(`2025-${String(i + 1).padStart(2, "0")}-02`),
     }));
     const journal = {
       ...JournalFixtures.buildJournal({
@@ -293,7 +336,7 @@ describe("browsing the journal", () => {
       throw new Error("Expected editable dates for ten periods");
     fireEvent.input(newestStart, { target: { value: "2025-10-31" } });
     fireEvent.input(oldestEnd, { target: { value: "2025-03-03" } });
-    const closed = { ...ongoing, endedAt: instant("2025-12-02T12:00:00Z") };
+    const closed = { ...ongoing, endedAt: Journal.calendarDate("2025-12-02") };
     journal.editDormancy.mockResolvedValueOnce({ kind: "read", periods: [...periods, closed] });
     fireEvent.click(history.getByRole("button", { name: "End dormancy" }));
     fireEvent.click(
@@ -305,7 +348,7 @@ describe("browsing the journal", () => {
       periods: [
         ...periods,
         closed,
-        { ...ongoing, id: "new", startedAt: instant("2026-01-01T12:00:00Z") },
+        { ...ongoing, id: "new", startedAt: Journal.calendarDate("2026-01-01") },
       ],
     });
     fireEvent.click(start);
@@ -321,8 +364,8 @@ describe("browsing the journal", () => {
     expect(journal.editDormancy).toHaveBeenCalledExactlyOnceWith("p1", {
       kind: "correctDates",
       periods: [
-        { ...periods[10], startedAt: "2025-10-31T12:00:00.000Z" },
-        { ...periods[2], endedAt: "2025-03-03T12:00:00.000Z" },
+        { ...periods[10], startedAt: "2025-10-31" },
+        { ...periods[2], endedAt: "2025-03-03" },
       ],
     });
   });

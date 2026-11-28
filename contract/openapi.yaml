@@ -1094,12 +1094,12 @@ components:
           type: string
         startedAt:
           type: string
-          format: date-time
+          format: date
         endedAt:
           type:
           - string
           - 'null'
-          format: date-time
+          format: date
     Empty:
       title: Empty
       type: object
@@ -1113,12 +1113,8 @@ components:
       title: End
       type: object
       required:
-      - since
       - kind
       properties:
-        since:
-          type: string
-          format: date-time
         kind:
           type: string
           const: end
@@ -1428,12 +1424,8 @@ components:
       title: Start
       type: object
       required:
-      - since
       - kind
       properties:
-        since:
-          type: string
-          format: date-time
         kind:
           type: string
           const: start

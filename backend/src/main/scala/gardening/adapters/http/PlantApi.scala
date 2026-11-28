@@ -17,7 +17,6 @@ import sttp.tapir.generic.auto.*
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.ServerEndpoint
 import scala.util.chaining.*
-import java.time.Instant
 
 import Codecs.given
 
@@ -26,8 +25,7 @@ final private case class PlantCreation(species: Species, maybeNickname: Option[N
 final private case class PlantPatchOperation(op: String, path: String, value: Json) derives Codec.AsObject
 final private case class DormancyHistoryBody(periods: Vector[DormancyPeriod])
 private enum DormancyPatchBody:
-  case Start(since: Instant)
-  case End(since: Instant)
+  case Start, End
   case CorrectDates(periods: List[DormancyPeriod])
 
 object PlantApi:
@@ -101,8 +99,8 @@ object PlantApi:
             (StatusCode.InternalServerError, ApiError("dormancy could not be read")).asLeft,
       patchDormancyEndpoint.handle: (id, body) =>
         val maybeEdit = body match
-          case DormancyPatchBody.Start(since)          => DormancyEdit.Start(since).some
-          case DormancyPatchBody.End(since)            => DormancyEdit.End(since).some
+          case DormancyPatchBody.Start                 => DormancyEdit.Start.some
+          case DormancyPatchBody.End                   => DormancyEdit.End.some
           case DormancyPatchBody.CorrectDates(periods) => NonEmptyList.fromList(periods).map(DormancyEdit.CorrectDates.apply)
         maybeEdit.fold[EditDormancyResult](EditDormancyResult.InvalidDates)(edit => plants.editDormancy(PlantId(id), edit)) match
           case EditDormancyResult.Edited(periods) => attention.refreshAll.pipe(_ => DormancyHistoryBody(periods).asRight)

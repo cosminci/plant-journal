@@ -7,7 +7,7 @@ import cats.syntax.traverse.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.ports.{DormancyStore, PlantAttentionStore, PlantAttentionMonitorMetricsApi}
-import gardening.domain.plants.DormancyPeriod
+import gardening.domain.plants.DormancyDay
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.Positive
 import gardening.capabilities.{Clock, Logger}
@@ -67,13 +67,13 @@ object PlantAttentionMonitor:
       dormancy.listPeriods(plant.id).flatMap: periods =>
         if periods.exists(_.maybeEndedAt.isEmpty) then none[PlantAttention].asRight
         else
-          val closed = periods.flatMap(period => period.maybeEndedAt.map(period.startedAt -> _))
-          sampleWaterings(plant.id, windows(periods), Vector.empty).map: dates =>
+          val closed = periods.flatMap(period => period.maybeEndedAt.map(end => DormancyDay.midnight(period.startedAt) -> DormancyDay.midnight(end)))
+          sampleWaterings(plant.id, windows(closed), Vector.empty).map: dates =>
             attentionFor(PlantAttentionSample(plant.id, dates), measuredAt, closed).some
 
-    private def windows(periods: Vector[DormancyPeriod]): List[WateringWindow] =
-      val starts = None +: periods.map(_.maybeEndedAt)
-      val ends   = periods.map(_.startedAt.some) :+ None
+    private def windows(periods: Vector[(Instant, Instant)]): List[WateringWindow] =
+      val starts = None +: periods.map((_, endedAt) => endedAt.some)
+      val ends   = periods.map((startedAt, _) => startedAt.some) :+ None
       starts.zip(ends).reverseIterator.collect:
         case (maybeStart, maybeEnd) if !maybeStart.exists(start => maybeEnd.exists(end => !start.isBefore(end))) =>
           WateringWindow(maybeStart, maybeEnd)

@@ -25,11 +25,10 @@ Plants start not dormant at registration. A period with no end date means the pl
 final case class Plant(id: PlantId, details: PlantDetails, registeredAt: Instant)
 
 opaque type DormancyPeriodId = String
-final case class DormancyPeriod(id: DormancyPeriodId, startedAt: Instant, endedAt: Option[Instant])
+final case class DormancyPeriod(id: DormancyPeriodId, startedAt: LocalDate, endedAt: Option[LocalDate])
 
 enum DormancyEdit:
-  case Start(since: Instant)
-  case End(since: Instant)
+  case Start, End
   case CorrectDates(periods: NonEmptyList[DormancyPeriod])
 
 trait PlantManager:
@@ -99,8 +98,8 @@ Dashed arrows connect ports to their SQLite implementations.
 | Endpoint | Change |
 | --- | --- |
 | `GET /plants` | Adds required `registeredAt` to each plant, including archived plants. |
-| `GET /plants/{plantId}/dormancy` | Returns `{ periods }` in chronological order. Each period is `{ id, startedAt, endedAt }`. Dates are absolute timestamps; `endedAt` is `null` for an open period. |
-| `PATCH /plants/{plantId}/dormancy` | Accepts `{ kind: "start" \| "end", since }` or `{ kind: "correctDates", periods: [{ id, startedAt, endedAt }] }`. Returns the saved `{ periods }`. An invalid edit returns `422`. |
+| `GET /plants/{plantId}/dormancy` | Returns `{ periods }` in chronological order. Each period is `{ id, startedAt, endedAt }`. Dates are ISO calendar dates; `endedAt` is `null` for an open period. |
+| `PATCH /plants/{plantId}/dormancy` | Accepts `{ kind: "start" \| "end" }` or `{ kind: "correctDates", periods: [{ id, startedAt, endedAt }] }`. The server sets transition dates from its UTC calendar. Returns the saved `{ periods }`. An invalid edit returns `422`. |
 | `GET /attention` and `/attention/feed` | Keep `{ plantId, watering }` unchanged. Complete snapshots omit dormant plants. Each snapshot replaces the previous one, so omitted entries do not linger. |
 
 The garden joins the plant catalog, dormancy history, and watering attention by plant ID. **Edit plant** sends dormancy changes via `PATCH`; the garden uses the returned history immediately and hides cached watering attention while the plant is dormant. Missing attention does not imply dormancy.
@@ -108,6 +107,8 @@ The garden joins the plant catalog, dormancy history, and watering attention by 
 A successful dormancy save requests an attention refresh. If refresh fails, the save stands and the feed keeps the last complete projection.
 
 ### SQLite
+
+Dormancy dates are stored as integer days since 1970-01-01. The migration converts existing UTC timestamps to their calendar dates and preserves period IDs and open periods.
 
 **Flyway: `V3__plant_dormancy.sql`**
 
@@ -160,13 +161,13 @@ commit;
 
 ## Acceptance
 
-- **Garden.** Show the crescent moon with three Zs only during dormancy. The icon and the number of full dormant days replace all watering attention. The icon is not a button.
+- **Garden.** List dormant plants after all awake plants. Show the crescent moon with three Zs only during dormancy. The icon and the number of full dormant days replace all watering attention. The icon is not a button.
 
-- **Edit plant.** Place the cemetery and dormancy icons in the **Save** row. The dormancy icon opens one sheet with **Start dormancy** or **End dormancy** and up to 10 editable periods without pagination. Show the open period first, then closed periods by descending end date. Show the start and end dates on one row with an arrow between them and no visible labels. Show **Ongoing** in place of an open period's end date. **Save** applies date edits together; **Cancel** discards them. Starting or ending dormancy requires separate confirmation, uses the time of confirmation, and keeps unsaved date edits visible in the sheet. Closing the sheet preserves the plant draft and restores focus to the dormancy icon. Dates must stay in order and cannot be in the future. Periods can touch but cannot overlap. Invalid edits save nothing and keep the draft visible with an error.
+- **Edit plant.** Place the cemetery and dormancy icons in the **Save** row. The dormancy icon opens one sheet with **Start dormancy** or **End dormancy** and up to 10 editable periods without pagination. Show the open period first, then closed periods by descending end date. Show the start and end dates on one row with an arrow between them and no visible labels. Show **Ongoing** in place of an open period's end date. **Save** applies date edits together; **Cancel** discards them. Starting or ending dormancy requires separate confirmation, uses the server's UTC date, and keeps unsaved date edits visible in the sheet. Closing the sheet preserves the plant draft and restores focus to the dormancy icon. Dates must stay in order and cannot be in the future. Periods can touch but cannot overlap. Invalid edits save nothing and keep the draft visible with an error.
 
-- **Initial date.** A new plant starts outside dormancy at creation. The operator seeds existing plants with their earliest recorded operation, or the seed time if there are no operations. No dormancy date can precede this fixed starting point.
+- **Initial date.** A new plant starts outside dormancy at creation. The operator seeds existing plants with their earliest recorded operation, or the seed time if there are no operations. No dormancy date can precede the UTC date of this fixed starting point.
 
-- **Watering attention.** Care and repot operations can still be logged. Attention skips dormant plants. When dormancy ends, attention resumes using waterings outside dormant periods and counts only time outside those periods. A watering at the start is excluded; one at the end counts. Date corrections recalculate attention without changing the journal.
+- **Watering attention.** Care and repot operations can still be logged. Attention skips dormant plants. When dormancy ends, attention resumes using waterings and elapsed time outside dormant periods. Boundaries are midnight UTC; a watering at the start is excluded, and one at the end counts. A period that starts and ends on the same day excludes no time. Date corrections recalculate attention without changing the journal.
 
 - **Archive.** Move **Move to cemetery** from the card to **Edit plant** using its existing icon. Keep the existing confirmation. Cancel returns focus to the archive action and preserves the draft. Confirming archives the plant without saving draft edits.
 

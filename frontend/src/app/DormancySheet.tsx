@@ -13,17 +13,7 @@ interface DormancySheetProps {
   readonly onClose: () => void;
 }
 
-const localTimestamp = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-
-const localDay = (value: string) => localTimestamp(new Date(value)).toISOString().slice(0, 10);
-
-const revisedDate = (value: string, original: Journal.Instant) => {
-  const timestamp = localTimestamp(new Date(original)).toISOString();
-  if (value === timestamp.slice(0, 10)) return original;
-  const revised = new Date(`${value}${timestamp.slice(10, -1)}`);
-  const localMidnight = Math.floor(localTimestamp(revised).getTime() / 86_400_000) * 86_400_000;
-  return localMidnight === Date.parse(value) ? Journal.instant(revised.toISOString()) : undefined;
-};
+const revisedDate = (value: string) => (value === "" ? undefined : Journal.calendarDate(value));
 
 const endTime = (period: Journal.DormancyPeriod) =>
   period.endedAt === null ? Infinity : Date.parse(period.endedAt);
@@ -50,7 +40,7 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
     props.onConfirming(kind !== undefined);
   };
   const confirmTransition = async (kind: "start" | "end") => {
-    const result = await props.onSave({ kind, since: Journal.instant(new Date().toISOString()) });
+    const result = await props.onSave({ kind });
     if (result.kind !== "read") return "Dormancy could not be changed.";
     setError(undefined);
     requestTransition(undefined);
@@ -71,12 +61,11 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
     for (const period of periods()) {
       const dates = dateEdits.get(period.id);
       if (dates === undefined) continue;
-      const startedAt =
-        dates.start === undefined ? period.startedAt : revisedDate(dates.start, period.startedAt);
+      const startedAt = dates.start === undefined ? period.startedAt : revisedDate(dates.start);
       const endedAt =
         period.endedAt === null || dates.end === undefined
           ? period.endedAt
-          : revisedDate(dates.end, period.endedAt);
+          : revisedDate(dates.end);
       if (startedAt === undefined || endedAt === undefined) {
         setError("Enter a valid date.");
         return;
@@ -136,7 +125,7 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
                       <input
                         type="date"
                         aria-label="Start"
-                        value={dateEdits.get(period.id)?.start ?? localDay(period.startedAt)}
+                        value={dateEdits.get(period.id)?.start ?? period.startedAt}
                         onInput={(event) => {
                           dateEdits.set(period.id, {
                             ...dateEdits.get(period.id),
@@ -152,7 +141,7 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
                           <input
                             type="date"
                             aria-label="End"
-                            value={dateEdits.get(period.id)?.end ?? localDay(endedAt())}
+                            value={dateEdits.get(period.id)?.end ?? endedAt()}
                             onInput={(event) => {
                               dateEdits.set(period.id, {
                                 ...dateEdits.get(period.id),

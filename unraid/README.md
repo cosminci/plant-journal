@@ -19,6 +19,8 @@ If the Git tag push fails after the image publishes, use the image's commit labe
 
 WUD normally updates the container to newer stable tags overnight. Before installing the first release with dormancy, pause auto-updates, stop the app, and back up the database. Run the new image once with `--migrate-only` and the existing database mount and settings, then run the [one-time SQL backfill](../specs/changes/plant-dormancy/proposal.md#sqlite) on the NAS before starting the updated app. Resume auto-updates after checking the journal.
 
+The calendar-day upgrade converts saved dormancy timestamps to UTC dates on startup. It does not repeat the backfill. Back up the database before upgrading and reload open journal tabs afterward.
+
 After an update, confirm the service is reachable on the LAN and from a device connected over the tailnet:
 
 ```sh

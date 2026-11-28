@@ -33,9 +33,9 @@ const wirePlant = (value: Journal.Plant) => ({
 describe("HttpPlantClient", () => {
   it("reads periods and sends edits to the separate dormancy resource", async () => {
     const id = Journal.plantId("p1");
-    const since = Journal.instant("2026-03-01T10:00:00Z");
-    const open = { id: "winter", startedAt: since, endedAt: null };
-    const closed = { ...open, endedAt: since };
+    const day = Journal.calendarDate("2026-03-01");
+    const open = { id: "winter", startedAt: day, endedAt: null };
+    const closed = { ...open, endedAt: day };
     const requests: Request[] = [];
     const offline = new Error("offline");
     const client = makeHttpPlantClient(
@@ -53,8 +53,8 @@ describe("HttpPlantClient", () => {
         requests,
       ),
     );
-    const start = { kind: "start" as const, since };
-    const end = { kind: "end" as const, since };
+    const start = { kind: "start" as const };
+    const end = { kind: "end" as const };
     const correct = { kind: "correctDates" as const, periods: [closed] };
     expect(await client.getDormancy(id)).toEqual({ kind: "read", periods: [open, closed] });
     expect(await client.getDormancy(id)).toMatchObject({ kind: "failed" });

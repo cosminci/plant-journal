@@ -249,14 +249,14 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     assertEquals(currentProjection, expectedProjection)
 
   test("skips an open period and excludes both closed dormancy time and its waterings"):
-    val start   = referenceTime.minusSeconds(30)
-    val end     = referenceTime.minusSeconds(10)
+    val end     = referenceTime.minusSeconds(86400)
+    val start   = end.minusSeconds(86400)
     val id      = DormancyPeriodId("winter")
-    val closed  = DormancyPeriod(id, start, Some(end))
+    val closed  = DormancyPeriod(id, java.time.LocalDate.of(2025, 12, 30), Some(java.time.LocalDate.of(2025, 12, 31)))
     val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector(end, start, start.minusSeconds(1)))))
     val refs    = Refs()
     val awake   = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> Vector(closed)))
-    assertEquals(awake.current.plants.map(_.watering), Vector(WateringAttention.Unavailable(2, Some(10.seconds))))
+    assertEquals(awake.current.plants.map(_.watering), Vector(WateringAttention.Unavailable(2, Some(86400.seconds))))
     assertEquals(refs.getAttentionSamplesRequests.get(), Vector(20, 19))
     val open = buildMonitor(getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> Vector(closed.copy(maybeEndedAt = None))))
     assertEquals(open.current.plants, Vector.empty)
@@ -281,13 +281,13 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     assertEquals(monitor.current, previous)
 
   test("skips the gap between touching periods and subtracts both periods from cadence"):
-    val old     = referenceTime.minusSeconds(80)
-    val start   = referenceTime.minusSeconds(60)
-    val middle  = referenceTime.minusSeconds(50)
-    val end     = referenceTime.minusSeconds(30)
+    val end     = referenceTime.minusSeconds(86400)
+    val middle  = end.minusSeconds(86400)
+    val old     = middle.minusSeconds(86420)
+    val endDay  = java.time.LocalDate.of(2025, 12, 31)
     val periods = Vector(
-      DormancyPeriod(DormancyPeriodId("first"), start, Some(middle)),
-      DormancyPeriod(DormancyPeriodId("second"), middle, Some(end))
+      DormancyPeriod(DormancyPeriodId("first"), endDay.minusDays(2), Some(endDay.minusDays(1))),
+      DormancyPeriod(DormancyPeriodId("second"), endDay.minusDays(1), Some(endDay))
     )
     val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(
       plant.id,
@@ -303,7 +303,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val refs    = Refs()
     val monitor = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> periods))
     assertEquals(refs.getAttentionSamplesRequests.get(), Vector(20, 17))
-    assertEquals(monitor.current.plants.map(_.watering), Vector(WateringAttention.Current(5, 12500.millis, 10.seconds)))
+    assertEquals(monitor.current.plants.map(_.watering), Vector(WateringAttention.Overdue(5, 12500.millis, 86380.seconds)))
 
   extension (instant: Instant)
     private def +(duration: FiniteDuration) = instant.plus(duration.toJava)

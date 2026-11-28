@@ -205,7 +205,8 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
 
   test("reads stable period IDs and refreshes attention only after a saved dormancy edit"):
     val refs   = Refs()
-    val period = DormancyPeriod(DormancyPeriodId("winter"), date, maybeEndedAt = None)
+    val day    = java.time.LocalDate.of(2026, 1, 1)
+    val period = DormancyPeriod(DormancyPeriodId("winter"), day, maybeEndedAt = None)
     val server = buildPlantApi(
       refs,
       dormancyRead = GetDormancyHistoryResult.Read(Vector(period)),
@@ -213,12 +214,12 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       refreshResult = RefreshAttentionResult.RefreshFailed(RuntimeException("offline"))
     )
     val path     = "/plants/p1/dormancy"
-    val expected = json(s"""{"periods":[{"id":"winter","startedAt":"$date","endedAt":null}]}""")
+    val expected = json(s"""{"periods":[{"id":"winter","startedAt":"$day","endedAt":null}]}""")
     assertEquals(jsonBody(get(path, server)), expected)
     val bodies = List(
-      s"""{"kind":"start","since":"$date"}""",
-      s"""{"kind":"end","since":"$date"}""",
-      s"""{"kind":"correctDates","periods":[{"id":"winter","startedAt":"$date","endedAt":null}]}"""
+      """{"kind":"start"}""",
+      """{"kind":"end"}""",
+      s"""{"kind":"correctDates","periods":[{"id":"winter","startedAt":"$day","endedAt":null}]}"""
     )
     bodies.foreach(body => assertEquals(jsonBody(patchDormancy(body, server)), expected))
     assertEquals(patchDormancy("""{"kind":"correctDates","periods":[]}""", server).code, StatusCode.UnprocessableEntity)
@@ -234,7 +235,7 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     cases.foreach: (read, edit, status) =>
       val server = buildPlantApi(refs, dormancyRead = read, dormancyEdit = edit)
       assertEquals(get("/plants/p1/dormancy", server).code, status)
-      assertEquals(patchDormancy(s"""{"kind":"start","since":"$date"}""", server).code, status)
+      assertEquals(patchDormancy("""{"kind":"start"}""", server).code, status)
     assertEquals(refs.refreshCalls.get(), 0)
 
   private def patchDormancy(body: String, server: TestServer) =

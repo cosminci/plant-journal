@@ -30,7 +30,7 @@ type PlantCardProps = PlantCardBaseProps &
         readonly plant: Journal.Plant;
         readonly watering?: Journal.WateringAttention | undefined;
         readonly measuredAt?: Journal.Instant | undefined;
-        readonly dormantSince?: Journal.Instant | undefined;
+        readonly dormantSince?: Journal.CalendarDate | undefined;
         readonly onLog: () => void;
         readonly onEditPlant: (plant: Journal.Plant) => void;
       }

@@ -2,16 +2,21 @@ import { Show, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
+import { archiveAction, createConfirmation } from "./Confirmation";
 import { DormancySheet } from "./DormancySheet";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
+import { createSheetStack, NestedSheet } from "./NestedSheet";
 import * as Controls from "./OperationControlIds";
 import { SaveSubstrateMixSheet } from "./SaveSubstrateMixSheet";
-import { waitForSheetTransition } from "./SheetTransition";
 import { SleepIcon } from "./SleepIcon";
 import { SubstrateComponentArchiveConfirmation } from "./SubstrateComponentArchiveConfirmation";
 import { SubstrateComponentEditor } from "./SubstrateComponentEditor";
-import { SubstrateFields, validateSubstrate } from "./SubstrateFields";
+import {
+  initialSubstrateParts,
+  SubstrateFields,
+  validateSubstrateSelection,
+} from "./SubstrateFields";
 import type { SubstratePartInput } from "./SubstrateFields";
 import "./form-fields.css";
 import "./operation-form.css";
@@ -81,18 +86,19 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
   const initialDetails = untrack(() =>
     props.target.kind === "edit" ? props.target.plant.details : undefined,
   );
-  const firstComponent = untrack(() => props.components[0]);
   const [species, setSpecies] = createSignal(initialDetails?.species ?? "");
   const [nickname, setNickname] = createSignal(initialDetails?.maybeNickname ?? "");
   const [location, setLocation] = createSignal(initialDetails?.location ?? "");
   const [parts, setParts] = createSignal<SubstratePartInput[]>(
     initialDetails !== undefined
       ? initialDetails.substrate.map((part) => ({ component: part.component, share: part.share }))
-      : firstComponent === undefined
-        ? []
-        : [{ component: firstComponent.id, share: 100 }],
+      : untrack(() => initialSubstrateParts(props.components)),
   );
-  const [validationError, setValidationError] = createSignal<string>();
+  const [validationError, setValidationError] = createSignal<{
+    readonly field: "species" | "location" | "substrate";
+    readonly message: string;
+  }>();
+  const invalid = (field: "species" | "location") => validationError()?.field === field;
   const [submitting, setSubmitting] = createSignal(false);
   const [savingDormancy, setSavingDormancy] = createSignal(false);
   const [confirmingDormancy, setConfirmingDormancy] = createSignal(false);
@@ -108,29 +114,11 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
       setSavingDormancy(false);
     }
   };
-  const [editor, setEditor] = createSignal<SecondarySheet>();
-  const [closingSheet, setClosingSheet] = createSignal<"editor" | "plant">();
-  const [archiveTarget, setArchiveTarget] = createSignal<Journal.SubstrateComponent>();
-  const [archiveCompleted, setArchiveCompleted] = createSignal(false);
-  useBackgroundBarrier();
-
-  const closeSheets = async (target: "editor" | "plant") => {
-    if (closingSheet() !== undefined) return;
-    const currentEditor = editor();
-    if (currentEditor !== undefined) {
-      setClosingSheet("editor");
-      await waitForSheetTransition();
-      setEditor(undefined);
-      if (target === "editor") {
-        setClosingSheet(undefined);
-        queueMicrotask(() => document.getElementById(currentEditor.returnFocusId)?.focus());
-        return;
-      }
-    }
-    setClosingSheet("plant");
-    await waitForSheetTransition();
+  const sheets = createSheetStack<SecondarySheet>(() => {
     props.onCancel();
-  };
+  });
+  const archive = createConfirmation<Journal.SubstrateComponent>();
+  useBackgroundBarrier();
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (
@@ -140,12 +128,13 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
       !confirmingDormancy() &&
       props.deleteMixConfirming !== true &&
       props.archiveConfirming !== true &&
-      archiveTarget() === undefined
+      archive.target() === undefined
     ) {
       event.preventDefault();
-      void closeSheets(editor() === undefined ? "plant" : "editor");
+      sheets.closeTop();
     }
-    if (event.key !== "Tab" || editor() !== undefined || props.archiveConfirming === true) return;
+    if (event.key !== "Tab" || sheets.editor() !== undefined || props.archiveConfirming === true)
+      return;
     if (
       event.shiftKey &&
       (document.activeElement === collapseButton || document.activeElement === dialog)
@@ -162,18 +151,14 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     event.preventDefault();
     const name = species().trim();
     const place = location().trim();
+    const field = name === "" ? "species" : place === "" ? "location" : "substrate";
     const error =
-      name === ""
+      field === "species"
         ? "Enter a species."
-        : place === ""
+        : field === "location"
           ? "Enter a location."
-          : (validateSubstrate(parts()) ??
-            (parts().some(
-              (part) => !props.components.some((component) => component.id === part.component),
-            )
-              ? "Choose known substrate components."
-              : undefined));
-    setValidationError(error);
+          : validateSubstrateSelection(parts(), props.components);
+    setValidationError(error === undefined ? undefined : { field, message: error });
     if (error !== undefined) return;
     const details: Journal.NewPlantDetails = {
       species: Journal.species(name),
@@ -216,13 +201,8 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     }
     const message = Labels.substrateComponentArchiveMessage(result);
     if (message !== undefined) return message;
-    setArchiveCompleted(true);
-    setArchiveTarget(undefined);
-    const currentEditor = editor();
-    // The archive action is only reachable from within this component's own open editor, so the
-    // editor is always still open here; the false side is unreachable at runtime.
-    /* v8 ignore next */
-    if (currentEditor !== undefined) void closeSheets("editor");
+    archive.complete();
+    sheets.closeEditor();
     return undefined;
   };
 
@@ -255,18 +235,12 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
             component={current.component}
             onAdd={addComponent}
             onEdit={editComponent}
-            onArchive={
-              current.component === undefined
-                ? undefined
-                : {
-                    controlId: Controls.archiveSubstrateComponentControlId(current.component.id),
-                    onClick: () => {
-                      setArchiveCompleted(false);
-                      setArchiveTarget(current.component);
-                    },
-                  }
-            }
-            onClose={() => void closeSheets("editor")}
+            onArchive={archiveAction(
+              current.component,
+              Controls.archiveSubstrateComponentControlId,
+              archive,
+            )}
+            onClose={sheets.closeEditor}
           />
         );
       case "saveMix":
@@ -275,7 +249,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
             onSave={(name, maybeNotes) =>
               props.onAddSubstrateMix(name, maybeNotes, currentSubstrate())
             }
-            onClose={() => void closeSheets("editor")}
+            onClose={sheets.closeEditor}
           />
         );
       case "loadMix":
@@ -287,10 +261,10 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
               setParts(
                 mix.substrate.map((part) => ({ component: part.component, share: part.share })),
               );
-              void closeSheets("editor");
+              sheets.closeEditor();
             }}
             onRequestDelete={props.onRequestDeleteSubstrateMix}
-            onClose={() => void closeSheets("editor")}
+            onClose={sheets.closeEditor}
           />
         );
       case "dormancy":
@@ -302,7 +276,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
                 pending={savingDormancy()}
                 onConfirming={setConfirmingDormancy}
                 onSave={(edit) => saveDormancy(dormancy().onSave, edit)}
-                onClose={() => void closeSheets("editor")}
+                onClose={sheets.closeEditor}
               />
             )}
           </Show>
@@ -311,23 +285,22 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
   };
 
   return (
-    <div
-      class="sheet-layer"
-      classList={{ "sheet-layer--editing": editor() !== undefined && closingSheet() !== "editor" }}
-    >
+    <div class="sheet-layer" classList={{ "sheet-layer--editing": sheets.editing() }}>
       <div class="sheet-layer__scrim" aria-hidden="true" />
       <aside
         ref={(element) => {
           dialog = element;
         }}
         class="sheet sheet--operation sheet--plant sheet--entering"
-        classList={{ "sheet--closing": closingSheet() === "plant" }}
+        classList={{ "sheet--closing": sheets.rootClosing() }}
         role="dialog"
         aria-label="Plant editor"
-        aria-modal={editor() === undefined && props.archiveConfirming !== true ? "true" : undefined}
+        aria-modal={
+          sheets.editor() === undefined && props.archiveConfirming !== true ? "true" : undefined
+        }
         tabIndex="-1"
         inert={
-          editor() !== undefined || closingSheet() === "plant" || props.archiveConfirming === true
+          sheets.editor() !== undefined || sheets.rootClosing() || props.archiveConfirming === true
         }
       >
         <form
@@ -346,20 +319,19 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
               type="button"
               aria-label="Collapse plant editor"
               disabled={submitting()}
-              onClick={() => {
-                void closeSheets("plant");
-              }}
+              onClick={sheets.closeRoot}
             >
               <span class="sheet-collapse__icon" aria-hidden="true" />
             </button>
           </header>
-          <div class="operation-form__body" inert={editor() !== undefined}>
+          <div class="operation-form__body" inert={sheets.editor() !== undefined}>
             <label class="field">
               <span>Species</span>
               <input
                 type="text"
                 value={species()}
-                aria-invalid={validationError() === "Enter a species."}
+                aria-invalid={invalid("species")}
+                aria-describedby={invalid("species") ? "plant-validation-error" : undefined}
                 onInput={(event) => setSpecies(event.currentTarget.value)}
               />
             </label>
@@ -376,7 +348,8 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
               <input
                 type="text"
                 value={location()}
-                aria-invalid={validationError() === "Enter a location."}
+                aria-invalid={invalid("location")}
+                aria-describedby={invalid("location") ? "plant-validation-error" : undefined}
                 onInput={(event) => setLocation(event.currentTarget.value)}
               />
             </label>
@@ -385,23 +358,35 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
               components={props.components}
               onChange={setParts}
               onAddComponent={() =>
-                setEditor({
+                sheets.setEditor({
                   kind: "component",
                   component: undefined,
                   returnFocusId: Controls.addSubstrateComponentControlId,
                 })
               }
               onEditComponent={(component, returnFocusId) =>
-                setEditor({ kind: "component", component, returnFocusId })
+                sheets.setEditor({ kind: "component", component, returnFocusId })
               }
               onSaveMix={() => {
-                setEditor({ kind: "saveMix", returnFocusId: Controls.saveSubstrateMixControlId });
+                sheets.setEditor({
+                  kind: "saveMix",
+                  returnFocusId: Controls.saveSubstrateMixControlId,
+                });
               }}
               onLoadMix={() => {
-                setEditor({ kind: "loadMix", returnFocusId: Controls.loadSubstrateMixControlId });
+                sheets.setEditor({
+                  kind: "loadMix",
+                  returnFocusId: Controls.loadSubstrateMixControlId,
+                });
               }}
             />
-            <Show when={validationError()}>{(message) => <p role="alert">{message()}</p>}</Show>
+            <Show when={validationError()}>
+              {(error) => (
+                <p id="plant-validation-error" role="alert">
+                  {error().message}
+                </p>
+              )}
+            </Show>
             <Show when={props.saveError}>
               {(message) => (
                 <p class="inline-alert" role="alert">
@@ -411,16 +396,16 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
             </Show>
             <footer class="operation-form__actions plant-editor__actions">
               <Show when={props.archive}>
-                {(archive) => (
+                {(plantArchive) => (
                   <button
-                    id={archive().id}
+                    id={plantArchive().id}
                     class="inline-icon-action inline-icon-action--archive plant-editor__state-action"
                     type="button"
                     aria-label="Move to cemetery"
                     title="Move to cemetery"
                     disabled={submitting()}
                     onClick={() => {
-                      archive().request();
+                      plantArchive().request();
                     }}
                   >
                     <svg class="plant-editor__cemetery-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -439,7 +424,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
                   title="Dormancy"
                   disabled={submitting()}
                   onClick={() => {
-                    setEditor({
+                    sheets.setEditor({
                       kind: "dormancy",
                       returnFocusId: "open-dormancy",
                     });
@@ -462,29 +447,24 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
           </div>
         </form>
       </aside>
-      <Show keyed when={editor()}>
+      <Show keyed when={sheets.editor()}>
         {(current) => (
-          <aside
-            class="sheet sheet--catalog-editor sheet--entering"
-            classList={{ "sheet--closing": closingSheet() === "editor" }}
-            inert={closingSheet() === "editor" || confirmingDormancy()}
-            role="dialog"
-            aria-modal={confirmingDormancy() ? undefined : "true"}
-            aria-label={secondarySheetLabels[current.kind]}
+          <NestedSheet
+            closing={sheets.editorClosing()}
+            covered={confirmingDormancy()}
+            label={secondarySheetLabels[current.kind]}
           >
             {editorContent(current)}
-          </aside>
+          </NestedSheet>
         )}
       </Show>
-      <Show when={archiveTarget()} keyed>
+      <Show when={archive.target()} keyed>
         {(component) => (
           <SubstrateComponentArchiveConfirmation
             component={component}
-            completed={archiveCompleted()}
+            completed={archive.completed()}
             onConfirm={() => confirmArchiveComponent(component)}
-            onCancel={() => {
-              setArchiveTarget(undefined);
-            }}
+            onCancel={archive.dismiss}
           />
         )}
       </Show>

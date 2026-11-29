@@ -4,6 +4,7 @@ import * as Journal from "../domain/Journal";
 import type { PlantPhotoClient } from "../domain/PlantPhoto";
 import { portOutcome } from "../usecases/PortOutcome";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
+import { createConfirmation } from "./Confirmation";
 import { formatLocalDateTime, plantDisplayName } from "./JournalLabels";
 import { PhotoRemoveConfirmation, removePhotoControlId } from "./PhotoRemoveConfirmation";
 import { plantPhotosControlId } from "./PlantCard";
@@ -34,8 +35,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
   const [state, setState] = createSignal<PhotosState>({ kind: "idle" });
   const [pageNumber, setPageNumber] = createSignal(1);
   const [closing, setClosing] = createSignal(false);
-  const [removeTarget, setRemoveTarget] = createSignal<Journal.PlantPhoto>();
-  const [removeCompleted, setRemoveCompleted] = createSignal(false);
+  const remove = createConfirmation<Journal.PlantPhoto>();
   const [fullsizePhoto, setFullsizePhoto] = createSignal<Journal.PlantPhoto>();
   const [uploadError, setUploadError] = createSignal<string>();
   const [uploading, setUploading] = createSignal(false);
@@ -97,30 +97,32 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
 
     if (result.kind === "added") {
       await loadPage(1);
-    } else if (result.kind === "plantMissing") {
-      setUploadError("This plant no longer exists.");
-    } else if (result.kind === "unsupportedMediaType") {
-      setUploadError("Unsupported file type.");
-    } else if (result.kind === "tooLarge") {
-      setUploadError("The photo is too large to upload.");
-    } else {
-      setUploadError("The photo could not be uploaded.");
+      return;
     }
+    const errors = {
+      plantMissing: "This plant no longer exists.",
+      unsupportedMediaType: "Unsupported file type.",
+      tooLarge: "The photo is too large to upload.",
+      addFailed: "The photo could not be uploaded.",
+    } satisfies Record<typeof result.kind, string>;
+    setUploadError(errors[result.kind]);
   };
 
   const confirmRemove = async (photo: Journal.PlantPhoto): Promise<string | undefined> => {
     const { photos } = props;
     const result = await portOutcome(() => photos.removePhoto(photo.id), "removeFailed");
     if (result.kind === "removed") {
-      setRemoveCompleted(true);
-      setRemoveTarget(undefined);
+      remove.complete();
       const current = pageNumber();
       await loadPage(current);
       if (current > 1 && loadedPage()?.photos.length === 0) await loadPage(current - 1);
       return undefined;
     }
-    if (result.kind === "photoMissing") return "This photo no longer exists.";
-    return "The photo could not be removed.";
+    const errors = {
+      photoMissing: "This photo no longer exists.",
+      removeFailed: "The photo could not be removed.",
+    } satisfies Record<typeof result.kind, string>;
+    return errors[result.kind];
   };
 
   const openFullsize = (photo: Journal.PlantPhoto) => {
@@ -133,7 +135,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (fullsizePhoto() !== undefined) return;
-    if (removeTarget() !== undefined) return;
+    if (remove.target() !== undefined) return;
     if (event.key === "Escape" && !uploading()) {
       event.preventDefault();
       void closeSheet();
@@ -168,7 +170,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
         role="dialog"
         aria-label={`Photos for ${plantDisplayName(props.plant)}`}
         aria-modal={
-          fullsizePhoto() === undefined && removeTarget() === undefined ? "true" : undefined
+          fullsizePhoto() === undefined && remove.target() === undefined ? "true" : undefined
         }
         tabIndex="-1"
         inert={closing() || fullsizePhoto() !== undefined}
@@ -263,8 +265,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
                                 type="button"
                                 aria-label={`Remove photo from ${formatLocalDateTime(photo.capturedAt)}`}
                                 onClick={() => {
-                                  setRemoveCompleted(false);
-                                  setRemoveTarget(photo);
+                                  remove.request(photo);
                                 }}
                               >
                                 ×
@@ -283,6 +284,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
                       class="compact-action"
                       type="button"
                       disabled={pageNumber() === 1}
+                      aria-describedby={pageNumber() === 1 ? "photos-first-page" : undefined}
                       onClick={() => void loadPage(pageNumber() - 1, true)}
                     >
                       Previous
@@ -300,10 +302,17 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
                       class="compact-action"
                       type="button"
                       disabled={!page.hasNextPage}
+                      aria-describedby={!page.hasNextPage ? "photos-last-page" : undefined}
                       onClick={() => void loadPage(pageNumber() + 1, true)}
                     >
                       Next
                     </button>
+                    <span id="photos-first-page" hidden>
+                      Already on the first page.
+                    </span>
+                    <span id="photos-last-page" hidden>
+                      Already on the last page.
+                    </span>
                   </nav>
                 </div>
               )}
@@ -320,15 +329,13 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
           />
         )}
       </Show>
-      <Show when={removeTarget()} keyed>
+      <Show when={remove.target()} keyed>
         {(photo) => (
           <PhotoRemoveConfirmation
             photo={photo}
-            completed={removeCompleted()}
+            completed={remove.completed()}
             onConfirm={() => confirmRemove(photo)}
-            onCancel={() => {
-              setRemoveTarget(undefined);
-            }}
+            onCancel={remove.dismiss}
           />
         )}
       </Show>

@@ -1,5 +1,6 @@
-import { For, Show, onMount } from "solid-js";
+import { For, Show } from "solid-js";
 import type { Component } from "solid-js";
+import { CatalogPanel } from "./CatalogEditor";
 import type * as Journal from "../domain/Journal";
 import { formatSubstrate } from "./JournalLabels";
 import { deleteSubstrateMixControlId } from "./OperationControlIds";
@@ -14,40 +15,19 @@ interface LoadSubstrateMixSheetProps {
 }
 
 export const LoadSubstrateMixSheet: Component<LoadSubstrateMixSheetProps> = (props) => {
-  let panel!: HTMLElement;
-
   const isAvailable = (mix: Journal.SubstrateMix) =>
     mix.substrate.every((part) =>
       props.components.some((component) => component.id === part.component),
     );
 
-  onMount(() => {
-    panel.focus();
-  });
-
   return (
-    <section
+    <CatalogPanel
       id="load-substrate-mix-sheet"
-      ref={(element) => {
-        panel = element;
-      }}
-      class="substrate-mix-sheet"
-      aria-label="Load substrate mix"
-      tabIndex="-1"
+      title="Load substrate mix"
+      label="Load substrate mix"
+      collapseLabel="Collapse load mix editor"
+      onClose={props.onClose}
     >
-      <header class="substrate-mix-sheet__header">
-        <h2>Load substrate mix</h2>
-        <button
-          class="icon-action sheet-collapse"
-          type="button"
-          aria-label="Collapse load mix editor"
-          onClick={() => {
-            props.onClose();
-          }}
-        >
-          <span class="sheet-collapse__icon" aria-hidden="true" />
-        </button>
-      </header>
       <Show
         when={props.mixes.length > 0}
         fallback={<p class="substrate-mix-sheet__empty">No substrate mixes have been saved yet.</p>}
@@ -81,7 +61,7 @@ export const LoadSubstrateMixSheet: Component<LoadSubstrateMixSheetProps> = (pro
                   </Show>
                 </dl>
                 <Show when={!isAvailable(mix)}>
-                  <p class="inline-alert" role="alert">
+                  <p id={`unavailable-mix-${mix.id}`} class="inline-alert" role="alert">
                     One or more components in this mix are no longer available.
                   </p>
                 </Show>
@@ -89,6 +69,7 @@ export const LoadSubstrateMixSheet: Component<LoadSubstrateMixSheetProps> = (pro
                   class="secondary-action"
                   type="button"
                   disabled={!isAvailable(mix)}
+                  aria-describedby={isAvailable(mix) ? undefined : `unavailable-mix-${mix.id}`}
                   onClick={() => {
                     props.onLoad(mix);
                   }}
@@ -100,6 +81,6 @@ export const LoadSubstrateMixSheet: Component<LoadSubstrateMixSheetProps> = (pro
           </For>
         </ul>
       </Show>
-    </section>
+    </CatalogPanel>
   );
 };

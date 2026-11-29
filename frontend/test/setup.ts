@@ -5,7 +5,7 @@ import { afterEach, beforeEach } from "vitest";
 process.env["TZ"] = "Europe/Bucharest";
 
 beforeEach(() => {
-  window.history.replaceState(null, "", "/");
+  if (typeof window !== "undefined") window.history.replaceState(null, "", "/");
 });
 
 afterEach(() => {

@@ -43,6 +43,18 @@ export const operationKindLabel = (details: Journal.OperationDetails) =>
 export const substrateComponentArchiveFailedMessage =
   "The substrate component could not be archived.";
 
+export const pesticideArchiveFailedMessage = "The pesticide could not be archived.";
+
+export const pesticideArchiveMessage = (result: Journal.PesticideArchiveResult) =>
+  (
+    ({
+      archived: undefined,
+      pesticideMissing: "This pesticide no longer exists.",
+      alreadyArchived: "This pesticide was already archived.",
+      archiveFailed: pesticideArchiveFailedMessage,
+    }) satisfies Record<Journal.PesticideArchiveResult["kind"], string | undefined>
+  )[result.kind];
+
 export const substrateComponentArchiveMessage = (
   result: Journal.SubstrateComponentArchiveResult,
 ): string | undefined => {

@@ -1,19 +1,21 @@
-import { Show, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import type { OperationTarget } from "../usecases/JournalCommands";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
+import { archiveAction, createConfirmation } from "./Confirmation";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
+import { createSheetStack, NestedSheet } from "./NestedSheet";
 import * as Controls from "./OperationControlIds";
 import { OperationForm } from "./OperationForm";
 import type { DeleteAction } from "./OperationForm";
 import { PesticideArchiveConfirmation } from "./PesticideArchiveConfirmation";
 import { PesticideEditor } from "./PesticideEditor";
 import { SaveSubstrateMixSheet } from "./SaveSubstrateMixSheet";
-import { waitForSheetTransition } from "./SheetTransition";
 import { SubstrateComponentArchiveConfirmation } from "./SubstrateComponentArchiveConfirmation";
 import { SubstrateComponentEditor } from "./SubstrateComponentEditor";
+import { initialSubstrateParts } from "./SubstrateFields";
 import "./sheet.css";
 
 export const operationControlId = (target: OperationTarget) =>
@@ -78,8 +80,6 @@ type SecondarySheet =
       readonly returnFocusId: string;
     };
 
-type Sheet = "editor" | "operation";
-
 const secondarySheetLabels: Record<SecondarySheet["kind"], string> = {
   substrate: "Substrate component editor",
   pesticide: "Pesticide editor",
@@ -89,62 +89,32 @@ const secondarySheetLabels: Record<SecondarySheet["kind"], string> = {
 
 export const OperationSheet: Component<OperationSheetProps> = (props) => {
   let dialog!: HTMLElement;
-  let loadSubstrateIntoForm: ((substrate: Journal.Substrate) => void) | undefined;
-  const [editor, setEditor] = createSignal<SecondarySheet>();
-  const [closingSheet, setClosingSheet] = createSignal<Sheet>();
-  const [pesticideArchiveTarget, setPesticideArchiveTarget] = createSignal<Journal.Pesticide>();
-  const [pesticideArchiveCompleted, setPesticideArchiveCompleted] = createSignal(false);
-  const [substrateArchiveTarget, setSubstrateArchiveTarget] =
-    createSignal<Journal.SubstrateComponent>();
-  const [substrateArchiveCompleted, setSubstrateArchiveCompleted] = createSignal(false);
+  const sheets = createSheetStack<SecondarySheet>(() => {
+    props.onCancel();
+  });
+  const pesticideArchive = createConfirmation<Journal.Pesticide>();
+  const substrateArchive = createConfirmation<Journal.SubstrateComponent>();
   const initial = () => (props.target.kind === "edit" ? props.target.operation.details : undefined);
+  const [parts, setParts] = createSignal(
+    untrack(() => {
+      const details = initial();
+      return details?.kind === "repot"
+        ? [...details.substrate]
+        : initialSubstrateParts(props.substrateComponents);
+    }),
+  );
   const returnFocusId = () => operationControlId(props.target);
   useBackgroundBarrier();
-
-  const restoreFocus = (controlId: string) => {
-    queueMicrotask(() => {
-      document.getElementById(controlId)?.focus();
-    });
-  };
-
-  const closeSheets = async (target: Sheet, currentEditor = editor()) => {
-    if (closingSheet() !== undefined) return;
-
-    if (currentEditor !== undefined) {
-      setClosingSheet("editor");
-      await waitForSheetTransition();
-      setEditor(undefined);
-      if (target === "editor") {
-        setClosingSheet(undefined);
-        restoreFocus(currentEditor.returnFocusId);
-        return;
-      }
-    }
-
-    setClosingSheet("operation");
-    await waitForSheetTransition();
-    props.onCancel();
-  };
-
-  const closeEditor = (current: SecondarySheet) => {
-    void closeSheets("editor", current);
-  };
-
-  const closeOperation = () => {
-    void closeSheets("operation");
-  };
 
   const closeOnEscape = (event: KeyboardEvent) => {
     if (
       event.key !== "Escape" ||
       props.deleteConfirming === true ||
-      pesticideArchiveTarget() !== undefined ||
-      substrateArchiveTarget() !== undefined
+      pesticideArchive.target() !== undefined ||
+      substrateArchive.target() !== undefined
     )
       return;
-    const currentEditor = editor();
-    if (currentEditor !== undefined) closeEditor(currentEditor);
-    else closeOperation();
+    sheets.closeTop();
   };
 
   const confirmArchivePesticide = async (
@@ -154,18 +124,12 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
     try {
       result = await props.onArchivePesticide(pesticide.id);
     } catch {
-      return "The pesticide could not be archived.";
+      return Labels.pesticideArchiveFailedMessage;
     }
-    if (result.kind === "pesticideMissing") return "This pesticide no longer exists.";
-    if (result.kind === "alreadyArchived") return "This pesticide was already archived.";
-    if (result.kind === "archiveFailed") return "The pesticide could not be archived.";
-    setPesticideArchiveCompleted(true);
-    setPesticideArchiveTarget(undefined);
-    const currentEditor = editor();
-    // The archive action is only reachable from within this pesticide's own open editor, so the
-    // editor is always still open here; the false side is unreachable at runtime.
-    /* v8 ignore next */
-    if (currentEditor !== undefined) closeEditor(currentEditor);
+    const message = Labels.pesticideArchiveMessage(result);
+    if (message !== undefined) return message;
+    pesticideArchive.complete();
+    sheets.closeEditor();
     return undefined;
   };
 
@@ -180,13 +144,8 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
     }
     const message = Labels.substrateComponentArchiveMessage(result);
     if (message !== undefined) return message;
-    setSubstrateArchiveCompleted(true);
-    setSubstrateArchiveTarget(undefined);
-    const currentEditor = editor();
-    // The archive action is only reachable from within this component's own open editor, so the
-    // editor is always still open here; the false side is unreachable at runtime.
-    /* v8 ignore next */
-    if (currentEditor !== undefined) closeEditor(currentEditor);
+    substrateArchive.complete();
+    sheets.closeEditor();
     return undefined;
   };
 
@@ -198,20 +157,12 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
             component={current.component}
             onAdd={props.onAddSubstrateComponent}
             onEdit={props.onEditSubstrateComponent}
-            onArchive={
-              current.component === undefined
-                ? undefined
-                : {
-                    controlId: Controls.archiveSubstrateComponentControlId(current.component.id),
-                    onClick: () => {
-                      setSubstrateArchiveCompleted(false);
-                      setSubstrateArchiveTarget(current.component);
-                    },
-                  }
-            }
-            onClose={() => {
-              closeEditor(current);
-            }}
+            onArchive={archiveAction(
+              current.component,
+              Controls.archiveSubstrateComponentControlId,
+              substrateArchive,
+            )}
+            onClose={sheets.closeEditor}
           />
         );
       case "pesticide":
@@ -220,20 +171,12 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
             pesticide={current.pesticide}
             onAdd={props.onAddPesticide}
             onEdit={props.onEditPesticide}
-            onArchive={
-              current.pesticide === undefined
-                ? undefined
-                : {
-                    controlId: Controls.archivePesticideControlId(current.pesticide.id),
-                    onClick: () => {
-                      setPesticideArchiveCompleted(false);
-                      setPesticideArchiveTarget(current.pesticide);
-                    },
-                  }
-            }
-            onClose={() => {
-              closeEditor(current);
-            }}
+            onArchive={archiveAction(
+              current.pesticide,
+              Controls.archivePesticideControlId,
+              pesticideArchive,
+            )}
+            onClose={sheets.closeEditor}
           />
         );
       case "saveMix":
@@ -242,9 +185,7 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
             onSave={(name, maybeNotes) =>
               props.onAddSubstrateMix(name, maybeNotes, current.substrate)
             }
-            onClose={() => {
-              closeEditor(current);
-            }}
+            onClose={sheets.closeEditor}
           />
         );
       case "loadMix":
@@ -253,13 +194,11 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
             mixes={props.substrateMixes}
             components={props.substrateComponents}
             onLoad={(mix) => {
-              loadSubstrateIntoForm?.(mix.substrate);
-              closeEditor(current);
+              setParts([...mix.substrate]);
+              sheets.closeEditor();
             }}
             onRequestDelete={props.onRequestDeleteSubstrateMix}
-            onClose={() => {
-              closeEditor(current);
-            }}
+            onClose={sheets.closeEditor}
           />
         );
     }
@@ -279,7 +218,7 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
     <div
       class="sheet-layer"
       classList={{
-        "sheet-layer--editing": editor() !== undefined && closingSheet() !== "editor",
+        "sheet-layer--editing": sheets.editing(),
       }}
     >
       <div class="sheet-layer__scrim" aria-hidden="true" />
@@ -288,10 +227,10 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
           dialog = element;
         }}
         class="sheet sheet--operation sheet--entering"
-        classList={{ "sheet--closing": closingSheet() === "operation" }}
-        inert={closingSheet() === "operation"}
+        classList={{ "sheet--closing": sheets.rootClosing() }}
+        inert={sheets.rootClosing()}
         aria-label="Operation editor"
-        aria-modal={editor() === undefined ? "true" : undefined}
+        aria-modal={sheets.editor() === undefined ? "true" : undefined}
         role="dialog"
         tabIndex="-1"
       >
@@ -300,45 +239,47 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
           substrateComponents={props.substrateComponents}
           pesticides={props.pesticides}
           onSubmit={props.onSubmit}
-          inactive={editor() !== undefined}
+          inactive={sheets.editor() !== undefined}
           onAddSubstrateComponent={() => {
-            setEditor({
+            sheets.setEditor({
               kind: "substrate",
               component: undefined,
               returnFocusId: Controls.addSubstrateComponentControlId,
             });
           }}
           onEditSubstrateComponent={(component, controlId) => {
-            setEditor({ kind: "substrate", component, returnFocusId: controlId });
+            sheets.setEditor({ kind: "substrate", component, returnFocusId: controlId });
           }}
           onSaveSubstrateMix={(substrate) => {
-            setEditor({
+            sheets.setEditor({
               kind: "saveMix",
               substrate,
               returnFocusId: Controls.saveSubstrateMixControlId,
             });
           }}
           onLoadSubstrateMix={() => {
-            setEditor({ kind: "loadMix", returnFocusId: Controls.loadSubstrateMixControlId });
+            sheets.setEditor({
+              kind: "loadMix",
+              returnFocusId: Controls.loadSubstrateMixControlId,
+            });
           }}
-          onRegisterSubstrateLoader={(load) => {
-            loadSubstrateIntoForm = load;
-          }}
+          parts={parts()}
+          onParts={setParts}
           onAddPesticide={() => {
-            setEditor({
+            sheets.setEditor({
               kind: "pesticide",
               pesticide: undefined,
               returnFocusId: Controls.addPesticideControlId,
             });
           }}
           onEditPesticide={(pesticide) => {
-            setEditor({
+            sheets.setEditor({
               kind: "pesticide",
               pesticide,
               returnFocusId: Controls.editPesticideControlId(pesticide.id),
             });
           }}
-          onCancel={closeOperation}
+          onCancel={sheets.closeRoot}
           onDelete={props.onDelete}
         />
         <Show when={props.saveError}>
@@ -349,41 +290,30 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
           )}
         </Show>
       </aside>
-      <Show keyed when={editor()}>
+      <Show keyed when={sheets.editor()}>
         {(current) => (
-          <aside
-            class="sheet sheet--catalog-editor"
-            classList={{ "sheet--closing": closingSheet() === "editor" }}
-            inert={closingSheet() === "editor"}
-            aria-label={secondarySheetLabels[current.kind]}
-            aria-modal="true"
-            role="dialog"
-          >
+          <NestedSheet closing={sheets.editorClosing()} label={secondarySheetLabels[current.kind]}>
             {editorContent(current)}
-          </aside>
+          </NestedSheet>
         )}
       </Show>
-      <Show when={pesticideArchiveTarget()} keyed>
+      <Show when={pesticideArchive.target()} keyed>
         {(pesticide) => (
           <PesticideArchiveConfirmation
             pesticide={pesticide}
-            completed={pesticideArchiveCompleted()}
+            completed={pesticideArchive.completed()}
             onConfirm={() => confirmArchivePesticide(pesticide)}
-            onCancel={() => {
-              setPesticideArchiveTarget(undefined);
-            }}
+            onCancel={pesticideArchive.dismiss}
           />
         )}
       </Show>
-      <Show when={substrateArchiveTarget()} keyed>
+      <Show when={substrateArchive.target()} keyed>
         {(component) => (
           <SubstrateComponentArchiveConfirmation
             component={component}
-            completed={substrateArchiveCompleted()}
+            completed={substrateArchive.completed()}
             onConfirm={() => confirmArchiveSubstrateComponent(component)}
-            onCancel={() => {
-              setSubstrateArchiveTarget(undefined);
-            }}
+            onCancel={substrateArchive.dismiss}
           />
         )}
       </Show>

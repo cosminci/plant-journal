@@ -18,7 +18,7 @@ export const SOURCE_URL = "https://github.com/cosminci/gardening";
 export const APP_PORT = 8080;
 
 /** Heavy or generated trees the pipeline never needs; kept out of the uploaded build context.
- * `.git` is intentionally NOT ignored — version derivation and the release guard read it.
+ * `.git` is intentionally NOT ignored.
  */
 export const WORKSPACE_IGNORE = [
   "**/node_modules",

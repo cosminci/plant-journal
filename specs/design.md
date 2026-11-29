@@ -1,7 +1,5 @@
 # plant-journal design
 
-> Standard: Agentic Engineering Standards v1.2.0
-
 ## Overview
 
 The journal owns plant identity and dated care history. Watering attention is a periodically refreshed projection, joined to current plant details only for presentation.
@@ -25,11 +23,28 @@ flowchart LR
 ```
 
 - Creation establishes the plant's initial mix independently of operation history; the latest repot by recorded date and identifier replaces it as the current mix, not the order of entry. Catalog identities remain stable across edits so historical references keep their meaning.
-- A substrate mix is a named, independently-saved copy of a substrate, saved from or loaded into a plant's or repot operation's substrate; later edits or deletion of the mix never affect a substrate previously loaded from it, and it may be permanently deleted without a reference check.
+- Editing or deleting a saved mix does not change a substrate already loaded from it.
+
 - Archiving keeps plant history and its care-date range but prevents new operations; existing operation details may still be corrected without changing their date or kind.
+
 - A logged operation may be permanently deleted from a plant's history, except a plant's current latest repot, which must remain so the plant's current substrate stays meaningful.
-- Substrate components and pesticides each gain their own active/archived status, matching a plant's status shape but not sharing its type; archiving excludes an entry from new repot and care-operation validation and locks it from further edits, while existing references keep resolving and displaying it unchanged.
-- A plant has an unbounded, paginated set of dated photos, added or removed independently of its operation history; a photo's identity and content never change after upload, and each photo carries an immutable derived thumbnail, created together with the original and removed together with it.
+
+- Archiving a substrate component or pesticide prevents edits and new use. Existing references still resolve.
+
+- Photos can be added or removed independently of care history. A photo and its thumbnail are immutable after upload.
+
+## Dormancy
+
+```mermaid
+stateDiagram-v2
+  [*] --> NotDormant: Register plant
+  NotDormant --> Dormant: Start a period
+  Dormant --> NotDormant: End the period
+```
+
+Archived plants retain dormancy history but cannot change it. Corrections can move period dates without opening or closing a period. Periods use UTC dates and cannot overlap or precede registration.
+
+Dormant plants receive no watering assessment. After dormancy ends, the assessment excludes watering during the dormant period.
 
 ## Use cases and workflows
 
@@ -38,29 +53,14 @@ flowchart LR
   Browser -->|create with initial mix| Journal["Plant journal"]
   Browser -->|read and log operations| Journal
   Journal -->|persist| Storage["Journal and catalogs"]
-  Journal -->|watering history| Monitor["Attention measurement"]
+  Journal -->|watering history| Monitor["Watering attention"]
   Monitor -->|pushes projection over WebSocket| Browser
   Journal -->|current plant details| Browser
   Browser -->|join by identity| Garden["Garden / cemetery"]
 ```
 
 - Operation mutations are serialized. A latest-repot change that fails to update the plant compensates the operation write and preserves both failures if compensation also fails.
+
 - The garden loads active plants and an archived count; the cemetery loads archived histories only when opened. After creation, the garden joins the new plant to the last complete attention projection and shows unavailable cadence until it has enough watering history. Unrelated attention identity mismatches fail the garden load; a recently archived plant may still appear in the last measurement.
-- Garden plants without a measured cadence appear first in their existing order; the rest are ordered by time remaining until their next expected watering, most overdue first. A plant editor can close its nested substrate editor before closing itself; on a wide screen each sheet slides independently, while on a narrow touch screen the outer editor's header stays visible and its content stays rendered underneath the nested one instead of sliding away.
-- Later refresh failures keep the last complete projection; insufficient watering history leaves cadence unavailable.
 
-## Architecture constraints
-
-- The backend splits into four sibling packages: `domain` (pure types only — no use-case or port code); `usecases` (one orchestration service per subdomain: plant management, operation ledger, attention monitoring, substrate management, pesticide management); `ports` (business-external dependencies with a real adapter — every `*Store`, every `*MetricsApi`); and `capabilities` (generic infrastructure any service could need regardless of business logic — see [DESIGN-PRINCIPLES.md §1](../DESIGN-PRINCIPLES.md#1-ports--adapters) for the port/capability distinction).
-- Dependency direction between these packages is mechanically enforced — see [DESIGN-PRINCIPLES.md §6](../DESIGN-PRINCIPLES.md#6-strict-build-guardrails) for exactly what `ArchitectureTest` checks.
-  ```mermaid
-  flowchart TB
-    app --> http & sqlite & file & prometheus & system
-    app --> usecases
-    http --> usecases
-    sqlite & file & prometheus --> ports
-    system --> capabilities
-    usecases --> ports & capabilities & domain
-    ports --> domain
-  ```
-- Metrics conventions (business vs. transport/JVM ownership, the shared registry) are covered in [CONTRIBUTING.md's Metrics section](../CONTRIBUTING.md#metrics).
+- Later refresh failures keep the last complete projection.

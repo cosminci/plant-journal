@@ -1,5 +1,6 @@
 import { type Container, dag, type Directory } from "@dagger.io/dagger";
 import { NODE_IMAGE, PYTHON_IMAGE } from "../buildEnv";
+import { trackedMarkdown } from "./git";
 
 /** Runs the pipeline module's typecheck, lint, format and tests (100% on the pure selection/version logic). */
 export function pipelineCheck(source: Directory): Container {
@@ -10,7 +11,10 @@ export function pipelineCheck(source: Directory): Container {
     .withDirectory("/ci", source.directory(".dagger"))
     .withWorkdir("/ci")
     .withExec(["npm", "ci", "--no-audit", "--no-fund"])
-    .withExec(["npm", "run", "verify"]);
+    .withExec(["npm", "run", "verify"])
+    .withMountedDirectory("/repo", source)
+    .withFile("/tracked-markdown", trackedMarkdown(source))
+    .withExec(["node", "src/hooks/checkDocsCli.ts", "/repo", "/tracked-markdown"]);
 }
 
 export function localSetupCheck(source: Directory): Container {

@@ -30,13 +30,21 @@ describe("componentsForPath", () => {
     expect(Selection.componentsForPath("scripts/local.py")).toEqual(["pipeline"]);
   });
   it("maps an unrelated path to nothing", () => {
-    expect(Selection.componentsForPath("docs/design.md")).toEqual([]);
+    expect(Selection.componentsForPath("specs/changes/active/proposal.md")).toEqual([]);
   });
 });
 
 describe("selectAffected", () => {
   it("returns none when nothing relevant changed", () => {
-    expect(Selection.selectAffected(["README.md"])).toEqual({ kind: "none" });
+    expect(Selection.selectAffected(["LICENSE"])).toEqual({ kind: "none" });
+  });
+  it("should run only the pipeline for living-doc changes", () => {
+    expect(
+      Selection.selectAffected(["README.md", "backend/README.md", "ci/specs/design.md"]),
+    ).toEqual({
+      kind: "some",
+      components: ["pipeline"],
+    });
   });
   it("returns a single component", () => {
     expect(Selection.selectAffected(["frontend/x.ts"])).toEqual({

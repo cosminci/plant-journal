@@ -1,5 +1,6 @@
 import type { Component, Selection } from "./domain";
 import { ALL_COMPONENTS } from "./domain";
+import { isLivingDoc } from "./livingDocs";
 
 /** Split a comma/newline-separated `git diff --name-only` payload into clean paths. */
 export function parseChangedPaths(raw: string): readonly string[] {
@@ -10,10 +11,10 @@ export function parseChangedPaths(raw: string): readonly string[] {
 }
 
 /** Components a single changed path affects. The contract sits between the two app components, so
- * a contract change affects both; pipeline sources and workflows affect the pipeline. Paths outside these
- * roots (docs and unrelated tooling) affect nothing.
+ * a contract change affects both.
  */
 export function componentsForPath(path: string): readonly Component[] {
+  if (isLivingDoc(path)) return ["pipeline"];
   if (path.startsWith("contract/")) return ["backend", "frontend"];
   if (path.startsWith("backend/")) return ["backend"];
   if (path.startsWith("frontend/")) return ["frontend"];

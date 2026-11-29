@@ -43,7 +43,6 @@ type PlantCardProps = PlantCardBaseProps &
 
 interface WateringPresentation {
   readonly label: string;
-  readonly symbol: string;
   readonly delta: string;
   readonly details: JSX.Element;
 }
@@ -107,7 +106,6 @@ const wateringPresentation = (
     case "unavailable":
       return {
         label: "Watering cadence unavailable",
-        symbol: "",
         delta: "",
         details: (
           <p class="watering-attention__unavailable-details">Insufficient watering operations.</p>
@@ -116,21 +114,18 @@ const wateringPresentation = (
     case "current":
       return {
         label: "Watering current",
-        symbol: "",
         delta: `in ${formatDuration(watering.averageInterval - watering.elapsed)}`,
         details: details(formatAverageInterval(watering.averageInterval)),
       };
     case "overdue":
       return {
         label: "Watering overdue",
-        symbol: "",
         delta: `late ${formatDuration(watering.elapsed - watering.averageInterval)}`,
         details: details(formatAverageInterval(watering.averageInterval)),
       };
     case "redAlert":
       return {
         label: "Watering red alert",
-        symbol: "",
         delta: `late ${formatDuration(watering.elapsed - watering.averageInterval)}`,
         details: details(formatAverageInterval(watering.averageInterval)),
       };
@@ -148,9 +143,7 @@ const WateringStatus: Component<{
 
   return (
     <aside class={`watering-attention watering-attention--${props.watering.kind}`}>
-      <span class="watering-attention__icon" aria-label={presentation().label}>
-        <span aria-hidden="true">{presentation().symbol}</span>
-      </span>
+      <span class="watering-attention__icon" role="img" aria-label={presentation().label} />
       <span class="watering-attention__delta">{presentation().delta}</span>
       <InfoControl
         id={detailsId()}
@@ -303,7 +296,7 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
             class="add-operation"
             type="button"
             aria-label={`Log operation for ${name()}`}
-            title={`Add operation for ${name()}`}
+            title={`Log operation for ${name()}`}
             onClick={() => {
               props.onLog();
             }}

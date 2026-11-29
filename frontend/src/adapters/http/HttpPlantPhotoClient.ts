@@ -4,16 +4,27 @@ import * as Journal from "../../domain/Journal";
 import type { PlantPhotoClient } from "../../domain/PlantPhoto";
 import { coerceToError, httpFailure } from "./HttpError";
 
+const photosPath = "/plants/{plantId}/photos";
+type PhotosPath = paths[typeof photosPath];
+type PhotoUpload = Omit<components["schemas"]["PhotoUploadPart"], "file"> & { readonly file: File };
+type PhotoPaths = Omit<paths, typeof photosPath> & {
+  [photosPath]: Omit<PhotosPath, "post"> & {
+    post: Omit<PhotosPath["post"], "requestBody"> & {
+      requestBody: { content: { "multipart/form-data": PhotoUpload } };
+    };
+  };
+};
+
 export const makeHttpPlantPhotoClient = (
   fetch: (request: Request) => Promise<Response> = globalThis.fetch,
 ): PlantPhotoClient => {
-  const client = createClient<paths>({ baseUrl: globalThis.location.origin, fetch });
+  const client = createClient<PhotoPaths>({ baseUrl: globalThis.location.origin, fetch });
 
   return {
     contentUrl: (id, variant) => `/photos/${String(id)}/content?variant=${variant}`,
     async getPhotos(plant, window): Promise<Journal.GetPhotosResult> {
       try {
-        const { data, error, response } = await client.GET("/plants/{plantId}/photos", {
+        const { data, error, response } = await client.GET(photosPath, {
           params: {
             path: { plantId: plant },
             query: { offset: window.offset, pageSize: window.size },
@@ -35,13 +46,15 @@ export const makeHttpPlantPhotoClient = (
 
     async addPhoto(plant, file): Promise<Journal.AddPhotoResult> {
       try {
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("idempotencyKey", randomIdempotencyKey());
-        const { data, error, response } = await client.POST("/plants/{plantId}/photos", {
+        const { data, error, response } = await client.POST(photosPath, {
           params: { path: { plantId: plant } },
-          body: formData as never,
-          bodySerializer: (body) => body as never,
+          body: { file, idempotencyKey: randomIdempotencyKey() },
+          bodySerializer: ({ file: upload, idempotencyKey }) => {
+            const form = new FormData();
+            form.append("file", upload);
+            form.append("idempotencyKey", idempotencyKey);
+            return form;
+          },
         });
         if (data !== undefined) return { kind: "added", photo: toPlantPhoto(data) };
         if (response.status === 404) return { kind: "plantMissing" };

@@ -55,10 +55,15 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
   const save = async (edit: Journal.DormancyEdit) => {
     setError(undefined);
     const result = await props.onSave(edit);
-    if (result.kind === "read") props.onClose();
-    else if (result.kind === "invalid")
-      setError("Dates must be in order and cannot be in the future.");
-    else setError("Dormancy could not be saved.");
+    if (result.kind === "read") {
+      props.onClose();
+      return;
+    }
+    const errors = {
+      invalid: "Dates must be in order and cannot be in the future.",
+      failed: "Dormancy could not be saved.",
+    } satisfies Record<typeof result.kind, string>;
+    setError(errors[result.kind]);
   };
 
   const submit = (event: SubmitEvent) => {

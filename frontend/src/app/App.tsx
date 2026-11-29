@@ -196,12 +196,20 @@ export const App: Component<AppProps> = (props) => {
     return result;
   };
 
-  const catalogErrorMessage = (result: Journal.CreatePlantResult | Journal.EditPlantResult) =>
-    result.kind === "unknownComponent"
-      ? "Choose known substrate components."
-      : result.kind === "catalogReadFailed"
-        ? "The substrate catalog could not be read. Try again."
-        : undefined;
+  const plantSaveErrors = {
+    unknownComponent: "Choose known substrate components.",
+    catalogReadFailed: "The substrate catalog could not be read. Try again.",
+    plantMissing: "This plant no longer exists.",
+    plantArchived: "This plant is archived and can no longer be edited.",
+    createFailed: "The plant could not be saved.",
+    editFailed: "The plant could not be saved.",
+  } satisfies Record<
+    Exclude<
+      Journal.CreatePlantResult["kind"] | Journal.EditPlantResult["kind"],
+      "created" | "edited"
+    >,
+    string
+  >;
 
   const createNewPlant = async (details: Journal.NewPlantDetails) => {
     setPlantSaveError(undefined);
@@ -212,7 +220,7 @@ export const App: Component<AppProps> = (props) => {
       setCreationReloadFailed(false);
     });
     if (result.kind !== "created") {
-      setPlantSaveError(catalogErrorMessage(result) ?? "The plant could not be saved.");
+      setPlantSaveError(plantSaveErrors[result.kind]);
       return;
     }
     if (view() === "failed") setCreationReloadFailed(true);
@@ -225,14 +233,7 @@ export const App: Component<AppProps> = (props) => {
       setPlantTarget(undefined);
     });
     if (result.kind !== "edited") {
-      setPlantSaveError(
-        catalogErrorMessage(result) ??
-          (result.kind === "plantMissing"
-            ? "This plant no longer exists."
-            : result.kind === "plantArchived"
-              ? "This plant is archived and can no longer be edited."
-              : "The plant could not be saved."),
-      );
+      setPlantSaveError(plantSaveErrors[result.kind]);
       return;
     }
     document.getElementById(Controls.editPlantControlId(plant.id))?.focus();

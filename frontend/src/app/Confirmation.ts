@@ -1,10 +1,6 @@
 import { createSignal } from "solid-js";
 import type { Accessor } from "solid-js";
 
-// A destructive-action confirmation: the target to act on, plus whether the
-// action completed. Completion is tracked so the dialog's focus-restore can
-// skip the trigger control the action removed. Opening always resets completion
-// first, so reopening after a completed action restores focus normally.
 export interface Confirmation<T> {
   readonly target: Accessor<T | undefined>;
   readonly completed: Accessor<boolean>;
@@ -32,3 +28,17 @@ export const createConfirmation = <T>(): Confirmation<T> => {
     },
   };
 };
+
+export const archiveAction = <Id, Entry extends { readonly id: Id }>(
+  entry: Entry | undefined,
+  controlId: (id: Id) => string,
+  confirmation: Confirmation<Entry>,
+) =>
+  entry === undefined
+    ? undefined
+    : {
+        controlId: controlId(entry.id),
+        onClick: () => {
+          confirmation.request(entry);
+        },
+      };

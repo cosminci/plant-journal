@@ -33,6 +33,8 @@ export const OperationHistory: Component<OperationHistoryProps> = (props) => {
   const [expanded, setExpanded] = createSignal(false);
   const [pageNumber, setPageNumber] = createSignal(1);
   const [state, setState] = createSignal<HistoryState>({ kind: "idle" });
+  const firstPageDescription = () => `history-first-page-${props.plant}`;
+  const lastPageDescription = () => `history-last-page-${props.plant}`;
   let latestRequest = 0;
   let requestedPage = 1;
   let control!: HTMLButtonElement;
@@ -274,6 +276,7 @@ export const OperationHistory: Component<OperationHistoryProps> = (props) => {
                       class="compact-action"
                       type="button"
                       disabled={pageNumber() === 1}
+                      aria-describedby={pageNumber() === 1 ? firstPageDescription() : undefined}
                       onClick={() => void loadPage(pageNumber() - 1, true)}
                     >
                       Previous
@@ -291,10 +294,17 @@ export const OperationHistory: Component<OperationHistoryProps> = (props) => {
                       class="compact-action"
                       type="button"
                       disabled={!page.hasNextPage}
+                      aria-describedby={!page.hasNextPage ? lastPageDescription() : undefined}
                       onClick={() => void loadPage(pageNumber() + 1, true)}
                     >
                       Next
                     </button>
+                    <span id={firstPageDescription()} hidden>
+                      Already on the first page.
+                    </span>
+                    <span id={lastPageDescription()} hidden>
+                      Already on the last page.
+                    </span>
                   </nav>
                 </div>
               )}

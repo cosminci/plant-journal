@@ -42,6 +42,9 @@ describe("PlantSheet", () => {
     expect(dialog).toHaveFocus();
     fireEvent.click(within(dialog).getByRole("button", { name: "Save plant" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Enter a species.");
+    expect(within(dialog).getByRole("textbox", { name: "Species" })).toHaveAccessibleDescription(
+      "Enter a species.",
+    );
     fireEvent.input(within(dialog).getByRole("textbox", { name: "Species" }), {
       target: { value: " Aloe vera " },
     });
@@ -179,6 +182,11 @@ describe("PlantSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save plant" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Choose known substrate components.");
+
+    setComponents([{ ...perlite, status: "archived" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Save plant" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose active substrate components.");
   });
 
   it("should archive a component from within its editor and close the editor", async () => {

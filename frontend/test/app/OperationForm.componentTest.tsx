@@ -1,6 +1,9 @@
 import * as Testing from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
+import type { ComponentProps } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OperationForm } from "../../src/app/OperationForm";
+import { initialSubstrateParts } from "../../src/app/SubstrateFields";
 import * as Journal from "../../src/domain/Journal";
 import { care, repot } from "./JournalTestSupport";
 
@@ -43,6 +46,16 @@ const soap: Journal.Pesticide = {
 };
 const pesticides: readonly Journal.Pesticide[] = [neem, soap];
 
+const Form = (props: Omit<ComponentProps<typeof OperationForm>, "parts" | "onParts">) => {
+  const initial = props.initial;
+  const [parts, setParts] = createSignal(
+    initial?.kind === "repot"
+      ? [...initial.substrate]
+      : initialSubstrateParts(props.substrateComponents),
+  );
+  return <OperationForm {...props} parts={parts()} onParts={setParts} />;
+};
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
@@ -54,7 +67,7 @@ describe("OperationForm", () => {
     vi.setSystemTime(new Date(2026, 8, 23, 14, 35, 48));
     const submitted: Journal.Instant[] = [];
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={undefined}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -62,7 +75,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={(_, date) => {
@@ -92,7 +104,7 @@ describe("OperationForm", () => {
   it("should keep missing and invalid operation dates in the form with an accessible error", () => {
     const submitted: Journal.Instant[] = [];
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={undefined}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -100,7 +112,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={(_, date) => {
@@ -131,7 +142,7 @@ describe("OperationForm", () => {
   it("should preserve care details, omit None, and allow collapsing", () => {
     let cancelled = false;
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={care({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" }).details}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -139,7 +150,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={() => Promise.resolve()}
@@ -183,7 +193,7 @@ describe("OperationForm", () => {
   it("should require distinct substrate components with shares totaling at most 100", () => {
     const submitted: Journal.OperationDetails[] = [];
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={repot("o1", "2026-01-01T00:00:00Z").details}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -191,7 +201,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={(details) => {
@@ -260,7 +269,7 @@ describe("OperationForm", () => {
 
   it("should not extend the substrate mix when every component is already chosen", () => {
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={repot("o1", "2026-01-01T00:00:00Z").details}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -268,7 +277,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={() => Promise.resolve()}
@@ -295,7 +303,7 @@ describe("OperationForm", () => {
     let addRequests = 0;
     const editRequests: Journal.Pesticide[] = [];
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={undefined}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -303,7 +311,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => {
           addRequests += 1;
         }}
@@ -365,7 +372,7 @@ describe("OperationForm", () => {
       soap,
     ];
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={{
           kind: "care",
           actions: new Set(["pesticide"]),
@@ -381,7 +388,6 @@ describe("OperationForm", () => {
         onEditPesticide={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onSubmit={() => Promise.resolve()}
         onCancel={() => undefined}
       />
@@ -395,7 +401,7 @@ describe("OperationForm", () => {
   it("should treat a persisted None action as no selected action", async () => {
     const submitted: Journal.OperationDetails[] = [];
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={{
           kind: "care",
           actions: new Set(["noAction"]),
@@ -409,7 +415,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={(details) => {
@@ -429,7 +434,7 @@ describe("OperationForm", () => {
   it("should open substrate creation and reject a repot with no components", () => {
     let addRequests = 0;
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={undefined}
         substrateComponents={[]}
         pesticides={[]}
@@ -439,7 +444,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={() => Promise.resolve()}
@@ -465,7 +469,7 @@ describe("OperationForm", () => {
       finishSaving = resolve;
     });
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={undefined}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -473,7 +477,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={() => {
@@ -499,7 +502,7 @@ describe("OperationForm", () => {
   it("should show a delete action next to save for an existing operation", () => {
     // New/unsaved operation: no Delete control
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={undefined}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -507,7 +510,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={() => Promise.resolve()}
@@ -520,7 +522,7 @@ describe("OperationForm", () => {
     // Existing operation: Delete control present with correct position and callback
     let deletions = 0;
     Testing.render(() => (
-      <OperationForm
+      <Form
         initial={care({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" }).details}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
@@ -528,7 +530,6 @@ describe("OperationForm", () => {
         onEditSubstrateComponent={() => undefined}
         onSaveSubstrateMix={() => undefined}
         onLoadSubstrateMix={() => undefined}
-        onRegisterSubstrateLoader={() => undefined}
         onAddPesticide={() => undefined}
         onEditPesticide={() => undefined}
         onSubmit={() => Promise.resolve()}

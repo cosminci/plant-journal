@@ -1,8 +1,8 @@
-import { Show, createSignal, untrack } from "solid-js";
+import { Show, createSignal } from "solid-js";
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
 import { CareFields } from "./CareFields";
-import { SubstrateFields, validateSubstrate } from "./SubstrateFields";
+import { SubstrateFields, validateSubstrateSelection } from "./SubstrateFields";
 import type { SubstratePartInput } from "./SubstrateFields";
 import "./form-fields.css";
 import "./operation-form.css";
@@ -24,7 +24,8 @@ interface OperationFormProps {
   ) => void;
   readonly onSaveSubstrateMix: (substrate: Journal.Substrate) => void;
   readonly onLoadSubstrateMix: () => void;
-  readonly onRegisterSubstrateLoader: (load: (substrate: Journal.Substrate) => void) => void;
+  readonly parts: readonly SubstratePartInput[];
+  readonly onParts: (parts: SubstratePartInput[]) => void;
   readonly onAddPesticide: () => void;
   readonly onEditPesticide: (pesticide: Journal.Pesticide) => void;
   readonly inactive?: boolean;
@@ -33,7 +34,6 @@ interface OperationFormProps {
 }
 
 export const OperationForm: Component<OperationFormProps> = (props) => {
-  const initialSubstrateComponent = untrack(() => props.substrateComponents[0]);
   const [kind, setKind] = createSignal(props.initial?.kind ?? "care");
   const [actions, setActions] = createSignal(
     props.initial?.kind === "care"
@@ -46,23 +46,12 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
   const [selectedPesticides, setSelectedPesticides] = createSignal<
     ReadonlySet<Journal.PesticideId>
   >(props.initial?.kind === "care" ? new Set(props.initial.pesticides) : new Set());
-  const [parts, setParts] = createSignal<SubstratePartInput[]>(
-    props.initial?.kind === "repot"
-      ? props.initial.substrate.map((part) => ({ component: part.component, share: part.share }))
-      : initialSubstrateComponent === undefined
-        ? []
-        : [{ component: initialSubstrateComponent.id, share: 100 }],
-  );
   const [notes, setNotes] = createSignal(props.initial?.maybeNote ?? "");
-  untrack(() => {
-    props.onRegisterSubstrateLoader((substrate) => {
-      setParts(substrate.map((part) => ({ component: part.component, share: part.share })));
-    });
-  });
   const [operationDate, setOperationDate] = createSignal(formatLocalMinute(new Date()));
   const [dateError, setDateError] = createSignal(false);
   const [validationError, setValidationError] = createSignal<string>();
   const [submitting, setSubmitting] = createSignal(false);
+  const editing = () => props.initial !== undefined;
 
   const toggleAction = (action: Journal.ActionType, checked: boolean) =>
     setActions((current) => {
@@ -86,7 +75,10 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
     const date = parseLocalMinute(operationDate());
     setDateError(date === undefined);
     if (date === undefined) return;
-    const error = kind() === "repot" ? validateSubstrate(parts()) : undefined;
+    const error =
+      kind() === "repot"
+        ? validateSubstrateSelection(props.parts, props.substrateComponents)
+        : undefined;
     setValidationError(error);
     if (error !== undefined) return;
 
@@ -103,7 +95,7 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
         : {
             kind: "repot",
             substrate: Journal.substrate(
-              parts().map((part) => ({
+              props.parts.map((part) => ({
                 component: part.component,
                 share: Journal.percentage(part.share),
               })),
@@ -165,7 +157,8 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
           <span>Operation type</span>
           <select
             aria-label="Operation type"
-            disabled={props.initial !== undefined}
+            disabled={editing()}
+            aria-describedby={editing() ? "operation-type-locked" : undefined}
             value={kind()}
             onChange={(event) =>
               setKind(event.currentTarget.value as Journal.OperationDetails["kind"])
@@ -175,20 +168,23 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
             <option value="repot">Repot</option>
           </select>
         </label>
+        <span id="operation-type-locked" hidden>
+          The type of a saved operation cannot be changed.
+        </span>
 
         <Show
           when={kind() === "care"}
           fallback={
             <SubstrateFields
-              parts={parts()}
+              parts={props.parts}
               components={props.substrateComponents}
-              onChange={setParts}
+              onChange={props.onParts}
               onAddComponent={props.onAddSubstrateComponent}
               onEditComponent={props.onEditSubstrateComponent}
               onSaveMix={() => {
                 props.onSaveSubstrateMix(
                   Journal.substrate(
-                    parts().map((part) => ({
+                    props.parts.map((part) => ({
                       component: part.component,
                       share: Journal.percentage(part.share),
                     })),

@@ -1250,6 +1250,62 @@ Vitest.describe("changing the journal", () => {
     },
   );
 
+  Vitest.it("should keep the operation open after a collapsed pesticide editor saves", async () => {
+    const journal = JournalFixtures.buildJournal({
+      attentionProjection: unavailableFicusAttention,
+      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+    });
+    let finishSave!: (result: Journal.CatalogAddResult<Journal.Pesticide>) => void;
+    const save = new Promise<Journal.CatalogAddResult<Journal.Pesticide>>((resolve) => {
+      finishSave = resolve;
+    });
+    const addPesticide = Vitest.vi.fn(() => save);
+    Testing.render(() => (
+      <App
+        plants={journal}
+        operations={journal}
+        attention={journal}
+        substrates={journal}
+        pesticideCatalog={{ ...journal, addPesticide }}
+        photos={JournalFixtures.noopPhotoClient}
+      />
+    ));
+    await Testing.screen.findByRole("article", { name: "Fern" });
+
+    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
+    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Define new pesticide" }));
+    const editor = Testing.screen.getByRole("dialog", { name: "Pesticide editor" });
+    Testing.fireEvent.input(Testing.within(editor).getByRole("textbox", { name: "Name" }), {
+      target: { value: "Neem oil" },
+    });
+    Testing.fireEvent.click(Testing.within(editor).getByRole("button", { name: "Save" }));
+    Vitest.expect(addPesticide).toHaveBeenCalledOnce();
+    Testing.fireEvent.click(
+      Testing.within(editor).getByRole("button", { name: "Collapse pesticide editor" }),
+    );
+    await Testing.waitFor(() => Vitest.expect(editor).not.toBeInTheDocument());
+    Vitest.vi.useFakeTimers();
+    try {
+      finishSave({
+        kind: "added",
+        entry: {
+          id: Journal.pesticideId("00000000-0000-4000-8001-000000000003"),
+          data: { name: Journal.pesticideName("Neem oil"), type: "fungicide", maybeInfo: null },
+          status: "active",
+        },
+      });
+      await Vitest.vi.runAllTimersAsync();
+    } finally {
+      Vitest.vi.useRealTimers();
+    }
+
+    const operation = Testing.screen.getByRole("dialog", { name: "Operation editor" });
+    Vitest.expect(
+      Testing.within(operation).getByRole("checkbox", { name: "Neem oil" }),
+    ).toBeInTheDocument();
+  });
+
   Vitest.it("should add and edit pesticides from the care form", async () => {
     const neemId = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
     const soapId = Journal.pesticideId("00000000-0000-4000-8001-000000000004");

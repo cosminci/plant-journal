@@ -1,13 +1,8 @@
-import { For, Show, createSignal, onMount, untrack } from "solid-js";
+import { For, createSignal, untrack } from "solid-js";
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
+import { CatalogEditor, type ArchiveAction } from "./CatalogEditor";
 import { pesticideTypeLabels } from "./JournalLabels";
-import "./catalog-editor.css";
-
-export interface ArchiveAction {
-  readonly controlId: string;
-  readonly onClick: () => void;
-}
 
 interface PesticideEditorProps {
   readonly pesticide: Journal.Pesticide | undefined;
@@ -23,7 +18,6 @@ interface PesticideEditorProps {
 }
 
 export const PesticideEditor: Component<PesticideEditorProps> = (props) => {
-  let panel!: HTMLElement;
   const initial = untrack(() => props.pesticide);
   const [name, setName] = createSignal<string>(initial?.data.name ?? "");
   const [type, setType] = createSignal<Journal.PesticideType>(initial?.data.type ?? "fungicide");
@@ -45,10 +39,9 @@ export const PesticideEditor: Component<PesticideEditorProps> = (props) => {
     };
     setSubmitting(true);
     try {
-      const result =
-        props.pesticide === undefined
-          ? await props.onAdd(data)
-          : await props.onEdit(props.pesticide.id, data);
+      const request =
+        props.pesticide === undefined ? props.onAdd(data) : props.onEdit(props.pesticide.id, data);
+      const result = await request;
       if (result.kind === "added" || result.kind === "edited") {
         props.onClose();
         return;
@@ -67,106 +60,57 @@ export const PesticideEditor: Component<PesticideEditorProps> = (props) => {
 
   const archived = () => props.pesticide?.status === "archived";
 
-  onMount(() => {
-    panel.focus();
-  });
-
   return (
-    <section
-      ref={(element) => {
-        panel = element;
-      }}
-      class="catalog-editor"
-      aria-label={
-        props.pesticide === undefined ? "Add pesticide" : `Edit ${props.pesticide.data.name}`
-      }
-      tabIndex="-1"
+    <CatalogEditor
+      title={initial === undefined ? "Add pesticide" : "Edit pesticide"}
+      label={initial === undefined ? "Add pesticide" : `Edit ${initial.data.name}`}
+      collapseLabel="Collapse pesticide editor"
+      onClose={props.onClose}
+      onSave={save}
+      error={error()}
+      submitting={submitting()}
+      archived={archived()}
+      archive={props.onArchive}
     >
-      <header class="catalog-editor__header">
-        <h2>{props.pesticide === undefined ? "Add pesticide" : "Edit pesticide"}</h2>
-        <button
-          class="icon-action sheet-collapse"
-          type="button"
-          aria-label="Collapse pesticide editor"
-          onClick={() => {
-            props.onClose();
+      <label class="field">
+        <span>Name</span>
+        <input
+          aria-label="Name"
+          type="text"
+          value={name()}
+          disabled={archived()}
+          onInput={(event) => {
+            setName(event.currentTarget.value);
+          }}
+        />
+      </label>
+      <label class="field">
+        <span>Type</span>
+        <select
+          aria-label="Type"
+          value={type()}
+          disabled={archived()}
+          onChange={(event) => {
+            setType(event.currentTarget.value as Journal.PesticideType);
           }}
         >
-          <span class="sheet-collapse__icon" aria-hidden="true" />
-        </button>
-      </header>
-      <form
-        class="catalog-editor__form"
-        aria-label={
-          props.pesticide === undefined ? "Add pesticide" : `Edit ${props.pesticide.data.name}`
-        }
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <label class="field">
-          <span>Name</span>
-          <input
-            aria-label="Name"
-            type="text"
-            value={name()}
-            disabled={archived()}
-            onInput={(event) => {
-              setName(event.currentTarget.value);
-            }}
-          />
-        </label>
-        <label class="field">
-          <span>Type</span>
-          <select
-            aria-label="Type"
-            value={type()}
-            disabled={archived()}
-            onChange={(event) => {
-              setType(event.currentTarget.value as Journal.PesticideType);
-            }}
-          >
-            <For each={Journal.pesticideTypes}>
-              {(value) => <option value={value}>{pesticideTypeLabels[value]}</option>}
-            </For>
-          </select>
-        </label>
-        <label class="field">
-          <span>Info</span>
-          <textarea
-            aria-label="Info"
-            rows="10"
-            value={info()}
-            disabled={archived()}
-            onInput={(event) => {
-              setInfo(event.currentTarget.value);
-            }}
-          />
-        </label>
-        <Show when={error()}>{(message) => <p role="alert">{message()}</p>}</Show>
-        <Show when={!archived()} fallback={<p class="catalog-editor__archived-status">Archived</p>}>
-          <footer class="catalog-editor__actions">
-            <Show when={props.onArchive}>
-              {(onArchive) => (
-                <button
-                  id={onArchive().controlId}
-                  class="catalog-editor__archive"
-                  type="button"
-                  onClick={() => {
-                    onArchive().onClick();
-                  }}
-                >
-                  Archive
-                </button>
-              )}
-            </Show>
-            <button class="primary-action" type="submit" disabled={submitting()}>
-              {submitting() ? "Saving…" : "Save"}
-            </button>
-          </footer>
-        </Show>
-      </form>
-    </section>
+          <For each={Journal.pesticideTypes}>
+            {(value) => <option value={value}>{pesticideTypeLabels[value]}</option>}
+          </For>
+        </select>
+      </label>
+      <label class="field">
+        <span>Info</span>
+        <textarea
+          aria-label="Info"
+          rows="10"
+          value={info()}
+          disabled={archived()}
+          onInput={(event) => {
+            setInfo(event.currentTarget.value);
+          }}
+        />
+      </label>
+    </CatalogEditor>
   );
 };

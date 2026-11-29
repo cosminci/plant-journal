@@ -21,6 +21,26 @@ export const validateSubstrate = (parts: readonly SubstratePartInput[]) => {
   return undefined;
 };
 
+export const initialSubstrateParts = (
+  components: readonly SubstrateComponent[],
+): SubstratePartInput[] => {
+  const first = components.find(({ status }) => status === "active");
+  return first === undefined ? [] : [{ component: first.id, share: 100 }];
+};
+
+export const validateSubstrateSelection = (
+  parts: readonly SubstratePartInput[],
+  components: readonly SubstrateComponent[],
+) => {
+  const invalidShape = validateSubstrate(parts);
+  if (invalidShape !== undefined) return invalidShape;
+  const statuses = new Map(components.map(({ id, status }) => [id, status]));
+  const selected = parts.map((part) => statuses.get(part.component));
+  if (selected.includes(undefined)) return "Choose known substrate components.";
+  if (selected.includes("archived")) return "Choose active substrate components.";
+  return undefined;
+};
+
 interface SubstrateFieldsProps {
   readonly parts: readonly SubstratePartInput[];
   readonly components: readonly SubstrateComponent[];
@@ -33,6 +53,8 @@ interface SubstrateFieldsProps {
 
 export const SubstrateFields: Component<SubstrateFieldsProps> = (props) => {
   const mixError = () => validateSubstrate(props.parts);
+  const lastPart = () => props.parts.length === 1;
+  const cannotExtend = () => availableComponent() === undefined;
 
   const updatePart = (index: number, update: Partial<SubstratePartInput>) => {
     props.onChange(
@@ -124,7 +146,8 @@ export const SubstrateFields: Component<SubstrateFieldsProps> = (props) => {
               type="button"
               aria-label={`Remove component ${String(index + 1)}`}
               title={`Remove ${substrateComponentLabel(part().component, props.components)}`}
-              disabled={props.parts.length === 1}
+              disabled={lastPart()}
+              aria-describedby={lastPart() ? "substrate-keep-one-part" : undefined}
               onClick={() => {
                 props.onChange(props.parts.filter((_, partIndex) => partIndex !== index));
               }}
@@ -139,7 +162,8 @@ export const SubstrateFields: Component<SubstrateFieldsProps> = (props) => {
           class="compact-action"
           type="button"
           aria-label="Extend mix"
-          disabled={availableComponent() === undefined}
+          disabled={cannotExtend()}
+          aria-describedby={cannotExtend() ? "substrate-no-unused-component" : undefined}
           onClick={() => {
             const component = availableComponent();
             // The button is `disabled` when availableComponent() === undefined, so this guard's
@@ -208,6 +232,12 @@ export const SubstrateFields: Component<SubstrateFieldsProps> = (props) => {
           Define new component
         </button>
       </div>
+      <span id="substrate-keep-one-part" hidden>
+        A mix needs at least one component.
+      </span>
+      <span id="substrate-no-unused-component" hidden>
+        No unused active components are available.
+      </span>
       <Show when={mixError()}>
         {(message) => (
           <p id="substrate-mix-error" class="substrate-mix-hint">

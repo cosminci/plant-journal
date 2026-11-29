@@ -4,7 +4,7 @@
 
 ## Contract inventory
 
-The contract with the external CI runner (GitHub Actions) is the `dagger call` invocations the workflows actually make, not the full internal function list — [`.dagger/src/index.ts`](../../.dagger/src/index.ts) is authoritative for that:
+The contract with the external CI runner (GitHub Actions) is the `dagger api call` invocations the workflows actually make, not the full internal function list — [`.dagger/src/index.ts`](../../.dagger/src/index.ts) is authoritative for that:
 
 | Invocation | Caller | Arguments |
 | --- | --- | --- |

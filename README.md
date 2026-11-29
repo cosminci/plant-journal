@@ -46,9 +46,9 @@ Run the [one-time SQL backfill](specs/changes/plant-dormancy/proposal.md#sqlite)
 
 | Task | Command |
 | --- | --- |
-| Component checks | `dagger call backend-check`, `dagger call frontend-check`, `dagger call pipeline-check` |
-| Affected / all checks | `dagger call verify` / `dagger call verify --all` |
+| Component checks | `dagger api call backend-check`, `dagger api call frontend-check`, `dagger api call pipeline-check` |
+| Affected / all checks | `dagger api call verify` / `dagger api call verify --all` |
 | Contract regeneration | `cd backend && sbt "runMain gardening.app.GenerateOpenApi ../contract/openapi.yaml" && cd ../contract && npm run generate` |
-| Runtime image | `dagger call build-image` |
+| Runtime image | `dagger api call build-image` |
 
 Generated contracts stay under `contract/`. [Unraid operations](unraid/README.md) owns deployment; [SECURITY.md](SECURITY.md) owns exposure and authentication.

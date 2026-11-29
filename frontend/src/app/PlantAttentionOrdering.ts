@@ -11,5 +11,5 @@ const comparePlantAttention = (first: Journal.PlantAttention, second: Journal.Pl
   return Number(firstTime > secondTime) - Number(firstTime < secondTime);
 };
 
-export const orderPlantAttention = (plants: readonly Journal.PlantAttention[]) =>
+export const orderPlantAttention = <A extends Journal.PlantAttention>(plants: readonly A[]): A[] =>
   plants.toSorted(comparePlantAttention);

@@ -219,7 +219,8 @@ export const buildJournal = ({
     setAttentionConnection,
     getPlants: () => Promise.resolve(queuedResult(plantResponses, plantReads++)),
     getDormancy: () => Promise.resolve({ kind: "read", periods: [] }),
-    editDormancy: () => Promise.resolve({ kind: "failed", reason: new Error("unexpected write") }),
+    editDormancy: () =>
+      Promise.resolve({ kind: "editFailed", reason: new Error("unexpected write") }),
     createPlant: () =>
       Promise.resolve({ kind: "createFailed", reason: new Error("unexpected write") }),
     getArchivedCount: () => Promise.resolve({ kind: "read", count: Journal.nonNegativeInt(0) }),

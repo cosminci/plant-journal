@@ -1755,7 +1755,7 @@ Vitest.describe("changing the journal", () => {
   );
 
   Vitest.it(
-    "should dismiss only the archive confirmation, not the substrate component editor, on Escape",
+    "should trap Tab and dismiss the operation's substrate editor one layer at a time",
     async () => {
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
@@ -1779,16 +1779,28 @@ Vitest.describe("changing the journal", () => {
       Testing.fireEvent.change(Testing.screen.getByRole("combobox", { name: "Operation type" }), {
         target: { value: "repot" },
       });
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Edit Perlite" }));
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Archive" }));
+      const opener = Testing.screen.getByRole("button", { name: "Edit Perlite" });
+      opener.focus();
+      Testing.fireEvent.click(opener);
+      const editor = Testing.screen.getByRole("dialog", { name: "Substrate component editor" });
+      const fields = Testing.within(editor);
+      const first = fields.getByRole("button", { name: /collapse/i });
+      const last = fields.getByRole("button", { name: "Save" });
+      first.focus();
+      Testing.fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+      Vitest.expect(last).toHaveFocus();
+      Testing.fireEvent.keyDown(last, { key: "Tab" });
+      Vitest.expect(first).toHaveFocus();
+      Testing.fireEvent.click(fields.getByRole("button", { name: "Archive" }));
       Vitest.expect(Testing.screen.getByRole("alertdialog")).toBeInTheDocument();
 
       Testing.fireEvent.keyDown(window, { key: "Escape" });
 
       Vitest.expect(Testing.screen.queryByRole("alertdialog")).toBeNull();
-      Vitest.expect(
-        Testing.screen.getByRole("dialog", { name: "Substrate component editor" }),
-      ).toBeInTheDocument();
+      Vitest.expect(editor).toBeInTheDocument();
+      Testing.fireEvent.keyDown(first, { key: "Escape" });
+      await Testing.waitFor(() => Vitest.expect(editor).not.toBeInTheDocument());
+      Vitest.expect(opener).toHaveFocus();
     },
   );
 

@@ -74,7 +74,8 @@ describe("browsing the journal", () => {
       ...JournalFixtures.buildJournal({
         getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
       }),
-      getDormancy: () => Promise.resolve({ kind: "failed" as const, reason: new Error("offline") }),
+      getDormancy: () =>
+        Promise.resolve({ kind: "readFailed" as const, reason: new Error("offline") }),
     };
     renderJournal(journal);
     expect(await screen.findByRole("alert")).toHaveTextContent("The journal could not be loaded.");
@@ -82,8 +83,8 @@ describe("browsing the journal", () => {
 
   it.each([
     { kind: "read", periods: [] },
-    { kind: "failed", reason: new Error("offline") },
-  ] satisfies Journal.DormancyResult[])(
+    { kind: "readFailed", reason: new Error("offline") },
+  ] satisfies Journal.GetDormancyResult[])(
     "keeps a dormancy save after an older $kind read",
     async (staleRead) => {
       const base = JournalFixtures.buildJournal({
@@ -105,9 +106,13 @@ describe("browsing the journal", () => {
         editPlant: () => Promise.resolve({ kind: "edited" as const }),
         editDormancy: () =>
           Promise.resolve({
-            kind: "read" as const,
+            kind: "edited" as const,
             periods: [
-              { id: "winter", startedAt: Journal.calendarDate("2026-03-01"), endedAt: null },
+              {
+                id: Journal.dormancyPeriodId("winter"),
+                startedAt: Journal.calendarDate("2026-03-01"),
+                endedAt: null,
+              },
             ],
           }),
       };
@@ -149,12 +154,18 @@ describe("browsing the journal", () => {
           p2: [JournalFixtures.operationsPage()],
         },
       }),
-      getDormancy: (id: PlantId): Promise<Journal.DormancyResult> =>
+      getDormancy: (id: PlantId): Promise<Journal.GetDormancyResult> =>
         Promise.resolve({
           kind: "read",
           periods:
             id === JournalFixtures.ficus().id
-              ? [{ id: "winter", startedAt: Journal.calendarDate("2026-03-01"), endedAt: null }]
+              ? [
+                  {
+                    id: Journal.dormancyPeriodId("winter"),
+                    startedAt: Journal.calendarDate("2026-03-01"),
+                    endedAt: null,
+                  },
+                ]
               : [],
         }),
     };
@@ -168,7 +179,7 @@ describe("browsing the journal", () => {
 
   it("uses saved dormancy immediately and keeps an invalid correction in the editor", async () => {
     const period = {
-      id: "winter",
+      id: Journal.dormancyPeriodId("winter"),
       startedAt: Journal.calendarDate("2026-03-01"),
       endedAt: null,
     };
@@ -197,13 +208,13 @@ describe("browsing the journal", () => {
         },
       }),
       editDormancy: vi.fn(
-        (_plant: PlantId, edit: Journal.DormancyEdit): Promise<Journal.DormancyResult> => {
+        (_plant: PlantId, edit: Journal.DormancyEdit): Promise<Journal.EditDormancyResult> => {
           switch (edit.kind) {
             case "start":
-              return Promise.resolve({ kind: "read", periods: [period] });
+              return Promise.resolve({ kind: "edited", periods: [period] });
             case "end":
               return Promise.resolve({
-                kind: "read",
+                kind: "edited",
                 periods: [{ ...period, endedAt: Journal.calendarDate("2026-11-28") }],
               });
             case "correctDates":
@@ -238,7 +249,7 @@ describe("browsing the journal", () => {
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
     await waitFor(() => expect(start).toHaveFocus());
     expect(journal.editDormancy).not.toHaveBeenCalled();
-    let resolveStart!: (result: Journal.DormancyResult) => void;
+    let resolveStart!: (result: Journal.EditDormancyResult) => void;
     journal.editDormancy.mockReturnValueOnce(
       new Promise((resolve) => {
         resolveStart = resolve;
@@ -258,7 +269,7 @@ describe("browsing the journal", () => {
       vi.useRealTimers();
     }
     expect(confirmStart).toBeDisabled();
-    resolveStart({ kind: "read", periods: [period] });
+    resolveStart({ kind: "edited", periods: [period] });
     await fields.findByRole("button", { name: "End dormancy" });
     expect(plantOrder()).toEqual(["Monstera deliciosa", "Fern"]);
     const dormant = screen.getByRole("complementary", { name: "Dormant" });
@@ -305,9 +316,14 @@ describe("browsing the journal", () => {
     fireEvent.click(closed.getByRole("button", { name: "Save" }));
     expect(await closed.findByRole("alert")).toHaveTextContent("Enter a valid");
     fireEvent.input(endDate, { target: { value: "2026-03-03" } });
+    journal.editDormancy.mockResolvedValueOnce({ kind: "plantMissing" });
+    fireEvent.click(closed.getByRole("button", { name: "Save" }));
+    expect(await closed.findByRole("alert")).toHaveTextContent("This plant no longer exists.");
     journal.editDormancy.mockRejectedValueOnce(new Error("offline"));
     fireEvent.click(closed.getByRole("button", { name: "Save" }));
-    expect(await closed.findByRole("alert")).toHaveTextContent("Dormancy could not be saved.");
+    await waitFor(() =>
+      expect(closed.getByRole("alert")).toHaveTextContent("Dormancy could not be saved."),
+    );
     fireEvent.click(closed.getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
       expect(launcher).toHaveFocus();
@@ -322,9 +338,13 @@ describe("browsing the journal", () => {
   });
 
   it("shows only the latest ten periods, newest end first, and saves changed dates together", async () => {
-    const ongoing = { id: "ongoing", startedAt: Journal.calendarDate("2025-12-01"), endedAt: null };
+    const ongoing = {
+      id: Journal.dormancyPeriodId("ongoing"),
+      startedAt: Journal.calendarDate("2025-12-01"),
+      endedAt: null,
+    };
     const periods = Array.from({ length: 11 }, (_, i) => ({
-      id: `period-${String(i)}`,
+      id: Journal.dormancyPeriodId(`period-${String(i)}`),
       startedAt: Journal.calendarDate(`2025-${String(i + 1).padStart(2, "0")}-01`),
       endedAt: Journal.calendarDate(`2025-${String(i + 1).padStart(2, "0")}-02`),
     }));
@@ -335,7 +355,7 @@ describe("browsing the journal", () => {
       }),
       getDormancy: () => Promise.resolve({ kind: "read" as const, periods: [...periods, ongoing] }),
       editDormancy: vi.fn(() =>
-        Promise.resolve({ kind: "read" as const, periods: [...periods, ongoing] }),
+        Promise.resolve({ kind: "edited" as const, periods: [...periods, ongoing] }),
       ),
     };
     renderJournal(journal);
@@ -367,18 +387,22 @@ describe("browsing the journal", () => {
     fireEvent.input(newestStart, { target: { value: "2025-10-31" } });
     fireEvent.input(oldestEnd, { target: { value: "2025-03-03" } });
     const closed = { ...ongoing, endedAt: Journal.calendarDate("2025-12-02") };
-    journal.editDormancy.mockResolvedValueOnce({ kind: "read", periods: [...periods, closed] });
+    journal.editDormancy.mockResolvedValueOnce({ kind: "edited", periods: [...periods, closed] });
     fireEvent.click(history.getByRole("button", { name: "End dormancy" }));
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "End dormancy" }),
     );
     const start = await history.findByRole("button", { name: "Start dormancy" });
     journal.editDormancy.mockResolvedValueOnce({
-      kind: "read",
+      kind: "edited",
       periods: [
         ...periods,
         closed,
-        { ...ongoing, id: "new", startedAt: Journal.calendarDate("2026-01-01") },
+        {
+          ...ongoing,
+          id: Journal.dormancyPeriodId("new"),
+          startedAt: Journal.calendarDate("2026-01-01"),
+        },
       ],
     });
     fireEvent.click(start);

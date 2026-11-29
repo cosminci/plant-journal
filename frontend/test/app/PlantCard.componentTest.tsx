@@ -317,11 +317,10 @@ describe("plant cards", () => {
     expect(within(screen.getByRole("tooltip")).getByText("1 minute ago")).toBeInTheDocument();
   });
 
-  it("should render an unrecognized persisted substrate component", () => {
-    const expectedComponentId = substrateComponentId("00000000-0000-4000-8000-000000000003");
+  it("should label an unrecognized persisted substrate component", () => {
     render(() => <PlantCard {...emptyCardProps} watering={currentWatering} />);
 
-    expect(screen.getByText(`${expectedComponentId} 100%`)).toBeInTheDocument();
+    expect(screen.getByText("Unknown component 100%")).toBeInTheDocument();
   });
 
   it("should render an unrecognized persisted pesticide", () => {
@@ -345,6 +344,6 @@ describe("plant cards", () => {
       />
     ));
 
-    expect(screen.getAllByText(expectedPesticideId).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Unknown pesticide").length).toBeGreaterThan(0);
   });
 });

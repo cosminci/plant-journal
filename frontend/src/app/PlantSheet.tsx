@@ -7,7 +7,7 @@ import { DormancySheet } from "./DormancySheet";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
 import { createSheetStack, NestedSheet } from "./NestedSheet";
-import * as Controls from "./OperationControlIds";
+import * as Controls from "./ControlIds";
 import { SaveSubstrateMixSheet } from "./SaveSubstrateMixSheet";
 import { SleepIcon } from "./SleepIcon";
 import { SubstrateComponentArchiveConfirmation } from "./SubstrateComponentArchiveConfirmation";
@@ -54,7 +54,7 @@ interface PlantSheetProps {
   readonly dormancy?:
     | {
         readonly periods: readonly Journal.DormancyPeriod[];
-        readonly onSave: (edit: Journal.DormancyEdit) => Promise<Journal.DormancyResult>;
+        readonly onSave: (edit: Journal.DormancyEdit) => Promise<Journal.EditDormancyResult>;
       }
     | undefined;
   readonly archive?: { readonly id: string; readonly request: () => void } | undefined;
@@ -114,25 +114,22 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
       setSavingDormancy(false);
     }
   };
-  const sheets = createSheetStack<SecondarySheet>(() => {
-    props.onCancel();
-  });
   const archive = createConfirmation<Journal.SubstrateComponent>();
+  const confirmationOpen = () =>
+    confirmingDormancy() ||
+    props.deleteMixConfirming === true ||
+    props.archiveConfirming === true ||
+    archive.target() !== undefined;
+  const sheets = createSheetStack<SecondarySheet>(
+    () => {
+      props.onCancel();
+    },
+    () => submitting() || savingDormancy() || confirmationOpen(),
+  );
   useBackgroundBarrier();
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (
-      event.key === "Escape" &&
-      !submitting() &&
-      !savingDormancy() &&
-      !confirmingDormancy() &&
-      props.deleteMixConfirming !== true &&
-      props.archiveConfirming !== true &&
-      archive.target() === undefined
-    ) {
-      event.preventDefault();
-      sheets.closeTop();
-    }
+    sheets.onEscape(event);
     if (event.key !== "Tab" || sheets.editor() !== undefined || props.archiveConfirming === true)
       return;
     if (
@@ -222,8 +219,8 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
       props.target.kind === "edit"
         ? Controls.editPlantControlId(props.target.plant.id)
         : props.completed
-          ? "garden-toggle"
-          : "add-plant";
+          ? Controls.gardenToggleControlId
+          : Controls.addPlantControlId;
     document.getElementById(returnFocusId)?.focus();
   });
 
@@ -451,7 +448,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
         {(current) => (
           <NestedSheet
             closing={sheets.editorClosing()}
-            covered={confirmingDormancy()}
+            covered={confirmationOpen()}
             label={secondarySheetLabels[current.kind]}
           >
             {editorContent(current)}

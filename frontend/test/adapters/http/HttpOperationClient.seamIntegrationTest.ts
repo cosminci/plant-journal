@@ -56,9 +56,15 @@ describe("HttpOperationClient", () => {
     const missingDates = await client.getOperationDates(plantId);
     const offlineDates = await client.getOperationDates(plantId);
 
-    expect(incompleteDates).toMatchObject({ kind: "readFailed" });
-    expect(missingDates).toMatchObject({ kind: "readFailed" });
-    expect(offlineDates).toMatchObject({ kind: "readFailed" });
+    expect(incompleteDates).toEqual({
+      kind: "readFailed",
+      reason: new Error("invalid operation date range"),
+    });
+    expect(missingDates).toEqual({
+      kind: "readFailed",
+      reason: Object.assign(new Error("missing plant"), { status: 404 }),
+    });
+    expect(offlineDates).toEqual({ kind: "readFailed", reason: new Error("offline") });
   });
 
   it("should translate plant and operation responses into domain values", async () => {
@@ -176,6 +182,9 @@ describe("HttpOperationClient", () => {
       maybeNote: Journal.note("Fresh"),
     };
     const expectedOperation = {
+      id: Journal.operationId("o1"),
+      plant: Journal.plantId("p1"),
+      date: Journal.instant("2026-01-01T00:00:00Z"),
       details: {
         kind: "repot",
         substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(80) }]),
@@ -242,8 +251,14 @@ describe("HttpOperationClient", () => {
     expect(loggedResult).toEqual(expectedLogged);
     expect(archivedResult).toEqual({ kind: "plantArchived" });
     expect(mismatchResult).toEqual({ kind: "operationTypeMismatch" });
-    expect(editedResult).toMatchObject({ kind: "edited", operation: expectedOperation });
-    expect(clearedResult).toMatchObject({ operation: { details: { maybeNote: null } } });
+    expect(editedResult).toEqual({ kind: "edited", operation: expectedOperation });
+    expect(clearedResult).toEqual({
+      kind: "edited",
+      operation: {
+        ...expectedOperation,
+        details: { ...expectedOperation.details, maybeNote: null },
+      },
+    });
     expect(requestedPaths).toEqual(expectedPaths);
     expect(actualRequests).toEqual(expectedRequests);
   });
@@ -294,10 +309,19 @@ describe("HttpOperationClient", () => {
     );
     const offlineEdit = await networkFailures.editOperation(Journal.operationId("o1"), details);
 
-    expect(failedRead).toMatchObject({ kind: "readFailed" });
-    expect(failedLog).toMatchObject({ kind: "loggingFailed" });
+    expect(failedRead).toEqual({
+      kind: "readFailed",
+      reason: Object.assign(new Error("journal could not be read"), { status: 500 }),
+    });
+    expect(failedLog).toEqual({
+      kind: "loggingFailed",
+      reason: Object.assign(new Error("invalid body"), { status: 400 }),
+    });
     expect(missingOperation).toEqual({ kind: "operationMissing" });
-    expect(failedEdit).toMatchObject({ kind: "editFailed" });
+    expect(failedEdit).toEqual({
+      kind: "editFailed",
+      reason: Object.assign(new Error("journal could not be changed"), { status: 500 }),
+    });
     expect(offlineRead).toEqual({ kind: "readFailed", reason });
     expect(offlineLog).toEqual({ kind: "loggingFailed", reason });
     expect(offlineEdit).toEqual({ kind: "editFailed", reason });
@@ -328,7 +352,10 @@ describe("HttpOperationClient", () => {
     expect(deleted).toEqual({ kind: "deleted" });
     expect(missing).toEqual({ kind: "operationMissing" });
     expect(latestRepot).toEqual({ kind: "cannotDeleteLatestRepot" });
-    expect(failed).toMatchObject({ kind: "deleteFailed" });
+    expect(failed).toEqual({
+      kind: "deleteFailed",
+      reason: Object.assign(new Error("operation could not be deleted"), { status: 500 }),
+    });
     expect(offline).toEqual({ kind: "deleteFailed", reason });
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,

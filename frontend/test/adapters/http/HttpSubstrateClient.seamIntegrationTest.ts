@@ -144,12 +144,26 @@ describe("HttpSubstrateClient", () => {
     const failed = await client.editSubstrateComponent(perliteId, perlite.data);
     const archiveFailed = await client.archiveSubstrateComponent(perliteId);
 
-    expect(read.kind).toBe("readFailed");
-    expect(added.kind).toBe("addFailed");
+    expect(read).toEqual({
+      kind: "readFailed",
+      reason: Object.assign(new Error("substrate components could not be read"), { status: 500 }),
+    });
+    expect(added).toEqual({
+      kind: "addFailed",
+      reason: Object.assign(new Error("substrate component could not be saved"), { status: 500 }),
+    });
     expect(missing).toEqual({ kind: "componentMissing" });
     expect(archived).toEqual({ kind: "componentArchived" });
-    expect(failed.kind).toBe("editFailed");
-    expect(archiveFailed.kind).toBe("archiveFailed");
+    expect(failed).toEqual({
+      kind: "editFailed",
+      reason: Object.assign(new Error("substrate component could not be saved"), { status: 500 }),
+    });
+    expect(archiveFailed).toEqual({
+      kind: "archiveFailed",
+      reason: Object.assign(new Error("substrate component could not be archived"), {
+        status: 500,
+      }),
+    });
   });
 
   it("should surface network failures without reporting a successful catalog edit", async () => {
@@ -258,9 +272,18 @@ describe("HttpSubstrateClient", () => {
     const added = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
     const deleted = await client.deleteSubstrateMix(mixId);
 
-    expect(read.kind).toBe("readFailed");
-    expect(added.kind).toBe("addFailed");
-    expect(deleted.kind).toBe("deleteFailed");
+    expect(read).toEqual({
+      kind: "readFailed",
+      reason: Object.assign(new Error("substrate mixes could not be read"), { status: 500 }),
+    });
+    expect(added).toEqual({
+      kind: "addFailed",
+      reason: Object.assign(new Error("substrate mix could not be saved"), { status: 500 }),
+    });
+    expect(deleted).toEqual({
+      kind: "deleteFailed",
+      reason: Object.assign(new Error("substrate mix could not be deleted"), { status: 500 }),
+    });
   });
 
   it("should delete a substrate mix at its resource path", async () => {

@@ -2,8 +2,12 @@ import * as Journal from "../domain/Journal";
 import type { OperationClient } from "../domain/Operation";
 import type { PesticideClient } from "../domain/PesticideCatalog";
 import type { PlantClient } from "../domain/Plant";
-import { isAttentionProjectionValid } from "../domain/PlantAttention";
 import type { SubstrateClient } from "../domain/SubstrateCatalog";
+import { isAttentionProjectionValid } from "./AttentionProjection";
+
+export const openDormancyPeriod = (
+  periods: readonly Journal.DormancyPeriod[],
+): Journal.DormancyPeriod | undefined => periods.find((period) => period.endedAt === null);
 
 export interface GardenHistory {
   readonly kind: "garden";

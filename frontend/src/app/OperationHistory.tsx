@@ -3,7 +3,7 @@ import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
 import { recentOperationCount } from "../usecases/JournalLoader";
 import * as Labels from "./JournalLabels";
-import { editOperationControlId } from "./OperationControlIds";
+import { editOperationControlId } from "./ControlIds";
 import { OperationCell } from "./OperationCell";
 import { useCardsView } from "./useCardsView";
 

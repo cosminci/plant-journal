@@ -2,7 +2,7 @@ import * as Testing from "@solidjs/testing-library";
 import * as Vitest from "vitest";
 import { LoadSubstrateMixSheet } from "../../src/app/LoadSubstrateMixSheet";
 import * as Journal from "../../src/domain/Journal";
-import { deleteSubstrateMixControlId } from "../../src/app/OperationControlIds";
+import { deleteSubstrateMixControlId } from "../../src/app/ControlIds";
 
 const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
 const pumiceId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000005");

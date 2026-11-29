@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { ArchiveConfirmation } from "../../src/app/ArchiveConfirmation";
-import { archivePlantControlId } from "../../src/app/OperationControlIds";
+import { archivePlantControlId, gardenToggleControlId } from "../../src/app/ControlIds";
 import { ficus } from "./JournalTestSupport";
 
 describe("archive confirmation", () => {
@@ -21,7 +21,7 @@ describe("archive confirmation", () => {
 
   it("should fall back to the garden toggle when the archived plant's control is gone", async () => {
     const gardenToggle = document.createElement("button");
-    gardenToggle.id = "garden-toggle";
+    gardenToggle.id = gardenToggleControlId;
     document.body.appendChild(gardenToggle);
     const plant = ficus();
     const opener = document.createElement("button");

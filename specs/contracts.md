@@ -6,11 +6,11 @@ Generated OpenAPI at `contract/openapi.yaml` defines the HTTP API.
 
 ## Attention feed
 
-The WebSocket at `/attention/feed` sends complete attention projections from server to client. Replace the previous projection on each message.
+The WebSocket at `/attention/feed` sends complete attention projections from server to client. After the initial projection, the server emits a projection only when its measurement time changes. The client replaces its previous projection with each accepted message and clears it on a malformed frame.
 
 Projections omit plants that were dormant at measurement time. An absent plant does not establish dormancy.
 
-The client owns reconnection. A new connection receives the current projection, not a replay.
+The client reconnects after a close or a failed connection attempt until it unsubscribes. A new connection receives the current projection, not a replay.
 
 ## Stored data
 

@@ -6,8 +6,12 @@ import { portOutcome } from "../usecases/PortOutcome";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
 import { createConfirmation } from "./Confirmation";
 import { formatLocalDateTime, plantDisplayName } from "./JournalLabels";
-import { PhotoRemoveConfirmation, removePhotoControlId } from "./PhotoRemoveConfirmation";
-import { plantPhotosControlId } from "./PlantCard";
+import { PhotoRemoveConfirmation } from "./PhotoRemoveConfirmation";
+import {
+  plantPhotosControlId,
+  photosSheetCloseControlId,
+  removePhotoControlId,
+} from "./ControlIds";
 import { waitForSheetTransition } from "./SheetTransition";
 import "./sheet.css";
 import "./plant-photos-sheet.css";
@@ -188,7 +192,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
             />
           </label>
           <button
-            id="photos-sheet-close"
+            id={photosSheetCloseControlId}
             class="icon-action sheet-collapse"
             type="button"
             aria-label={`Close photos for ${plantDisplayName(props.plant)}`}

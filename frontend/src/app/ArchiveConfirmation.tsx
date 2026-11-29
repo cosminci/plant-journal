@@ -2,7 +2,7 @@ import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
 import { plantDisplayName } from "./JournalLabels";
-import { archivePlantControlId } from "./OperationControlIds";
+import { archivePlantControlId, gardenToggleControlId } from "./ControlIds";
 
 interface ArchiveConfirmationProps {
   readonly plant: Journal.Plant;
@@ -24,7 +24,7 @@ export const ArchiveConfirmation: Component<ArchiveConfirmationProps> = (props) 
       returnFocus={{
         kind: "restoreOrFallback",
         expectedId: archivePlantControlId(props.plant.id),
-        fallbackId: "garden-toggle",
+        fallbackId: gardenToggleControlId,
       }}
       onConfirm={props.onConfirm}
       onCancel={props.onCancel}

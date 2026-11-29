@@ -6,7 +6,10 @@ interface FocusTarget {
   readonly returnFocusId: string;
 }
 
-export const createSheetStack = <Editor extends FocusTarget>(onClose: () => void) => {
+export const createSheetStack = <Editor extends FocusTarget>(
+  onClose: () => void,
+  escapeBlocked: () => boolean,
+) => {
   const [editor, setEditor] = createSignal<Editor>();
   const [closing, setClosing] = createSignal<"editor" | "root">();
 
@@ -37,7 +40,11 @@ export const createSheetStack = <Editor extends FocusTarget>(onClose: () => void
     editorClosing: () => closing() === "editor",
     closeEditor: () => void close("editor"),
     closeRoot: () => void close("root"),
-    closeTop: () => void close(editor() === undefined ? "root" : "editor"),
+    onEscape: (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || escapeBlocked()) return;
+      event.preventDefault();
+      void close(editor() === undefined ? "root" : "editor");
+    },
   };
 };
 
@@ -54,6 +61,20 @@ export const NestedSheet: Component<{
     role="dialog"
     aria-modal={props.covered === true ? undefined : "true"}
     aria-label={props.label}
+    tabIndex="-1"
+    onKeyDown={(event) => {
+      if (event.key !== "Tab") return;
+      const dialog = event.currentTarget;
+      const stops = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          ':is(button, input:not([type="hidden"]), select, textarea, a[href], [tabindex]):not(:disabled, [tabindex^="-"])',
+        ),
+      );
+      const index = stops.findIndex((stop) => stop === document.activeElement);
+      if (index >= 0 && (event.shiftKey ? index > 0 : index < stops.length - 1)) return;
+      event.preventDefault();
+      ((event.shiftKey ? stops.at(-1) : stops[0]) ?? dialog).focus();
+    }}
   >
     {props.children}
   </aside>

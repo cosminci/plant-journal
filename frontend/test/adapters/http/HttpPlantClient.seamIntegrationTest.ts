@@ -33,47 +33,74 @@ const wirePlant = (value: Journal.Plant): components["schemas"]["Plant"] => ({
 });
 
 describe("HttpPlantClient", () => {
-  it("reads periods and sends edits to the separate dormancy resource", async () => {
+  it("should read dormancy periods and preserve read failures", async () => {
     const id = Journal.plantId("p1");
     const day = Journal.calendarDate("2026-03-01");
-    const open = { id: "winter", startedAt: day, endedAt: null };
-    const closed = { ...open, endedAt: day };
+    const open = { id: Journal.dormancyPeriodId("winter"), startedAt: day, endedAt: null };
+    const unavailable = Object.assign(new Error("unavailable"), { status: 500 });
     const requests: Request[] = [];
     const offline = new Error("offline");
     const client = makeHttpPlantClient(
       respondingWith(
+        [jsonResponse({ periods: [open] }), jsonResponse({ message: "unavailable" }, 500), offline],
+        requests,
+      ),
+    );
+
+    const results = await Promise.all(Array.from({ length: 3 }, () => client.getDormancy(id)));
+
+    expect(results).toEqual([
+      { kind: "read", periods: [open] },
+      { kind: "readFailed", reason: unavailable },
+      { kind: "readFailed", reason: offline },
+    ]);
+    expect(requests.map(({ method, url }) => [method, new URL(url).pathname])).toEqual(
+      Array.from({ length: 3 }, () => ["GET", "/plants/p1/dormancy"]),
+    );
+  });
+
+  it("should encode dormancy edits and distinguish patch outcomes", async () => {
+    const id = Journal.plantId("p1");
+    const day = Journal.calendarDate("2026-03-01");
+    const open = { id: Journal.dormancyPeriodId("winter"), startedAt: day, endedAt: null };
+    const closed = { ...open, endedAt: day };
+    const requests: Request[] = [];
+    const offline = new Error("offline");
+    const start = { kind: "start" as const };
+    const end = { kind: "end" as const };
+    const correct = { kind: "correctDates" as const, periods: [closed] };
+    const edits = [start, end, correct, correct, correct, correct, correct];
+    const client = makeHttpPlantClient(
+      respondingWith(
         [
-          jsonResponse({ periods: [open, closed] }),
-          jsonResponse({ message: "unavailable" }, 500),
-          offline,
           jsonResponse({ periods: [open] }),
           jsonResponse({ periods: [closed] }),
+          jsonResponse({ periods: [closed] }),
           jsonResponse({ message: "invalid" }, 422),
+          jsonResponse({ message: "missing" }, 404),
           jsonResponse({ message: "unavailable" }, 500),
           offline,
         ],
         requests,
       ),
     );
-    const start = { kind: "start" as const };
-    const end = { kind: "end" as const };
-    const correct = { kind: "correctDates" as const, periods: [closed] };
-    expect(await client.getDormancy(id)).toEqual({ kind: "read", periods: [open, closed] });
-    expect(await client.getDormancy(id)).toMatchObject({ kind: "failed" });
-    expect(await client.getDormancy(id)).toMatchObject({ kind: "failed" });
-    expect(await client.editDormancy(id, start)).toEqual({ kind: "read", periods: [open] });
-    expect(await client.editDormancy(id, end)).toEqual({ kind: "read", periods: [closed] });
-    expect(await client.editDormancy(id, correct)).toEqual({ kind: "invalid" });
-    expect(await client.editDormancy(id, correct)).toMatchObject({ kind: "failed" });
-    expect(await client.editDormancy(id, correct)).toMatchObject({ kind: "failed" });
-    expect(requests.map((request) => new URL(request.url).pathname)).toEqual(
-      Array.from({ length: 8 }, () => "/plants/p1/dormancy"),
-    );
-    expect(await Promise.all(requests.slice(3, 6).map((request) => request.json()))).toEqual([
-      start,
-      end,
-      correct,
+
+    const results = [];
+    for (const edit of edits) results.push(await client.editDormancy(id, edit));
+
+    expect(results).toEqual([
+      { kind: "edited", periods: [open] },
+      { kind: "edited", periods: [closed] },
+      { kind: "edited", periods: [closed] },
+      { kind: "invalid" },
+      { kind: "plantMissing" },
+      { kind: "editFailed", reason: Object.assign(new Error("unavailable"), { status: 500 }) },
+      { kind: "editFailed", reason: offline },
     ]);
+    expect(requests.map(({ method, url }) => [method, new URL(url).pathname])).toEqual(
+      edits.map(() => ["PATCH", "/plants/p1/dormancy"]),
+    );
+    expect(await Promise.all(requests.map((request) => request.json()))).toEqual(edits);
   });
 
   it("should create one active plant with its initial substrate and no operation request", async () => {
@@ -232,7 +259,7 @@ describe("HttpPlantClient", () => {
 
     const result = await client.getDormancy(Journal.plantId("p1"));
 
-    expect(result).toEqual({ kind: "failed", reason: new RangeError("invalid calendar date") });
+    expect(result).toEqual({ kind: "readFailed", reason: new RangeError("invalid calendar date") });
   });
 
   it.each([
@@ -290,9 +317,15 @@ describe("HttpPlantClient", () => {
     const failedCount = await client.getArchivedCount();
     const offlineCount = await client.getArchivedCount();
 
-    expect(malformedCount).toMatchObject({ kind: "readFailed" });
-    expect(failedCount).toMatchObject({ kind: "readFailed" });
-    expect(offlineCount).toMatchObject({ kind: "readFailed" });
+    expect(malformedCount).toEqual({
+      kind: "readFailed",
+      reason: new RangeError("invalid non-negative integer"),
+    });
+    expect(failedCount).toEqual({
+      kind: "readFailed",
+      reason: Object.assign(new Error("count unavailable"), { status: 503 }),
+    });
+    expect(offlineCount).toEqual({ kind: "readFailed", reason: new Error("offline") });
   });
 
   it("should translate irreversible archive outcomes", async () => {
@@ -406,8 +439,14 @@ describe("HttpPlantClient", () => {
     expect(missing).toEqual({ kind: "plantMissing" });
     expect(archived).toEqual({ kind: "plantArchived" });
     expect(unknown).toEqual({ kind: "unknownComponent" });
-    expect(catalogFailure).toMatchObject({ kind: "catalogReadFailed" });
-    expect(failed).toMatchObject({ kind: "editFailed" });
-    expect(offlineResult).toMatchObject({ kind: "editFailed" });
+    expect(catalogFailure).toEqual({
+      kind: "catalogReadFailed",
+      reason: Object.assign(new Error("catalog unavailable"), { status: 503 }),
+    });
+    expect(failed).toEqual({
+      kind: "editFailed",
+      reason: Object.assign(new Error("edit unavailable"), { status: 500 }),
+    });
+    expect(offlineResult).toEqual({ kind: "editFailed", reason: new Error("offline") });
   });
 });

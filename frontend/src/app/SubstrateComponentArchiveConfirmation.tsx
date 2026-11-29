@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
-import { archiveSubstrateComponentControlId } from "./OperationControlIds";
+import { archiveSubstrateComponentControlId } from "./ControlIds";
 
 interface SubstrateComponentArchiveConfirmationProps {
   readonly component: Journal.SubstrateComponent;

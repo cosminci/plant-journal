@@ -18,7 +18,7 @@ const setup = (success = true) => {
       success ? ({ kind: "created", plant } as const) : ({ kind: "unknownComponent" } as const),
     ),
     editPlant: substitute({ kind: success ? "edited" : "plantMissing" } as const),
-    editDormancy: substitute({ kind: "read", periods: [] } as const),
+    editDormancy: substitute({ kind: "edited", periods: [] } as const),
     logOperation: substitute({ kind: "logged", id: operation.id } as const),
     editOperation: substitute({ kind: "edited", operation } as const),
     deleteOperation: substitute({ kind: "deleted" } as const),
@@ -101,7 +101,7 @@ describe("JournalCommands", () => {
     const dormancy = await commands.editDormancy(plant.id, { kind: "start" });
     const deleted = await commands.deleteOperation(operation.id, before);
 
-    expect(dormancy).toEqual({ kind: "read", periods: [] });
+    expect(dormancy).toEqual({ kind: "edited", periods: [] });
     expect(writes.editDormancy).toHaveBeenCalledExactlyOnceWith(plant.id, { kind: "start" });
     expect(deleted).toEqual({
       kind: "deleteFailed",

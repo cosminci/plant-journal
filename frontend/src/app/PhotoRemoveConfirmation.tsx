@@ -1,6 +1,7 @@
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
+import { photosSheetCloseControlId, removePhotoControlId } from "./ControlIds";
 import { formatLocalDateTime } from "./JournalLabels";
 
 interface PhotoRemoveConfirmationProps {
@@ -9,8 +10,6 @@ interface PhotoRemoveConfirmationProps {
   readonly onConfirm: () => Promise<string | undefined>;
   readonly onCancel: () => void;
 }
-
-export const removePhotoControlId = (id: Journal.PhotoId) => `remove-photo-${String(id)}`;
 
 export const PhotoRemoveConfirmation: Component<PhotoRemoveConfirmationProps> = (props) => (
   <ConfirmationDialog
@@ -23,7 +22,7 @@ export const PhotoRemoveConfirmation: Component<PhotoRemoveConfirmationProps> = 
     returnFocus={{
       kind: "restoreOrFallback",
       expectedId: removePhotoControlId(props.photo.id),
-      fallbackId: "photos-sheet-close",
+      fallbackId: photosSheetCloseControlId,
     }}
     onConfirm={props.onConfirm}
     onCancel={props.onCancel}

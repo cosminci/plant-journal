@@ -3,13 +3,14 @@ import type { Component } from "solid-js";
 import { Portal } from "solid-js/web";
 import * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
+import { changeDormancyControlId } from "./ControlIds";
 import "./catalog-editor.css";
 
 interface DormancySheetProps {
   readonly periods: readonly Journal.DormancyPeriod[];
   readonly pending: boolean;
   readonly onConfirming: (confirming: boolean) => void;
-  readonly onSave: (edit: Journal.DormancyEdit) => Promise<Journal.DormancyResult>;
+  readonly onSave: (edit: Journal.DormancyEdit) => Promise<Journal.EditDormancyResult>;
   readonly onClose: () => void;
 }
 
@@ -26,7 +27,7 @@ const endTime = (period: Journal.DormancyPeriod) =>
 
 export const DormancySheet: Component<DormancySheetProps> = (props) => {
   let panel!: HTMLElement;
-  const dateEdits = new Map<string, { start?: string; end?: string }>();
+  const dateEdits = new Map<Journal.DormancyPeriodId, { start?: string; end?: string }>();
   const periods = createMemo(() => {
     const newest = [...props.periods].sort((a, b) => endTime(b) - endTime(a));
     // Starting another period must not push an unsaved edit out of the list.
@@ -47,7 +48,7 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
   };
   const confirmTransition = async (kind: "start" | "end") => {
     const result = await props.onSave({ kind });
-    if (result.kind !== "read") return "Dormancy could not be changed.";
+    if (result.kind !== "edited") return "Dormancy could not be changed.";
     setError(undefined);
     requestTransition(undefined);
     return undefined;
@@ -55,13 +56,14 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
   const save = async (edit: Journal.DormancyEdit) => {
     setError(undefined);
     const result = await props.onSave(edit);
-    if (result.kind === "read") {
+    if (result.kind === "edited") {
       props.onClose();
       return;
     }
     const errors = {
       invalid: "Dates must be in order and cannot be in the future.",
-      failed: "Dormancy could not be saved.",
+      plantMissing: "This plant no longer exists.",
+      editFailed: "Dormancy could not be saved.",
     } satisfies Record<typeof result.kind, string>;
     setError(errors[result.kind]);
   };
@@ -117,7 +119,7 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
         </header>
         <form class="catalog-editor__form" onSubmit={submit}>
           <button
-            id="change-dormancy"
+            id={changeDormancyControlId}
             class="secondary-action dormancy-editor__transition"
             type="button"
             disabled={props.pending}
@@ -202,7 +204,7 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
               }
               confirmLabel={transitionLabel(kind)}
               completed={false}
-              returnFocus={{ kind: "restoreOnCancelOnly", returnFocusId: "change-dormancy" }}
+              returnFocus={{ kind: "restoreOnCancelOnly", returnFocusId: changeDormancyControlId }}
               onConfirm={() => confirmTransition(kind)}
               onCancel={() => {
                 requestTransition(undefined);

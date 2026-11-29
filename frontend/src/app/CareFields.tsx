@@ -4,7 +4,7 @@ import * as Journal from "../domain/Journal";
 import { ActionGlyph } from "./ActionIcons";
 import { InfoControl } from "./InfoControl";
 import { actionLabels, moistureLabels, pesticideTypeLabels } from "./JournalLabels";
-import { addPesticideControlId, editPesticideControlId } from "./OperationControlIds";
+import { addPesticideControlId, editPesticideControlId } from "./ControlIds";
 import "./plant-history.css";
 
 interface CareFieldsProps {

@@ -7,7 +7,7 @@ import { archiveAction, createConfirmation } from "./Confirmation";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
 import { createSheetStack, NestedSheet } from "./NestedSheet";
-import * as Controls from "./OperationControlIds";
+import * as Controls from "./ControlIds";
 import { OperationForm } from "./OperationForm";
 import type { DeleteAction } from "./OperationForm";
 import { PesticideArchiveConfirmation } from "./PesticideArchiveConfirmation";
@@ -17,11 +17,6 @@ import { SubstrateComponentArchiveConfirmation } from "./SubstrateComponentArchi
 import { SubstrateComponentEditor } from "./SubstrateComponentEditor";
 import { initialSubstrateParts } from "./SubstrateFields";
 import "./sheet.css";
-
-export const operationControlId = (target: OperationTarget) =>
-  target.kind === "log"
-    ? Controls.logOperationControlId(target.plant)
-    : Controls.editOperationControlId(target.operation.id);
 
 interface OperationSheetProps {
   readonly target: OperationTarget;
@@ -89,11 +84,15 @@ const secondarySheetLabels: Record<SecondarySheet["kind"], string> = {
 
 export const OperationSheet: Component<OperationSheetProps> = (props) => {
   let dialog!: HTMLElement;
-  const sheets = createSheetStack<SecondarySheet>(() => {
-    props.onCancel();
-  });
   const pesticideArchive = createConfirmation<Journal.Pesticide>();
   const substrateArchive = createConfirmation<Journal.SubstrateComponent>();
+  const confirmationOpen = () =>
+    props.deleteConfirming === true ||
+    pesticideArchive.target() !== undefined ||
+    substrateArchive.target() !== undefined;
+  const sheets = createSheetStack<SecondarySheet>(() => {
+    props.onCancel();
+  }, confirmationOpen);
   const initial = () => (props.target.kind === "edit" ? props.target.operation.details : undefined);
   const [parts, setParts] = createSignal(
     untrack(() => {
@@ -103,19 +102,8 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
         : initialSubstrateParts(props.substrateComponents);
     }),
   );
-  const returnFocusId = () => operationControlId(props.target);
+  const returnFocusId = () => Controls.operationControlId(props.target);
   useBackgroundBarrier();
-
-  const closeOnEscape = (event: KeyboardEvent) => {
-    if (
-      event.key !== "Escape" ||
-      props.deleteConfirming === true ||
-      pesticideArchive.target() !== undefined ||
-      substrateArchive.target() !== undefined
-    )
-      return;
-    sheets.closeTop();
-  };
 
   const confirmArchivePesticide = async (
     pesticide: Journal.Pesticide,
@@ -205,12 +193,12 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
   };
 
   onMount(() => {
-    window.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("keydown", sheets.onEscape);
     dialog.focus();
   });
 
   onCleanup(() => {
-    window.removeEventListener("keydown", closeOnEscape);
+    window.removeEventListener("keydown", sheets.onEscape);
     document.getElementById(returnFocusId())?.focus();
   });
 
@@ -228,7 +216,7 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
         }}
         class="sheet sheet--operation sheet--entering"
         classList={{ "sheet--closing": sheets.rootClosing() }}
-        inert={sheets.rootClosing()}
+        inert={sheets.rootClosing() || sheets.editor() !== undefined}
         aria-label="Operation editor"
         aria-modal={sheets.editor() === undefined ? "true" : undefined}
         role="dialog"
@@ -292,7 +280,11 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
       </aside>
       <Show keyed when={sheets.editor()}>
         {(current) => (
-          <NestedSheet closing={sheets.editorClosing()} label={secondarySheetLabels[current.kind]}>
+          <NestedSheet
+            closing={sheets.editorClosing()}
+            covered={confirmationOpen()}
+            label={secondarySheetLabels[current.kind]}
+          >
             {editorContent(current)}
           </NestedSheet>
         )}

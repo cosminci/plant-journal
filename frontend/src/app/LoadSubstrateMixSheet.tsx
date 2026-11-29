@@ -3,7 +3,7 @@ import type { Component } from "solid-js";
 import { CatalogPanel } from "./CatalogEditor";
 import type * as Journal from "../domain/Journal";
 import { formatSubstrate } from "./JournalLabels";
-import { deleteSubstrateMixControlId } from "./OperationControlIds";
+import { deleteSubstrateMixControlId, loadSubstrateMixSheetControlId } from "./ControlIds";
 import "./substrate-mix-sheet.css";
 
 interface LoadSubstrateMixSheetProps {
@@ -22,7 +22,7 @@ export const LoadSubstrateMixSheet: Component<LoadSubstrateMixSheetProps> = (pro
 
   return (
     <CatalogPanel
-      id="load-substrate-mix-sheet"
+      id={loadSubstrateMixSheetControlId}
       title="Load substrate mix"
       label="Load substrate mix"
       collapseLabel="Collapse load mix editor"

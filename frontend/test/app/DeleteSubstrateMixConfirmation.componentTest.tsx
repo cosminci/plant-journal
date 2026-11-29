@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { DeleteSubstrateMixConfirmation } from "../../src/app/DeleteSubstrateMixConfirmation";
-import { deleteSubstrateMixControlId } from "../../src/app/OperationControlIds";
+import { deleteSubstrateMixControlId } from "../../src/app/ControlIds";
 import * as Journal from "../../src/domain/Journal";
 
 const mix: Journal.SubstrateMix = {

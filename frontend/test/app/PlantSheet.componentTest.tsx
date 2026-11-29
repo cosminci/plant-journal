@@ -215,7 +215,30 @@ describe("PlantSheet", () => {
       />
     ));
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Perlite" }));
+    const opener = screen.getByRole("button", { name: "Edit Perlite" });
+    opener.focus();
+    fireEvent.click(opener);
+    const editor = screen.getByRole("dialog", { name: "Substrate component editor" });
+    const fields = within(editor);
+    const first = fields.getByRole("button", { name: /collapse/i });
+    const last = fields.getByRole("button", { name: "Save" });
+    first.focus();
+    expect(fireEvent.keyDown(first, { key: "Tab" })).toBe(true);
+    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(first).toHaveFocus();
+
+    const archive = fields.getByRole("button", { name: "Archive" });
+    fireEvent.click(archive);
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(editor).toBeInTheDocument();
+    fireEvent.keyDown(first, { key: "Escape" });
+    await waitFor(() => expect(editor).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
+
+    fireEvent.click(opener);
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     const warning = screen.getByRole("alertdialog");
     fireEvent.click(within(warning).getByRole("button", { name: "Archive permanently" }));

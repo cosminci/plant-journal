@@ -1,9 +1,7 @@
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
-import {
-  PhotoRemoveConfirmation,
-  removePhotoControlId,
-} from "../../src/app/PhotoRemoveConfirmation";
+import { PhotoRemoveConfirmation } from "../../src/app/PhotoRemoveConfirmation";
+import { photosSheetCloseControlId, removePhotoControlId } from "../../src/app/ControlIds";
 import * as Journal from "../../src/domain/Journal";
 
 const photo: Journal.PlantPhoto = {
@@ -48,7 +46,7 @@ describe("photo remove confirmation", () => {
 
   it("should fall back to the sheet's close control when completed", () => {
     const closeControl = document.createElement("button");
-    closeControl.id = "photos-sheet-close";
+    closeControl.id = photosSheetCloseControlId;
     document.body.append(closeControl);
 
     const { unmount } = render(() => (

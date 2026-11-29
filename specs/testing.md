@@ -2,7 +2,7 @@
 
 ## Strategy
 
-- Prove repot ordering and failed-write compensation through the journal boundary; prove persisted ordering separately with real SQLite. Together these establish the orchestration and storage semantics without tying service tests to database mechanics.
+- Prove which repots update substrate through the journal boundary. Use real SQLite to prove that a failed substrate write rolls back its operation write.
 
 - Exercise stored-data corruption, status-filtered reads, and pagination with real SQLite. Substituting storage cannot establish whether decoding and query boundaries isolate malformed rows or preserve ordering.
 

@@ -11,7 +11,7 @@ import cats.data.NonEmptyList
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.{DormancyStore, PlantStore, PlantManagerMetricsApi, SubstrateStore}
-import gardening.capabilities.{Clock, IdGenerator, PlantUpdateLock, Logger}
+import gardening.capabilities.{Clock, IdGenerator, ExclusiveLock, Logger}
 import monocle.syntax.all.*
 
 import language.experimental.captureChecking
@@ -66,7 +66,7 @@ object PlantManager:
       substrateStore: SubstrateStore^,
       idGen: IdGenerator^,
       clock: Clock^,
-      lock: PlantUpdateLock^,
+      lock: ExclusiveLock^,
       refreshAttention: () => Unit
   )(using
       log: Logger^,
@@ -80,7 +80,7 @@ object PlantManager:
       substrateStore: SubstrateStore^,
       idGen: IdGenerator^,
       clock: Clock^,
-      lock: PlantUpdateLock^,
+      lock: ExclusiveLock^,
       refreshAttention: () => Unit
   )(using log: Logger^, metrics: PlantManagerMetricsApi^) extends PlantManager:
 
@@ -89,16 +89,17 @@ object PlantManager:
         case GetSubstrateComponentsResult.ReadFailed(reason) =>
           CreatePlantResult.CatalogReadFailed(reason).tap(_ => log.error("create plant", reason))
         case GetSubstrateComponentsResult.Read(components) =>
-          val known = components.filter(_.status === SubstrateComponentStatus.Active).map(_.id).toSet
-          if !substrate.parts.forall(part => known.contains(part.componentId)) then CreatePlantResult.UnknownComponent
-          else
-            val plant = Plant(PlantId(idGen.nextId()), PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active), clock.now())
-            store.addPlant(plant) match
-              case AddPlantResult.Added =>
-                log.info(s"plant created $plant")
-                substrate.parts.foreach(part => metrics.incrementSubstrateComponent(part.componentId))
-                CreatePlantResult.Created(plant)
-              case AddPlantResult.AddFailed(reason) => CreatePlantResult.CreateFailed(reason).tap(_ => log.error("create plant", reason))
+          if ActiveCatalogReferences.missingComponents(substrate, components).nonEmpty then CreatePlantResult.UnknownComponent
+          else persistNewPlant(PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active))
+
+    private def persistNewPlant(details: PlantDetails) =
+      val plant = Plant(PlantId(idGen.nextId()), details, clock.now())
+      store.addPlant(plant) match
+        case AddPlantResult.Added =>
+          log.info(s"plant created ${plant.id.value}")
+          details.substrate.parts.foreach(part => metrics.incrementSubstrateComponent(part.componentId))
+          CreatePlantResult.Created(plant)
+        case AddPlantResult.AddFailed(reason) => CreatePlantResult.CreateFailed(reason).tap(_ => log.error("create plant", reason))
 
     override def getPlants(status: PlantStatus): GetPlantsResult =
       store.getPlants(status).tap:
@@ -239,8 +240,7 @@ object PlantManager:
         case GetSubstrateComponentsResult.ReadFailed(reason) =>
           EditPlantResult.CatalogReadFailed(reason).asLeft.tap(_ => log.error("edit plant", reason))
         case GetSubstrateComponentsResult.Read(components) =>
-          val known = components.filter(_.status === SubstrateComponentStatus.Active).map(_.id).toSet
-          Either.cond(substrate.parts.forall(part => known.contains(part.componentId)), right = (), EditPlantResult.UnknownComponent)
+          Either.cond(ActiveCatalogReferences.missingComponents(substrate, components).isEmpty, right = (), EditPlantResult.UnknownComponent)
 
     private def persistEdit(plant: Plant): Either[EditPlantResult, Plant] =
       store.updatePlant(plant) match

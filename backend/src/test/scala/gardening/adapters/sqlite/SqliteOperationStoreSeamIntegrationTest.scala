@@ -1,6 +1,6 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, OperationCompensationResult, EditOperationResult}
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult}
 import gardening.ports.PlantStore.{GetPlantResult, UpdatePlantResult}
 import cats.syntax.option.*
 import gardening.domain.*
@@ -41,7 +41,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "p1")
       val operation = Operation(OperationId("o1"), PlantId("p1"), date, care.copy(pesticides = Set(vertabId, neemOilId)))
 
-      val logged     = operationStore.addOperation(operation)
+      val logged     = operationStore.addOperation(operation, maybePlantSubstrate = None)
       val storedKind = queryString(dataSource, "select kind from operation where id = ?", operation.id.value)
       val page       = operationStore.getOperations(PlantId("p1"), fullWindow)
       val plant      = plantStore.getPlant(PlantId("p1"))
@@ -61,7 +61,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val third      = Operation(OperationId("o3"), PlantId("p1"), date.plusNanos(100_500_000), care)
       val fourth     = Operation(OperationId("o4"), PlantId("p1"), date.plusNanos(100_500_000), care)
       val operations = Vector(first, second, third, fourth)
-      val logged     = operations.map(operationStore.addOperation)
+      val logged     = operations.map(operation => operationStore.addOperation(operation, maybePlantSubstrate = None))
 
       val firstPage  = operationStore.getOperations(PlantId("p1"), OperationWindow(offset = 0, size = 3))
       val secondPage = operationStore.getOperations(PlantId("p1"), OperationWindow(offset = 3, size = 3))
@@ -86,7 +86,9 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val olderRepot  = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, none))
       val tiedRepot   = Operation(OperationId("o2"), PlantId("p1"), date.plusSeconds(60), OperationDetails.Repot(lecaSubstrate, none))
       val latestRepot = Operation(OperationId("o3"), PlantId("p1"), date.plusSeconds(60), OperationDetails.Repot(perliteSubstrate, none))
-      List(careOp, careOnly, olderRepot, tiedRepot, latestRepot).foreach(operationStore.addOperation)
+      List(careOp, careOnly, olderRepot, tiedRepot, latestRepot).foreach(operation =>
+        operationStore.addOperation(operation, maybePlantSubstrate = None)
+      )
 
       val found   = operationStore.getLatestRepot(PlantId("p1"))
       val noRepot = operationStore.getLatestRepot(PlantId("no-repots"))
@@ -111,8 +113,8 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val last           = Operation(OperationId("last"), archivedId, latest, care)
       val otherOperation = Operation(OperationId("other"), PlantId("other"), date.plusSeconds(9999), care)
       val operations     = recorded :+ first :+ last
-      val logged         = operations.map(operationStore.addOperation)
-      val otherLog       = operationStore.addOperation(otherOperation)
+      val logged         = operations.map(operation => operationStore.addOperation(operation, maybePlantSubstrate = None))
+      val otherLog       = operationStore.addOperation(otherOperation, maybePlantSubstrate = None)
       val archived       = plantStore.updatePlant(Plant(archivedId, defaultPlantDetails.copy(status = PlantStatus.Archived), java.time.Instant.EPOCH))
       execute(dataSource, "update operation set payload = '{\"malformed\":true}' where id = ?", "a-5")
 
@@ -142,7 +144,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "single")
       val single = Operation(OperationId("single"), PlantId("single"), date, care)
 
-      val logged   = operationStore.addOperation(single)
+      val logged   = operationStore.addOperation(single, maybePlantSubstrate = None)
       val archived =
         plantStore.updatePlant(Plant(single.plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), SqliteHelpers.registeredAt))
       val actual = operationStore.getOperationDateRange(single.plantId)
@@ -161,8 +163,8 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val first   = Operation(OperationId("first"), plantId, date, care)
       val last    = Operation(OperationId("last"), plantId, date, care)
 
-      val firstLog = operationStore.addOperation(first)
-      val lastLog  = operationStore.addOperation(last)
+      val firstLog = operationStore.addOperation(first, maybePlantSubstrate = None)
+      val lastLog  = operationStore.addOperation(last, maybePlantSubstrate = None)
       val archived = plantStore.updatePlant(Plant(plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), java.time.Instant.EPOCH))
       execute(dataSource, "update operation set date = '2026-01-01T00:00:00Z' where id = ?", first.id.value)
       execute(dataSource, "update operation set date = '2026-01-01T00:00:00.001Z' where id = ?", last.id.value)
@@ -192,7 +194,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val operations     = Vector(first, middle, last)
       seedPlant(dataSource, id = plantId.value)
 
-      val logged = operations.map(operationStore.addOperation)
+      val logged = operations.map(operation => operationStore.addOperation(operation, maybePlantSubstrate = None))
       execute(dataSource, "update operation set date = '2026-01-01T00:00:00BAD' where id = ?", middle.id.value)
       val actual = operationStore.getOperationDateRange(plantId)
 
@@ -209,7 +211,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "p1")
       val observation = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Care(Set.empty, Set.empty, care.moisture, none))
 
-      val logged = operationStore.addOperation(observation)
+      val logged = operationStore.addOperation(observation, maybePlantSubstrate = None)
       val page   = operationStore.getOperations(PlantId("p1"), fullWindow)
 
       assertEquals(logged, AddOperationResult.Logged(observation.id))
@@ -223,7 +225,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "p1")
       val operation = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, Note("new mix").some))
 
-      val logged     = operationStore.addOperation(operation)
+      val logged     = operationStore.addOperation(operation, maybePlantSubstrate = None)
       val storedKind = queryString(dataSource, "select kind from operation where id = ?", operation.id.value)
       val found      = operationStore.getOperation(operation.id)
       val plant      = plantStore.getPlant(PlantId("p1"))
@@ -269,7 +271,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val operationStore = resource.operationStore
       seedPlant(dataSource, id = "p1")
       val repot = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(perliteSubstrate, none))
-      assertEquals(operationStore.addOperation(repot), AddOperationResult.Logged(repot.id))
+      assertEquals(operationStore.addOperation(repot, maybePlantSubstrate = None), AddOperationResult.Logged(repot.id))
       val repotPayload = s"""{"substrate":[{"component":"${perliteId.value}","share":60},{"component":"${perliteId.value}","share":60}]}"""
       execute(dataSource, "update operation set payload = ? where id = ?", repotPayload, "o1")
 
@@ -285,7 +287,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
         case other                                                       => fail(s"expected corrupt latest repot, got $other")
 
       val careOperation = Operation(OperationId("o2"), PlantId("p1"), date.plusNanos(1), care)
-      assertEquals(operationStore.addOperation(careOperation), AddOperationResult.Logged(careOperation.id))
+      assertEquals(operationStore.addOperation(careOperation, maybePlantSubstrate = None), AddOperationResult.Logged(careOperation.id))
       val carePayload = """{"actions":["Unknown"],"pesticides":[],"moisture":"Wet","note":null}"""
       execute(dataSource, "update operation set payload = ? where id = ?", carePayload, careOperation.id.value)
 
@@ -304,31 +306,31 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val operation    = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(oldSubstrate, none))
       val newSubstrate = lecaSubstrate
       val amended      = OperationDetails.Repot(newSubstrate, maybeNote = none)
-      assertEquals(operationStore.addOperation(operation), AddOperationResult.Logged(operation.id))
+      assertEquals(operationStore.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
 
-      val edited = operationStore.updateOperation(operation.id, amended)
+      val edited = operationStore.updateOperation(operation.id, amended, maybePlantSubstrate = None)
       val plant  = plantStore.getPlant(PlantId("p1"))
 
       assertEquals(edited, EditOperationResult.Edited(operation.copy(details = amended)))
       assertEquals(plant, GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)))
 
-  test("should remove an operation, idempotently"):
+  test("should distinguish a removed operation from one that was already absent"):
     Using.resource(storeResource): resource =>
       val dataSource     = resource.dataSource
       val operationStore = resource.operationStore
       seedPlant(dataSource, id = "p1")
       val original = Operation(OperationId("o1"), PlantId("p1"), date, care)
-      assertEquals(operationStore.addOperation(original), AddOperationResult.Logged(original.id))
+      assertEquals(operationStore.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
 
       val firstRemove  = operationStore.removeOperation(original.id)
       val afterRemove  = operationStore.getOperation(original.id)
       val secondRemove = operationStore.removeOperation(original.id)
 
-      assertEquals(firstRemove, OperationCompensationResult.Compensated)
+      assertEquals(firstRemove, RemoveOperationResult.Removed)
       assertEquals(afterRemove, GetOperationResult.RecordMissing)
-      assertEquals(secondRemove, OperationCompensationResult.Compensated)
+      assertEquals(secondRemove, RemoveOperationResult.OperationMissing)
 
-  test("should sync the plant's substrate when logging the latest repot, atomically with the write"):
+  test("should write an operation and the supplied plant substrate"):
     Using.resource(storeResource): resource =>
       val dataSource     = resource.dataSource
       val plantStore     = resource.plantStore
@@ -336,37 +338,27 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "p1")
       val repot = OperationDetails.Repot(sand3to5Substrate, none)
 
-      val result = operationStore.logRepot(OperationId("o1"), PlantId("p1"), date, repot)
+      val result = operationStore.addOperation(Operation(OperationId("o1"), PlantId("p1"), date, repot), Some(repot.substrate))
 
       assertEquals(result, AddOperationResult.Logged(OperationId("o1")))
       val expected = GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails.copy(substrate = sand3to5Substrate), java.time.Instant.EPOCH))
       assertEquals(plantStore.getPlant(PlantId("p1")), expected)
 
-  test("should leave the plant's substrate unchanged when logging a repot that is not the latest"):
+  test("should roll back an operation insert when the substrate update fails"):
     Using.resource(storeResource): resource =>
       val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
       val operationStore = resource.operationStore
       seedPlant(dataSource, id = "p1")
-      val laterRepot   = OperationDetails.Repot(lecaSubstrate, none)
-      val earlierRepot = OperationDetails.Repot(sand3to5Substrate, none)
-      val laterRepotId = OperationId("o1")
-      val laterResult  = operationStore.logRepot(laterRepotId, PlantId("p1"), date.plusSeconds(60), laterRepot)
-      assertEquals(laterResult, AddOperationResult.Logged(laterRepotId))
+      rejectSubstrateUpdates(dataSource)
+      val repot     = OperationDetails.Repot(lecaSubstrate, none)
+      val operation = Operation(OperationId("o1"), PlantId("p1"), date, repot)
 
-      val result = operationStore.logRepot(OperationId("o2"), PlantId("p1"), date, earlierRepot)
-      val plant  = plantStore.getPlant(PlantId("p1"))
-
-      assertEquals(result, AddOperationResult.Logged(OperationId("o2")))
-      assertEquals(plant, GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails.copy(substrate = lecaSubstrate), java.time.Instant.EPOCH)))
-
-  test("should report a logging failure when logRepot's referenced plant is unknown"):
-    Using.resource(storeResource): resource =>
-      resource.operationStore.logRepot(OperationId("o1"), PlantId("no-such-plant"), date, OperationDetails.Repot(sand3to5Substrate, none)) match
+      operationStore.addOperation(operation, Some(repot.substrate)) match
         case AddOperationResult.LoggingFailed(_) => ()
         case other                               => fail(s"expected LoggingFailed, got $other")
+      assertEquals(operationStore.getOperation(operation.id), GetOperationResult.RecordMissing)
 
-  test("should sync the plant's substrate when editing a repot into being the latest"):
+  test("should update an operation and the supplied plant substrate"):
     Using.resource(storeResource): resource =>
       val dataSource     = resource.dataSource
       val plantStore     = resource.plantStore
@@ -374,36 +366,31 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "p1")
       val original = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, none))
       val amended  = OperationDetails.Repot(lecaSubstrate, none)
-      assertEquals(operationStore.addOperation(original), AddOperationResult.Logged(original.id))
+      assertEquals(operationStore.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
 
-      val result = operationStore.editRepot(original.id, amended)
+      val result = operationStore.updateOperation(original.id, amended, Some(amended.substrate))
 
       assertEquals(result, EditOperationResult.Edited(original.copy(details = amended)))
       val updatedPlant = Plant(PlantId("p1"), defaultPlantDetails.copy(substrate = lecaSubstrate), java.time.Instant.EPOCH)
       assertEquals(plantStore.getPlant(updatedPlant.id), GetPlantResult.Read(updatedPlant))
 
-  test("should leave the plant's substrate unchanged when editing a repot that stays behind the latest"):
+  test("should roll back an operation edit when the substrate update fails"):
     Using.resource(storeResource): resource =>
       val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
       val operationStore = resource.operationStore
       seedPlant(dataSource, id = "p1")
-      val older   = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, none))
-      val latest  = Operation(OperationId("o2"), PlantId("p1"), date.plusSeconds(60), OperationDetails.Repot(lecaSubstrate, none))
-      val amended = OperationDetails.Repot(lecaSubstrate, none)
-      assertEquals(operationStore.addOperation(older), AddOperationResult.Logged(older.id))
-      assertEquals(operationStore.addOperation(latest), AddOperationResult.Logged(latest.id))
+      val original = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, none))
+      val amended  = OperationDetails.Repot(lecaSubstrate, none)
+      assertEquals(operationStore.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
+      rejectSubstrateUpdates(dataSource)
 
-      val result = operationStore.editRepot(older.id, amended)
-      val plant  = plantStore.getPlant(PlantId("p1"))
+      operationStore.updateOperation(original.id, amended, Some(amended.substrate)) match
+        case EditOperationResult.EditFailed(_) => ()
+        case other                             => fail(s"expected EditFailed, got $other")
+      assertEquals(operationStore.getOperation(original.id), GetOperationResult.Read(original))
 
-      assertEquals(result, EditOperationResult.Edited(older.copy(details = amended)))
-      assertEquals(plant, GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)))
-
-  test("should report a missing operation when editRepot targets an unknown id"):
-    Using.resource(storeResource): resource =>
-      val actualResult = resource.operationStore.editRepot(OperationId("nope"), OperationDetails.Repot(sand3to5Substrate, none))
-      assertEquals(actualResult, EditOperationResult.OperationMissing)
+  private def rejectSubstrateUpdates(dataSource: javax.sql.DataSource): Unit =
+    execute(dataSource, "create trigger reject_substrate before update of substrate on plant begin select raise(abort, 'rejected'); end")
 
   test("should fail when edited operation metadata is corrupt"):
     Using.resource(storeResource): resource =>
@@ -413,18 +400,15 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val payload = """{"actions":[],"moisture":"Wet","note":null}"""
       execute(dataSource, insertQuery, "o1", "p1", "today", "Care", payload)
 
-      operationStore.updateOperation(OperationId("o1"), care) match
+      operationStore.updateOperation(OperationId("o1"), care, maybePlantSubstrate = None) match
         case EditOperationResult.EditFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, "invalid stored operation date: today")
         case other                                                      => fail(s"expected corrupt edited care operation, got $other")
-      operationStore.editRepot(OperationId("o1"), OperationDetails.Repot(perliteSubstrate, none)) match
-        case EditOperationResult.EditFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, "invalid stored operation date: today")
-        case other                                                      => fail(s"expected corrupt edited repot, got $other")
 
   test("should report a logging failure when the referenced plant is unknown"):
     Using.resource(storeResource): resource =>
       val missing = Operation(OperationId("o1"), PlantId("no-such-plant"), date, care)
 
-      resource.operationStore.addOperation(missing) match
+      resource.operationStore.addOperation(missing, maybePlantSubstrate = None) match
         case AddOperationResult.LoggingFailed(_) => ()
         case other                               => fail(s"expected LoggingFailed, got $other")
 
@@ -435,8 +419,8 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "p1")
       val operation = Operation(OperationId("o1"), PlantId("p1"), date, care)
 
-      val firstWrite     = operationStore.addOperation(operation)
-      val duplicateWrite = operationStore.addOperation(operation)
+      val firstWrite     = operationStore.addOperation(operation, maybePlantSubstrate = None)
+      val duplicateWrite = operationStore.addOperation(operation, maybePlantSubstrate = None)
 
       assertEquals(firstWrite, AddOperationResult.Logged(operation.id))
       duplicateWrite match
@@ -445,7 +429,21 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
 
   test("should report a missing operation when editing an unknown id"):
     Using.resource(storeResource): resource =>
-      assertEquals(resource.operationStore.updateOperation(OperationId("nope"), care), EditOperationResult.OperationMissing)
+      val edited = resource.operationStore.updateOperation(OperationId("nope"), care, maybePlantSubstrate = None)
+      assertEquals(edited, EditOperationResult.OperationMissing)
+
+  test("should reject an attempted change to a stored operation's kind"):
+    Using.resource(storeResource): resource =>
+      seedPlant(resource.dataSource, id = "p1")
+      val store    = resource.operationStore
+      val original = Operation(OperationId("o1"), PlantId("p1"), date, care)
+      assertEquals(store.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
+      val repot = OperationDetails.Repot(lecaSubstrate, none)
+
+      val edited = store.updateOperation(original.id, repot, repot.substrate.some)
+
+      assertEquals(edited, EditOperationResult.OperationTypeMismatch)
+      assertEquals(store.getOperation(original.id), GetOperationResult.Read(original))
 
   test("should edit an existing care operation without changing plant substrate"):
     Using.resource(storeResource): resource =>
@@ -455,9 +453,9 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "p1")
       val operation = Operation(OperationId("o1"), PlantId("p1"), date, care)
       val amended   = OperationDetails.Care(care.actions, care.pesticides, MoistureLevel.Dry, none)
-      assertEquals(operationStore.addOperation(operation), AddOperationResult.Logged(operation.id))
+      assertEquals(operationStore.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
 
-      val edited = operationStore.updateOperation(operation.id, amended)
+      val edited = operationStore.updateOperation(operation.id, amended, maybePlantSubstrate = None)
       val plant  = plantStore.getPlant(PlantId("p1"))
 
       assertEquals(edited, EditOperationResult.Edited(operation.copy(details = amended)))
@@ -469,21 +467,18 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val operationStore = resource.operationStore
       seedPlant(dataSource, id = "p1")
       val operation = Operation(OperationId("o1"), PlantId("p1"), date, care)
-      assertEquals(operationStore.addOperation(operation), AddOperationResult.Logged(operation.id))
+      assertEquals(operationStore.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
       val readOnlyStore = SqliteOperationStore.make(Transactor(dataSource, connectionConfig = makeReadOnly))
 
-      readOnlyStore.updateOperation(operation.id, care) match
+      readOnlyStore.updateOperation(operation.id, care, maybePlantSubstrate = None) match
         case EditOperationResult.EditFailed(_) => ()
         case other                             => fail(s"expected EditFailed, got $other")
-      readOnlyStore.editRepot(operation.id, OperationDetails.Repot(sand3to5Substrate, none)) match
-        case EditOperationResult.EditFailed(_) => ()
-        case other                             => fail(s"expected EditFailed, got $other")
-      readOnlyStore.logRepot(OperationId("o2"), operation.plantId, date, OperationDetails.Repot(sand3to5Substrate, none)) match
+      readOnlyStore.addOperation(operation.copy(id = OperationId("o2")), maybePlantSubstrate = None) match
         case AddOperationResult.LoggingFailed(_) => ()
         case other                               => fail(s"expected LoggingFailed, got $other")
       readOnlyStore.removeOperation(operation.id) match
-        case OperationCompensationResult.CompensationFailed(_) => ()
-        case other                                             => fail(s"expected CompensationFailed, got $other")
+        case RemoveOperationResult.RemoveFailed(_) => ()
+        case other                                 => fail(s"expected RemoveFailed, got $other")
 
   test("should return read failures for operations when the schema is unavailable"):
     Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
@@ -500,12 +495,6 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       operationStore.getOperationDateRange(PlantId("p1")) match
         case GetOperationDateRangeResult.ReadFailed(_) => ()
         case other                                     => fail(s"expected ReadFailed, got $other")
-      operationStore.logRepot(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, none)) match
-        case AddOperationResult.LoggingFailed(_) => ()
-        case other                               => fail(s"expected LoggingFailed, got $other")
-      operationStore.editRepot(OperationId("o1"), OperationDetails.Repot(sand3to5Substrate, none)) match
-        case EditOperationResult.EditFailed(_) => ()
-        case other                             => fail(s"expected EditFailed, got $other")
 
   final private case class StoreResource(
       connection: SqliteConnection,

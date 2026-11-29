@@ -8,7 +8,7 @@ import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.{SubstrateStore, PlantStore, PlantManagerMetricsApi}
-import gardening.capabilities.{IdGenerator, PlantUpdateLock, TestImplicits}
+import gardening.capabilities.{IdGenerator, ExclusiveLock, TestImplicits}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.autoRefine
 
@@ -275,7 +275,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
   test("should refresh attention after releasing the plant lock for dormancy edits and archives"):
     val refs                   = Refs()
     val refreshCountsAtRelease = AtomicReference(Vector.empty[Int])
-    val lock                   = new PlantUpdateLock:
+    val lock                   = new ExclusiveLock:
       override def exclusively[A](operation: => A): A =
         try operation
         finally
@@ -317,7 +317,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       initialPeriods: Vector[DormancyPeriod] = Vector.empty,
       periodReadError: Option[Throwable] = None,
       periodWriteError: Option[Throwable] = None,
-      lock: PlantUpdateLock = PlantUpdateLock.make
+      lock: ExclusiveLock = ExclusiveLock.make()
   ) =
     val store = new PlantStore:
       override def addPlant(plant: Plant): AddPlantResult =

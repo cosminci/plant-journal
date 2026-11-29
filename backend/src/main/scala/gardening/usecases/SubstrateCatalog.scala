@@ -107,4 +107,4 @@ object SubstrateCatalog:
         case DeleteSubstrateMixResult.DeleteFailed(reason) => log.error("delete substrate mix", reason)
 
     private def sameComposition(mix: SubstrateMix, substrate: Substrate) =
-      mix.substrate.parts.toSet.equals(substrate.parts.toSet)
+      mix.substrate.parts.toSet === substrate.parts.toSet

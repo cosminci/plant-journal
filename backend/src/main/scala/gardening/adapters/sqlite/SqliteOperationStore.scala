@@ -1,7 +1,8 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, OperationCompensationResult, EditOperationResult}
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult}
 import cats.syntax.either.*
+import cats.syntax.eq.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
@@ -14,7 +15,6 @@ import io.circe.parser.decode
 import io.circe.syntax.*
 import java.time.Instant
 import scala.util.Try
-import scala.util.chaining.scalaUtilChainingOps
 
 import Codecs.given
 
@@ -87,19 +87,14 @@ object SqliteOperationStore:
     private def parseOperationDate(value: String) =
       Try(Instant.parse(value)).toEither.left.map(_ => RuntimeException(s"invalid stored operation date: $value"))
 
-    override def addOperation(operation: Operation): AddOperationResult =
-      try
-        transact(transactor)(insertOperationRow(operation).update.run())
-        Logged(operation.id)
-      catch case e: SqlException => LoggingFailed(e)
-
-    override def logRepot(id: OperationId, plant: PlantId, date: Instant, details: OperationDetails.Repot): AddOperationResult =
+    override def addOperation(operation: Operation, maybePlantSubstrate: Option[Substrate]): AddOperationResult =
       try
         transact(transactor):
-          val _ = insertOperationRow(Operation(id, plant, date, details)).update.run()
-          val _ = syncPlantSubstrateIfLatestRepot(plant, id.value, sqliteInstant.format(date), details.substrate).update.run()
-          Logged(id)
-      catch case error: SqlException => LoggingFailed(error)
+          val _ = insertOperationRow(operation).update.run()
+          maybePlantSubstrate.foreach: substrate =>
+            val _ = updatePlantSubstrate(operation.plantId.value, substrate).update.run()
+        Logged(operation.id)
+      catch case e: SqlException => LoggingFailed(e)
 
     private def insertOperationRow(operation: Operation) =
       val (operationKind, payload) = encodeOperationDetails(operation.details)
@@ -108,45 +103,33 @@ object SqliteOperationStore:
       sql"""insert into operation (id, plant_id, date, kind, payload, is_watering)
             values (${operation.id.value}, ${operation.plantId.value}, $storedDate, $operationKind, $payload, $watering)"""
 
-    // A repot only overwrites the plant's stored substrate when no other recorded repot outranks it
-    // by (date, id); this makes "sync the plant if this is the latest repot" a single atomic statement
-    // instead of a read-then-write race between this store and PlantStore.
-    private def syncPlantSubstrateIfLatestRepot(plant: PlantId, operationId: String, storedDate: String, substrate: Substrate) =
-      sql"""update plant set substrate = ${substrate.asJson.noSpaces}
-            where id = ${plant.value}
-              and not exists (
-                select 1 from operation
-                where plant_id = ${plant.value} and kind = 'Repot'
-                  and (date > $storedDate or (date = $storedDate and id > $operationId))
-              )"""
+    private def updatePlantSubstrate(plantId: String, substrate: Substrate) =
+      sql"update plant set substrate = ${substrate.asJson.noSpaces} where id = $plantId"
 
-    override def updateOperation(operation: OperationId, details: OperationDetails): EditOperationResult =
-      try
-        transact(transactor):
-          updateOperationRow(operation.value, details).query[OperationRow].run().headOption
-            .fold[EditOperationResult](OperationMissing)(row => Edited(trust(toOperation(row))))
-      catch case error @ (_: SqlException | _: DatabaseCorruption) => EditFailed(error)
-
-    override def editRepot(operation: OperationId, details: OperationDetails.Repot): EditOperationResult =
+    override def updateOperation(operation: OperationId, details: OperationDetails, maybePlantSubstrate: Option[Substrate]): EditOperationResult =
       try
         transact(transactor):
           updateOperationRow(operation.value, details).query[OperationRow].run().headOption match
-            case None      => OperationMissing
+            case None =>
+              val exists = selectOperation(operation.value).query[OperationRow].run().nonEmpty
+              if exists then OperationTypeMismatch else OperationMissing
             case Some(row) =>
-              val _ = syncPlantSubstrateIfLatestRepot(PlantId(row.plantId), row.id, row.date, details.substrate).update.run()
+              maybePlantSubstrate.foreach: substrate =>
+                val _ = updatePlantSubstrate(row.plantId, substrate).update.run()
               Edited(trust(toOperation(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => EditFailed(error)
 
-    override def removeOperation(operation: OperationId): OperationCompensationResult =
+    override def removeOperation(operation: OperationId): RemoveOperationResult =
       try
-        transact(transactor)(sql"delete from operation where id = ${operation.value}".update.run()).pipe(_ => OperationCompensationResult.Compensated)
-      catch case error: SqlException => OperationCompensationResult.CompensationFailed(error)
+        val removed = transact(transactor)(sql"delete from operation where id = ${operation.value}".update.run())
+        if removed === 0 then RemoveOperationResult.OperationMissing else RemoveOperationResult.Removed
+      catch case error: SqlException => RemoveOperationResult.RemoveFailed(error)
 
     private def updateOperationRow(operationId: String, details: OperationDetails) =
       val (operationKind, payload) = encodeOperationDetails(details)
       val watering                 = isWatering(details)
-      sql"""update operation set kind = $operationKind, payload = $payload, is_watering = $watering
-            where id = $operationId returning id, plant_id, date, kind, payload"""
+      sql"""update operation set payload = $payload, is_watering = $watering
+            where id = $operationId and kind = $operationKind returning id, plant_id, date, kind, payload"""
 
     private def isWatering(details: OperationDetails): Int = details match
       case care: OperationDetails.Care => if care.actions.contains(ActionType.Watered) then 1 else 0

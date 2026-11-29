@@ -7,46 +7,24 @@ import munit.FunSuite
 
 class ArchitectureTest extends FunSuite:
 
-  // `DO_NOT_INCLUDE_TESTS` only recognises Maven/Gradle/IntelliJ test layouts, not this build's `*-tests.jar`, so it's ineffective here.
-  private val excludeTestClasses: ImportOption = location => !location.contains("-tests.jar")
+  private val excludeSbtTestJar: ImportOption = location => !location.contains("-tests.jar")
 
-  private val classes = ClassFileImporter().withImportOption(excludeTestClasses).importPackages("gardening")
+  private val classes = ClassFileImporter().withImportOption(excludeSbtTestJar).importPackages("gardening")
 
-  test("should keep domain free of any outgoing dependency"):
-    noClasses()
-      .that()
-      .resideInAPackage("gardening.domain..")
-      .should()
-      .dependOnClassesThat()
-      .resideInAnyPackage("gardening.capabilities..", "gardening.ports..", "gardening.usecases..", "gardening.adapters..", "gardening.app..")
-      .check(classes)
-
-  test("should keep capabilities free of any outgoing dependency"):
-    noClasses()
-      .that()
-      .resideInAPackage("gardening.capabilities..")
-      .should()
-      .dependOnClassesThat()
-      .resideInAnyPackage("gardening.domain..", "gardening.ports..", "gardening.usecases..", "gardening.adapters..", "gardening.app..")
-      .check(classes)
-
-  test("should keep ports dependent on domain only"):
-    noClasses()
-      .that()
-      .resideInAPackage("gardening.ports..")
-      .should()
-      .dependOnClassesThat()
-      .resideInAnyPackage("gardening.capabilities..", "gardening.usecases..", "gardening.adapters..", "gardening.app..")
-      .check(classes)
-
-  test("should keep usecases independent from adapters and the application"):
-    noClasses()
-      .that()
-      .resideInAPackage("gardening.usecases..")
-      .should()
-      .dependOnClassesThat()
-      .resideInAnyPackage("gardening.adapters..", "gardening.app..")
-      .check(classes)
-
-  test("should keep adapters independent from each other"):
+  test("should respect backend dependency boundaries"):
+    val forbidden = Vector(
+      "domain"       -> Vector("capabilities", "ports", "usecases", "adapters", "app"),
+      "capabilities" -> Vector("domain", "ports", "usecases", "adapters", "app"),
+      "ports"        -> Vector("capabilities", "usecases", "adapters", "app"),
+      "usecases"     -> Vector("adapters", "app"),
+      "adapters"     -> Vector("app")
+    )
+    forbidden.foreach: (layer, dependencies) =>
+      noClasses()
+        .that()
+        .resideInAPackage(s"gardening.$layer..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(dependencies.map(dependency => s"gardening.$dependency..")*)
+        .check(classes)
     slices().matching("gardening.adapters.(*)..").should().notDependOnEachOther().check(classes)

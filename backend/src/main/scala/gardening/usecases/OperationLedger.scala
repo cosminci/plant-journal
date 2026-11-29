@@ -1,6 +1,6 @@
 package gardening.usecases
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, OperationCompensationResult}
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult}
 import gardening.ports.OperationStore.{InvalidOperationReferences, EditOperationResult}
 import gardening.ports.PesticideStore.GetPesticidesResult
 import gardening.ports.PlantStore.GetPlantResult
@@ -8,10 +8,11 @@ import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
 import OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
+import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.ports.{OperationStore, PlantStore, SubstrateStore, PesticideStore, OperationLedgerMetricsApi}
-import gardening.capabilities.{IdGenerator, PlantUpdateLock, Logger}
+import gardening.capabilities.{IdGenerator, ExclusiveLock, Logger}
 import gardening.domain.plants.*
 
 import language.experimental.captureChecking
@@ -47,20 +48,20 @@ object OperationLedger:
       substrateStore: SubstrateStore^,
       pesticideStore: PesticideStore^,
       idGen: IdGenerator^,
-      lock: PlantUpdateLock^
+      lock: ExclusiveLock^
   )(using
       log: Logger^,
       metrics: OperationLedgerMetricsApi^
   ): OperationLedger^{store, plantStore, substrateStore, pesticideStore, idGen, lock, log, metrics} =
     new LiveOperationLedger
 
-  private class LiveOperationLedger(using
+  final private class LiveOperationLedger(using
       store: OperationStore^,
       plantStore: PlantStore^,
       substrateStore: SubstrateStore^,
       pesticideStore: PesticideStore^,
       idGen: IdGenerator^,
-      lock: PlantUpdateLock^
+      lock: ExclusiveLock^
   )(using log: Logger^, metrics: OperationLedgerMetricsApi^) extends OperationLedger:
 
     override def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult =
@@ -80,24 +81,28 @@ object OperationLedger:
           LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
         case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => LogOperationResult.PlantArchived
         case _: GetPlantResult.Read                                                      =>
-          val operation = Operation(OperationId(idGen.nextId()), plant, date, details)
-          validateOperationDetails(details) match
-            case Left(ReferenceValidation.Unavailable(reason)) => LogOperationResult.InvalidReferences(reason)
-            case Left(ReferenceValidation.ReadFailed(reason))  =>
-              LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
-            case Right(_) =>
-              recordOperation(operation) match
-                case AddOperationResult.Logged(id) =>
-                  log.info(s"operation logged $operation")
-                  recordOperationMetrics(plant, details)
-                  LogOperationResult.Logged(id)
-                case AddOperationResult.LoggingFailed(reason) =>
-                  LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
+          validateAndRecord(Operation(OperationId(idGen.nextId()), plant, date, details))
 
-    private def recordOperation(operation: Operation): AddOperationResult =
-      operation.details match
-        case _: OperationDetails.Care      => store.addOperation(operation)
-        case repot: OperationDetails.Repot => store.logRepot(operation.id, operation.plantId, operation.date, repot)
+    private def validateAndRecord(operation: Operation) =
+      validateOperationDetails(operation.details) match
+        case Left(ReferenceValidation.Unavailable(reason)) => LogOperationResult.InvalidReferences(reason)
+        case Left(ReferenceValidation.ReadFailed(reason))  => failedLog(reason)
+        case Right(_)                                      => recordAndObserve(operation)
+
+    private def recordAndObserve(operation: Operation) =
+      recordOperation(operation) match
+        case AddOperationResult.Logged(id) =>
+          log.info(s"operation logged ${operation.id.value} for plant ${operation.plantId.value}")
+          recordOperationMetrics(operation.plantId, operation.details)
+          LogOperationResult.Logged(id)
+        case AddOperationResult.LoggingFailed(reason) => failedLog(reason)
+
+    private def failedLog(reason: Throwable) =
+      LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
+
+    private def recordOperation(operation: Operation) =
+      substrateUpdate(operation, maybeLatest => maybeLatest.forall(previous => isAtLeastAsRecent(operation, previous)))
+        .fold(AddOperationResult.LoggingFailed.apply, store.addOperation(operation, _))
 
     override def editOperation(operation: OperationId, details: OperationDetails): EditOperationResult = lock.exclusively:
       store.getOperation(operation) match
@@ -105,23 +110,31 @@ object OperationLedger:
         case GetOperationResult.RecordMissing      => EditOperationResult.OperationMissing
         case GetOperationResult.Read(found) if !sameType(found.details, details) =>
           EditOperationResult.OperationTypeMismatch
-        case _: GetOperationResult.Read =>
-          validateOperationDetails(details) match
-            case Left(ReferenceValidation.Unavailable(reason)) => EditOperationResult.InvalidReferences(reason)
-            case Left(ReferenceValidation.ReadFailed(reason))  =>
-              EditOperationResult.EditFailed(reason).tap(_ => log.error("edit operation", reason))
-            case Right(_) =>
-              amendOperation(operation, details) match
-                case res @ EditOperationResult.Edited(edited) =>
-                  log.info(s"operation edited $edited")
-                  res
-                case failure: EditOperationResult.EditFailed => failure.tap(_ => log.error("edit operation", failure.reason))
-                case other                                   => other
+        case GetOperationResult.Read(found) => validateAndAmend(found.copy(details = details))
 
-    private def amendOperation(operation: OperationId, details: OperationDetails) =
-      details match
-        case care: OperationDetails.Care   => store.updateOperation(operation, care)
-        case repot: OperationDetails.Repot => store.editRepot(operation, repot)
+    private def validateAndAmend(operation: Operation) =
+      validateOperationDetails(operation.details) match
+        case Left(ReferenceValidation.Unavailable(reason)) => EditOperationResult.InvalidReferences(reason)
+        case Left(ReferenceValidation.ReadFailed(reason))  => EditOperationResult.EditFailed(reason).tap(_ => log.error("edit operation", reason))
+        case Right(_)                                      =>
+          amendOperation(operation).tap:
+            case EditOperationResult.Edited(edited)     => log.info(s"operation edited ${edited.id.value}")
+            case EditOperationResult.EditFailed(reason) => log.error("edit operation", reason)
+            case _                                      => ()
+
+    private def amendOperation(operation: Operation) =
+      substrateUpdate(operation, _.exists(_.id.value === operation.id.value))
+        .fold(EditOperationResult.EditFailed.apply, store.updateOperation(operation.id, operation.details, _))
+
+    private def substrateUpdate(operation: Operation, shouldSync: Option[Operation] => Boolean) =
+      operation.details match
+        case _: OperationDetails.Care      => none[Substrate].asRight
+        case repot: OperationDetails.Repot =>
+          latestRepot(operation.plantId).map(maybeLatest => Option.when(shouldSync(maybeLatest))(repot.substrate))
+
+    private def isAtLeastAsRecent(candidate: Operation, previous: Operation) =
+      val dateOrder = candidate.date.compareTo(previous.date)
+      dateOrder > 0 || (dateOrder === 0 && candidate.id.value.compareTo(previous.id.value) >= 0)
 
     override def deleteOperation(operation: OperationId): DeleteOperationResult = lock.exclusively:
       val deletionResult =
@@ -129,7 +142,7 @@ object OperationLedger:
           found   <- readOperation(operation)
           _       <- rejectLatestRepot(found)
           deleted <- deleteFromStore(found.id)
-        yield deleted.tap(_ => log.info(s"operation deleted $found"))
+        yield deleted.tap(_ => log.info(s"operation deleted ${found.id.value}"))
       deletionResult.merge
 
     private def readOperation(operation: OperationId): Either[DeleteOperationResult, Operation] =
@@ -143,15 +156,16 @@ object OperationLedger:
       operation.details match
         case _: OperationDetails.Care  => ().asRight
         case _: OperationDetails.Repot =>
-          isLatestRepot(operation) match
+          latestRepot(operation.plantId).map(_.exists(_.id.value === operation.id.value)) match
             case Right(true)  => DeleteOperationResult.CannotDeleteLatestRepot.asLeft
             case Right(false) => ().asRight
             case Left(reason) => DeleteOperationResult.DeleteFailed(reason).asLeft.tap(_ => log.error("delete operation", reason))
 
     private def deleteFromStore(operation: OperationId): Either[DeleteOperationResult, DeleteOperationResult] =
       store.removeOperation(operation) match
-        case OperationCompensationResult.Compensated                => DeleteOperationResult.Deleted.asRight
-        case OperationCompensationResult.CompensationFailed(reason) =>
+        case RemoveOperationResult.Removed              => DeleteOperationResult.Deleted.asRight
+        case RemoveOperationResult.OperationMissing     => DeleteOperationResult.OperationMissing.asLeft
+        case RemoveOperationResult.RemoveFailed(reason) =>
           DeleteOperationResult.DeleteFailed(reason).asLeft.tap(_ => log.error("delete operation", reason))
 
     private def recordOperationMetrics(plant: PlantId, details: OperationDetails): Unit =
@@ -178,23 +192,21 @@ object OperationLedger:
       else
         pesticideStore.getPesticides match
           case GetPesticidesResult.Read(pesticides) =>
-            val known   = pesticides.filter(_.status === PesticideStatus.Active).map(_.id).toSet
-            val missing = selected.diff(known)
+            val missing = ActiveCatalogReferences.missingPesticides(selected, pesticides)
             Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(missing)))
           case GetPesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def validateSubstrateComponents(substrate: Substrate): Either[ReferenceValidation, Unit] =
       substrateStore.getSubstrateComponents match
         case GetSubstrateComponentsResult.Read(components) =>
-          val known   = components.filter(_.status === SubstrateComponentStatus.Active).map(_.id).toSet
-          val missing = substrate.parts.map(_.componentId).toSet.diff(known)
+          val missing = ActiveCatalogReferences.missingComponents(substrate, components)
           Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(missing)))
         case GetSubstrateComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
-    private def isLatestRepot(operation: Operation): Either[Throwable, Boolean] =
-      store.getLatestRepot(operation.plantId) match
-        case GetLatestRepotResult.Found(found)       => found.id.value.equals(operation.id.value).asRight
-        case GetLatestRepotResult.NotRecorded        => false.asRight
+    private def latestRepot(plant: PlantId) =
+      store.getLatestRepot(plant) match
+        case GetLatestRepotResult.Found(found)       => found.some.asRight
+        case GetLatestRepotResult.NotRecorded        => None.asRight
         case GetLatestRepotResult.ReadFailed(reason) => reason.asLeft
 
     private def sameType(first: OperationDetails, second: OperationDetails) =

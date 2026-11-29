@@ -37,7 +37,7 @@ object Main:
     val registry          = (new PrometheusRegistry).tap(JvmMetrics.builder().register(_))
     val prometheusMetrics = PrometheusMetrics[Identity](namespace = "gardening", registry = registry).addRequestsTotal().addRequestsDuration()
     val feedHeartbeats    = ConnectionHeartbeats.make(staleness = config.attention.feedStalenessThreshold)(using SystemClock)
-    PrometheusAttentionFeedMetrics.register(registry, feedHeartbeats)
+    PrometheusAttentionFeedMetrics.register(registry, () => feedHeartbeats.liveCount)
     PrometheusStorageMetrics.register(registry, Paths.get(config.storage.dbPath), config.storage.photosDir)
 
     val serverResult = Using.resource(AppResources.acquire(SqliteLocation.File(config.storage.dbPath), config.storage.lockTimeout)): resources =>

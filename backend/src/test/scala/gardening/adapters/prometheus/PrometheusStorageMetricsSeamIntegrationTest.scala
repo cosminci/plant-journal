@@ -17,17 +17,17 @@ class PrometheusStorageMetricsSeamIntegrationTest extends FunSuite:
     PrometheusStorageMetrics.register(registry, database, photos)
 
     try
-      assertEquals(samples(registry), Map.empty[String, Double])
+      assertEquals(scrapeMetricSamples(registry), Map.empty[String, Double])
       val _ = Files.writeString(database, "1234")
       val _ = Files.createDirectory(photos)
-      assertEquals(samples(registry), Map("gardening_storage_db_bytes" -> 4.0, "gardening_storage_photos_bytes" -> 0.0))
+      assertEquals(scrapeMetricSamples(registry), Map("gardening_storage_db_bytes" -> 4.0, "gardening_storage_photos_bytes" -> 0.0))
       val _ = Files.writeString(image, "123")
-      assertEquals(samples(registry), Map("gardening_storage_db_bytes" -> 4.0, "gardening_storage_photos_bytes" -> 3.0))
+      assertEquals(scrapeMetricSamples(registry), Map("gardening_storage_db_bytes" -> 4.0, "gardening_storage_photos_bytes" -> 3.0))
     finally
       List(image, photos, database, root).foreach: path =>
         val _ = Files.deleteIfExists(path)
 
-  private def samples(registry: PrometheusRegistry) =
+  private def scrapeMetricSamples(registry: PrometheusRegistry) =
     registry.scrape().iterator().asScala.collect:
       case gauge: GaugeSnapshot =>
         gauge.getDataPoints.asScala.map(point => gauge.getMetadata.getName -> point.getValue)

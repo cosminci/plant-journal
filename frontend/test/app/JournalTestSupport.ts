@@ -17,46 +17,50 @@ export const noopPhotoClient: PlantPhotoClient = {
   removePhoto: () => Promise.resolve({ kind: "removeFailed", reason: new Error("noop") }),
 };
 
-const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
-const pineBarkId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000004");
+const perliteId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
+const pineBarkId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004");
 const substrateComponents: readonly Journal.SubstrateComponent[] = [
   {
     id: perliteId,
-    data: { name: Journal.substrateComponentName("Perlite"), maybeInfo: null },
+    data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
     status: "active",
   },
   {
     id: pineBarkId,
-    data: { name: Journal.substrateComponentName("Pine bark"), maybeInfo: null },
+    data: { name: Journal.parseSubstrateComponentName("Pine bark"), maybeInfo: null },
     status: "active",
   },
 ];
 
-export const ficus = (): Journal.Plant => ({
-  id: Journal.plantId("p1"),
-  registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
+export const buildFicus = (): Journal.Plant => ({
+  id: Journal.parsePlantId("p1"),
+  registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
   details: {
-    species: Journal.species("Ficus lyrata"),
-    maybeNickname: Journal.nickname("Fern"),
-    location: Journal.location("Balcony"),
-    substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+    species: Journal.parseSpecies("Ficus lyrata"),
+    maybeNickname: Journal.parseNickname("Fern"),
+    location: Journal.parseLocation("Balcony"),
+    substrate: Journal.makeSubstrate([
+      { component: perliteId, share: Journal.parsePercentage(100) },
+    ]),
     status: "active",
   },
 });
 
-export const monstera = (): Journal.Plant => ({
-  id: Journal.plantId("p2"),
-  registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
+export const buildMonstera = (): Journal.Plant => ({
+  id: Journal.parsePlantId("p2"),
+  registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
   details: {
-    species: Journal.species("Monstera deliciosa"),
+    species: Journal.parseSpecies("Monstera deliciosa"),
     maybeNickname: null,
-    location: Journal.location("Kitchen"),
-    substrate: Journal.substrate([{ component: pineBarkId, share: Journal.percentage(40) }]),
+    location: Journal.parseLocation("Kitchen"),
+    substrate: Journal.makeSubstrate([
+      { component: pineBarkId, share: Journal.parsePercentage(40) },
+    ]),
     status: "active",
   },
 });
 
-export const care = ({
+export const buildCareOperation = ({
   id,
   date,
   moisture,
@@ -71,30 +75,32 @@ export const care = ({
   actions?: ReadonlySet<Journal.ActionType>;
   pesticides?: ReadonlySet<Journal.PesticideId>;
 }): Journal.Operation => ({
-  id: Journal.operationId(id),
-  plant: Journal.plantId("p1"),
-  date: Journal.instant(date),
+  id: Journal.parseOperationId(id),
+  plant: Journal.parsePlantId("p1"),
+  date: Journal.parseInstant(date),
   details: {
     kind: "care",
     actions,
     pesticides,
     moisture,
-    maybeNote: maybeNote === null ? null : Journal.note(maybeNote),
+    maybeNote: maybeNote === null ? null : Journal.parseNote(maybeNote),
   },
 });
 
-export const repot = (id: string, date: string): Journal.Operation => ({
-  id: Journal.operationId(id),
-  plant: Journal.plantId("p1"),
-  date: Journal.instant(date),
+export const buildRepotOperation = (id: string, date: string): Journal.Operation => ({
+  id: Journal.parseOperationId(id),
+  plant: Journal.parsePlantId("p1"),
+  date: Journal.parseInstant(date),
   details: {
     kind: "repot",
-    substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+    substrate: Journal.makeSubstrate([
+      { component: perliteId, share: Journal.parsePercentage(100) },
+    ]),
     maybeNote: null,
   },
 });
 
-export const operationsPage = (
+export const buildOperationsReadResult = (
   operations: readonly Journal.Operation[] = [],
   hasNextPage = false,
 ): Journal.GetOperationsResult => ({
@@ -180,7 +186,7 @@ export const buildJournal = ({
     setAttentionConnection(state: FeedConnectionState): void;
   } => {
   let plantReads = 0;
-  const defaultPlants = [ficus(), monstera()].filter(
+  const defaultPlants = [buildFicus(), buildMonstera()].filter(
     (plant) =>
       attentionProjection === undefined ||
       attentionProjection.plants.some((sample) => sample.plant === plant.id),
@@ -217,13 +223,14 @@ export const buildJournal = ({
     subscribe,
     pushAttention,
     setAttentionConnection,
-    getPlants: () => Promise.resolve(queuedResult(plantResponses, plantReads++)),
+    getPlants: () => Promise.resolve(readQueuedResult(plantResponses, plantReads++)),
     getDormancy: () => Promise.resolve({ kind: "read", periods: [] }),
     editDormancy: () =>
       Promise.resolve({ kind: "editFailed", reason: new Error("unexpected write") }),
     createPlant: () =>
       Promise.resolve({ kind: "createFailed", reason: new Error("unexpected write") }),
-    getArchivedCount: () => Promise.resolve({ kind: "read", count: Journal.nonNegativeInt(0) }),
+    getArchivedCount: () =>
+      Promise.resolve({ kind: "read", count: Journal.parseNonNegativeInt(0) }),
     getOperationDates: () => Promise.resolve({ kind: "read", dates: { kind: "empty" } }),
     archivePlant: () =>
       Promise.resolve({ kind: "archiveFailed", reason: new Error("unexpected write") }),
@@ -236,7 +243,7 @@ export const buildJournal = ({
 
       const read = operationReads.get(id) ?? 0;
       operationReads.set(id, read + 1);
-      return Promise.resolve(queuedResult(results, read));
+      return Promise.resolve(readQueuedResult(results, read));
     },
     logOperation: (id, date, details) => {
       logged.push({ plantId: id, date, details });
@@ -304,7 +311,10 @@ export const buildJournalWithCemetery = (
   };
 };
 
-const queuedResult = <Result>(results: readonly [Result, ...Result[]], read: number): Result => {
+const readQueuedResult = <Result>(
+  results: readonly [Result, ...Result[]],
+  read: number,
+): Result => {
   const result = results.at(Math.min(read, results.length - 1));
   if (result === undefined) throw new Error("queued result is empty");
   return result;

@@ -68,17 +68,17 @@ type Entrypoint implements ModuleEntrypoint {
         )
         .withFunction(
           function("publish", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 100, 9))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: [".git", "**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 101, 63))
-            .withArg("tag", typeDef.withKind(TypeDefKind.STRING_KIND), sourceMap: sourceMap("src/index.ts", 102, 5))
-            .withArg("token", typeDef.withObject("Secret"), sourceMap: sourceMap("src/index.ts", 103, 5))
-            .withArg("gitContext", typeDef.withObject("Directory"), sourceMap: sourceMap("src/index.ts", 104, 5))
-            .withArg("registryUser", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"cosminci\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 105, 5))
+            .withSourceMap(sourceMap("src/index.ts", 103, 9))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: [".git", "**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 104, 63))
+            .withArg("tag", typeDef.withKind(TypeDefKind.STRING_KIND), sourceMap: sourceMap("src/index.ts", 105, 5))
+            .withArg("token", typeDef.withObject("Secret"), sourceMap: sourceMap("src/index.ts", 106, 5))
+            .withArg("gitContext", typeDef.withObject("Directory"), sourceMap: sourceMap("src/index.ts", 107, 5))
+            .withArg("registryUser", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"cosminci\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 108, 5))
             .withCachePolicy(FunctionCachePolicy.NEVER),
         )
         .withFunction(
           function("releaseVersion", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 95, 3))
+            .withSourceMap(sourceMap("src/index.ts", 98, 3))
             .withCachePolicy(FunctionCachePolicy.NEVER),
         )
         .withFunction(

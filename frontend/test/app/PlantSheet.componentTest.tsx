@@ -6,8 +6,8 @@ import { PlantSheet } from "../../src/app/PlantSheet";
 import * as Journal from "../../src/domain/Journal";
 
 const perlite: Journal.SubstrateComponent = {
-  id: Journal.substrateComponentId("00000000-0000-4000-8000-000000000003"),
-  data: { name: Journal.substrateComponentName("Perlite"), maybeInfo: null },
+  id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+  data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
   status: "active",
 };
 
@@ -70,10 +70,12 @@ describe("PlantSheet", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
 
     const expectedDetails: Journal.NewPlantDetails = {
-      species: Journal.species("Aloe vera"),
-      maybeNickname: Journal.nickname("Spike"),
-      location: Journal.location("Office"),
-      substrate: Journal.substrate([{ component: perlite.id, share: Journal.percentage(100) }]),
+      species: Journal.parseSpecies("Aloe vera"),
+      maybeNickname: Journal.parseNickname("Spike"),
+      location: Journal.parseLocation("Office"),
+      substrate: Journal.makeSubstrate([
+        { component: perlite.id, share: Journal.parsePercentage(100) },
+      ]),
     };
     expect(onSubmit).toHaveBeenCalledWith(expectedDetails);
     unmount();
@@ -353,8 +355,8 @@ describe("PlantSheet", () => {
   it("should keep the existing mix when defining an extra component for a stocked catalog", async () => {
     const user = userEvent.setup();
     const pumice: Journal.SubstrateComponent = {
-      id: Journal.substrateComponentId("00000000-0000-4000-8000-000000000005"),
-      data: { name: Journal.substrateComponentName("Pumice"), maybeInfo: null },
+      id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000005"),
+      data: { name: Journal.parseSubstrateComponentName("Pumice"), maybeInfo: null },
       status: "active",
     };
     const [components, setComponents] = createSignal<readonly Journal.SubstrateComponent[]>([
@@ -473,13 +475,15 @@ describe("PlantSheet", () => {
   it("should prefill and submit revised details for an active plant", async () => {
     const user = userEvent.setup();
     const plant: Journal.Plant = {
-      id: Journal.plantId("p1"),
-      registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
+      id: Journal.parsePlantId("p1"),
+      registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
       details: {
-        species: Journal.species("Ficus lyrata"),
-        maybeNickname: Journal.nickname("Fern"),
-        location: Journal.location("Balcony"),
-        substrate: Journal.substrate([{ component: perlite.id, share: Journal.percentage(100) }]),
+        species: Journal.parseSpecies("Ficus lyrata"),
+        maybeNickname: Journal.parseNickname("Fern"),
+        location: Journal.parseLocation("Balcony"),
+        substrate: Journal.makeSubstrate([
+          { component: perlite.id, share: Journal.parsePercentage(100) },
+        ]),
         status: "active",
       },
     };
@@ -520,10 +524,12 @@ describe("PlantSheet", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const expectedDetails: Journal.NewPlantDetails = {
-      species: Journal.species("Ficus lyrata"),
-      maybeNickname: Journal.nickname("Fern"),
-      location: Journal.location("Living room"),
-      substrate: Journal.substrate([{ component: perlite.id, share: Journal.percentage(100) }]),
+      species: Journal.parseSpecies("Ficus lyrata"),
+      maybeNickname: Journal.parseNickname("Fern"),
+      location: Journal.parseLocation("Living room"),
+      substrate: Journal.makeSubstrate([
+        { component: perlite.id, share: Journal.parsePercentage(100) },
+      ]),
     };
     expect(onSubmit).toHaveBeenCalledWith(expectedDetails);
   });
@@ -531,13 +537,15 @@ describe("PlantSheet", () => {
   it("should return focus to the plant's edit control after cancelling an edit", async () => {
     const user = userEvent.setup();
     const plant: Journal.Plant = {
-      id: Journal.plantId("p1"),
-      registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
+      id: Journal.parsePlantId("p1"),
+      registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
       details: {
-        species: Journal.species("Ficus lyrata"),
+        species: Journal.parseSpecies("Ficus lyrata"),
         maybeNickname: null,
-        location: Journal.location("Balcony"),
-        substrate: Journal.substrate([{ component: perlite.id, share: Journal.percentage(100) }]),
+        location: Journal.parseLocation("Balcony"),
+        substrate: Journal.makeSubstrate([
+          { component: perlite.id, share: Journal.parsePercentage(100) },
+        ]),
         status: "active",
       },
     };
@@ -582,21 +590,25 @@ describe("PlantSheet", () => {
   it("should save the current substrate as a mix and load a saved mix back", async () => {
     const user = userEvent.setup();
     const pineBark: Journal.SubstrateComponent = {
-      id: Journal.substrateComponentId("00000000-0000-4000-8000-000000000004"),
-      data: { name: Journal.substrateComponentName("Pine bark"), maybeInfo: null },
+      id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004"),
+      data: { name: Journal.parseSubstrateComponentName("Pine bark"), maybeInfo: null },
       status: "active",
     };
     const savedMix: Journal.SubstrateMix = {
-      id: Journal.substrateMixId("00000000-0000-4000-8000-000000000012"),
-      name: Journal.substrateMixName("Perlite mix"),
+      id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000012"),
+      name: Journal.parseSubstrateMixName("Perlite mix"),
       maybeNotes: null,
-      substrate: Journal.substrate([{ component: perlite.id, share: Journal.percentage(100) }]),
+      substrate: Journal.makeSubstrate([
+        { component: perlite.id, share: Journal.parsePercentage(100) },
+      ]),
     };
     const existingMix: Journal.SubstrateMix = {
-      id: Journal.substrateMixId("00000000-0000-4000-8000-000000000011"),
-      name: Journal.substrateMixName("Bark mix"),
+      id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000011"),
+      name: Journal.parseSubstrateMixName("Bark mix"),
       maybeNotes: null,
-      substrate: Journal.substrate([{ component: pineBark.id, share: Journal.percentage(100) }]),
+      substrate: Journal.makeSubstrate([
+        { component: pineBark.id, share: Journal.parsePercentage(100) },
+      ]),
     };
     const onAddSubstrateMix = vi.fn().mockResolvedValue({ kind: "added", entry: savedMix });
     const onRequestDeleteSubstrateMix = vi.fn();
@@ -628,9 +640,9 @@ describe("PlantSheet", () => {
       expect(screen.queryByRole("dialog", { name: "Save substrate mix" })).toBeNull();
     });
     expect(onAddSubstrateMix).toHaveBeenCalledWith(
-      Journal.substrateMixName("Perlite mix"),
+      Journal.parseSubstrateMixName("Perlite mix"),
       null,
-      Journal.substrate([{ component: perlite.id, share: Journal.percentage(100) }]),
+      Journal.makeSubstrate([{ component: perlite.id, share: Journal.parsePercentage(100) }]),
     );
 
     await user.click(screen.getByRole("button", { name: "Load saved mix" }));

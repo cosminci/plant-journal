@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { validateSubstrate } from "../../src/app/SubstrateFields";
-import { substrateComponentId } from "../../src/domain/Journal";
+import { parseSubstrateComponentId } from "../../src/domain/Journal";
 
-const perlite = substrateComponentId("00000000-0000-4000-8000-000000000003");
-const bark = substrateComponentId("00000000-0000-4000-8000-000000000004");
+const perlite = parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
+const bark = parseSubstrateComponentId("00000000-0000-4000-8000-000000000004");
 
 describe("validateSubstrate", () => {
   it("should accept unique components whose shares stay within 100%", () => {

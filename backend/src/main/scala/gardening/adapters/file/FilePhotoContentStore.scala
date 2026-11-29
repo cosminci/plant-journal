@@ -20,8 +20,8 @@ object FilePhotoContentStore:
     override def put(id: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult =
       try
         Files.createDirectories(directory)
-        publish(originalFilename(id, original.mediaType), original)
-        publish(thumbnailFilename(id), thumbnail)
+        publish(buildOriginalFilename(id, original.mediaType), original)
+        publish(buildThumbnailFilename(id), thumbnail)
         PhotoWriteResult.Written
       catch case error: IOException => PhotoWriteResult.WriteFailed(error)
 
@@ -37,31 +37,31 @@ object FilePhotoContentStore:
       try
         variant match
           case PhotoVariant.Thumbnail =>
-            val path = directory.resolve(thumbnailFilename(id))
+            val path = directory.resolve(buildThumbnailFilename(id))
             if !Files.exists(path) then PhotoReadResult.ContentMissing
             else PhotoReadResult.Read(PhotoContent(ByteVector(Files.readAllBytes(path)), PhotoMediaType.Jpeg))
           case PhotoVariant.Original =>
             PhotoMediaType.values.collectFirst:
-              case mediaType if Files.exists(directory.resolve(originalFilename(id, mediaType))) => mediaType
+              case mediaType if Files.exists(directory.resolve(buildOriginalFilename(id, mediaType))) => mediaType
             match
               case None            => PhotoReadResult.ContentMissing
               case Some(mediaType) =>
-                val bytes = ByteVector(Files.readAllBytes(directory.resolve(originalFilename(id, mediaType))))
+                val bytes = ByteVector(Files.readAllBytes(directory.resolve(buildOriginalFilename(id, mediaType))))
                 PhotoReadResult.Read(PhotoContent(bytes, mediaType))
       catch case error: IOException => PhotoReadResult.ReadFailed(error)
 
     override def delete(id: PhotoId): PhotoWriteResult =
       try
         PhotoMediaType.values.foreach: mediaType =>
-          val _ = Files.deleteIfExists(directory.resolve(originalFilename(id, mediaType)))
-        val _ = Files.deleteIfExists(directory.resolve(thumbnailFilename(id)))
+          val _ = Files.deleteIfExists(directory.resolve(buildOriginalFilename(id, mediaType)))
+        val _ = Files.deleteIfExists(directory.resolve(buildThumbnailFilename(id)))
         PhotoWriteResult.Written
       catch case error: IOException => PhotoWriteResult.WriteFailed(error)
 
-    private def originalFilename(id: PhotoId, mediaType: PhotoMediaType) =
+    private def buildOriginalFilename(id: PhotoId, mediaType: PhotoMediaType) =
       val extension = mediaType match
         case PhotoMediaType.Jpeg => "jpeg"
         case PhotoMediaType.Png  => "png"
       s"${id.value}-original.$extension"
 
-    private def thumbnailFilename(id: PhotoId) = s"${id.value}-thumbnail.jpeg"
+    private def buildThumbnailFilename(id: PhotoId) = s"${id.value}-thumbnail.jpeg"

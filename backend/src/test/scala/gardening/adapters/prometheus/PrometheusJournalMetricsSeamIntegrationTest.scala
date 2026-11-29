@@ -35,8 +35,8 @@ class PrometheusJournalMetricsSeamIntegrationTest extends FunSuite:
       case gauge: GaugeSnapshot =>
         gauge.getDataPoints.asScala.map(point => gauge.getMetadata.getName -> point.getValue)
       case _ => Iterator.empty
-    val byMetric = samples.toVector.groupMap(_._1)(_._2).view.mapValues(_.sorted).toMap
-    val expected = Map(
+    val valuesByMetric = samples.toVector.groupMap { case (metric, _) => metric } { case (_, value) => value }.view.mapValues(_.sorted).toMap
+    val expected       = Map(
       "gardening_journal_substrate_component_usage" -> Vector(2.0),
       "gardening_journal_repots"                    -> Vector(1.0),
       "gardening_journal_pesticide_applications"    -> Vector(1.0),
@@ -45,4 +45,4 @@ class PrometheusJournalMetricsSeamIntegrationTest extends FunSuite:
       "gardening_journal_plants"                    -> Vector(0.0, 1.0),
       "gardening_journal_plant_info"                -> Vector(1.0)
     )
-    assertEquals(byMetric, expected)
+    assertEquals(valuesByMetric, expected)

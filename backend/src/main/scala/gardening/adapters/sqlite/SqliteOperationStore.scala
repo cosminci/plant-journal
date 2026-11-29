@@ -142,14 +142,14 @@ object SqliteOperationStore:
 
     private def decodeOperationDetails(kind: String, payload: String) =
       kind match
-        case "Care"  => decode[OperationDetails.Care](payload).leftMap(invalidOperationPayload)
-        case "Repot" => decode[OperationDetails.Repot](payload).leftMap(invalidOperationPayload)
+        case "Care"  => decode[OperationDetails.Care](payload).leftMap(buildInvalidOperationPayloadError)
+        case "Repot" => decode[OperationDetails.Repot](payload).leftMap(buildInvalidOperationPayloadError)
         // The schema check rejects operation kinds other than Care and Repot.
         // $COVERAGE-OFF$
-        case _ => invalidOperationPayload(DecodingFailure("unknown operation kind", ops = Nil)).asLeft
+        case _ => buildInvalidOperationPayloadError(DecodingFailure("unknown operation kind", ops = Nil)).asLeft
         // $COVERAGE-ON$
 
-    private def invalidOperationPayload(reason: io.circe.Error) =
+    private def buildInvalidOperationPayloadError(reason: io.circe.Error) =
       RuntimeException(s"invalid stored operation payload: ${reason.getMessage}", reason)
 
     private given Codec[Note] = Codec.from(

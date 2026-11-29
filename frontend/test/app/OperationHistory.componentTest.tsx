@@ -3,19 +3,24 @@ import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { createSignal } from "solid-js";
 import { OperationHistory, type OperationHistoryChange } from "../../src/app/OperationHistory";
-import { editOperationControlId } from "../../src/app/ControlIds";
+import { buildEditOperationControlId } from "../../src/app/ControlIds";
 import * as Journal from "../../src/domain/Journal";
-import { care, operationsPage } from "./JournalTestSupport";
+import { buildCareOperation, buildOperationsReadResult } from "./JournalTestSupport";
 
-const recent = care({ id: "o4", date: "2026-04-04T00:00:00Z", moisture: "wet" });
-const firstOlder = care({
+const recent = buildCareOperation({ id: "o4", date: "2026-04-04T00:00:00Z", moisture: "wet" });
+const firstOlder = buildCareOperation({
   id: "o3",
   date: "2026-03-03T00:00:00Z",
   moisture: "moderatePlus",
 });
 const older = [
   firstOlder,
-  care({ id: "o2", date: "2026-03-03T00:00:00Z", moisture: "dry", maybeNote: "Long note" }),
+  buildCareOperation({
+    id: "o2",
+    date: "2026-03-03T00:00:00Z",
+    moisture: "dry",
+    maybeNote: "Long note",
+  }),
 ];
 
 Vitest.describe("operation history", () => {
@@ -32,9 +37,9 @@ Vitest.describe("operation history", () => {
       windows.push(window);
       return Promise.resolve(
         window.offset === 3
-          ? operationsPage(older, true)
-          : operationsPage(
-              [care({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" })],
+          ? buildOperationsReadResult(older, true)
+          : buildOperationsReadResult(
+              [buildCareOperation({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" })],
               false,
             ),
       );
@@ -90,7 +95,7 @@ Vitest.describe("operation history", () => {
       kind: "edited",
       operation: {
         ...firstOlder,
-        details: { ...firstOlder.details, maybeNote: Journal.note("Updated note") },
+        details: { ...firstOlder.details, maybeNote: Journal.parseNote("Updated note") },
       },
     });
     const editedTable = await Testing.screen.findByRole("table");
@@ -138,7 +143,7 @@ Vitest.describe("operation history", () => {
     const getOperations = Vitest.vi
       .fn<(window: Journal.OperationWindow) => Promise<Journal.GetOperationsResult>>()
       .mockResolvedValueOnce({ kind: "readFailed", reason: new Error("private") })
-      .mockResolvedValueOnce(operationsPage());
+      .mockResolvedValueOnce(buildOperationsReadResult());
     Testing.render(() => (
       <OperationHistory
         plant={recent.plant}
@@ -204,7 +209,7 @@ Vitest.describe("operation history", () => {
     const first = new Promise<Journal.GetOperationsResult>((resolve) => {
       resolveFirst = resolve;
     });
-    const refreshed = care({
+    const refreshed = buildCareOperation({
       id: "o3",
       date: "2026-03-03T00:00:00Z",
       moisture: "wet",
@@ -213,7 +218,7 @@ Vitest.describe("operation history", () => {
     const getOperations = Vitest.vi
       .fn<(window: Journal.OperationWindow) => Promise<Journal.GetOperationsResult>>()
       .mockReturnValueOnce(first)
-      .mockResolvedValueOnce(operationsPage([refreshed]));
+      .mockResolvedValueOnce(buildOperationsReadResult([refreshed]));
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
     Testing.render(() => (
       <OperationHistory
@@ -231,7 +236,7 @@ Vitest.describe("operation history", () => {
     const table = await Testing.screen.findByRole("table");
     Vitest.expect(await Testing.within(table).findByText("Refreshed")).toBeInTheDocument();
 
-    resolveFirst(operationsPage(older));
+    resolveFirst(buildOperationsReadResult(older));
     await Promise.resolve();
     Vitest.expect(Testing.within(table).getByText("Refreshed")).toBeInTheDocument();
     Vitest.expect(Testing.within(table).queryByText("Long note")).not.toBeInTheDocument();
@@ -239,8 +244,8 @@ Vitest.describe("operation history", () => {
 
   Vitest.it("should reset history when its index slot changes plant", async () => {
     const user = userEvent.setup();
-    const [plant, setPlant] = createSignal(Journal.plantId("p1"));
-    const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage(older)));
+    const [plant, setPlant] = createSignal(Journal.parsePlantId("p1"));
+    const getOperations = Vitest.vi.fn(() => Promise.resolve(buildOperationsReadResult(older)));
     Testing.render(() => (
       <OperationHistory
         plant={plant()}
@@ -256,7 +261,7 @@ Vitest.describe("operation history", () => {
     const firstTable = await Testing.screen.findByRole("table");
     Vitest.expect(await Testing.within(firstTable).findByText("Long note")).toBeInTheDocument();
 
-    setPlant(Journal.plantId("p2"));
+    setPlant(Journal.parsePlantId("p2"));
 
     Vitest.expect(Testing.screen.queryByRole("table")).not.toBeInTheDocument();
     await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
@@ -267,7 +272,9 @@ Vitest.describe("operation history", () => {
   Vitest.it("should reload the current page after a deletion", async () => {
     const user = userEvent.setup();
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
-    const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage(older, true)));
+    const getOperations = Vitest.vi.fn(() =>
+      Promise.resolve(buildOperationsReadResult(older, true)),
+    );
     Testing.render(() => (
       <OperationHistory
         plant={recent.plant}
@@ -290,7 +297,7 @@ Vitest.describe("operation history", () => {
 
   Vitest.it("should scroll to compensate for a shifted anchor when collapsing", async () => {
     const user = userEvent.setup();
-    const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage()));
+    const getOperations = Vitest.vi.fn(() => Promise.resolve(buildOperationsReadResult()));
     Testing.render(() => (
       <OperationHistory
         plant={recent.plant}
@@ -335,7 +342,7 @@ Vitest.describe("operation history", () => {
     "should not double-fire the scroll compensation when collapsed twice before the transition ends",
     async () => {
       const user = userEvent.setup();
-      const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage()));
+      const getOperations = Vitest.vi.fn(() => Promise.resolve(buildOperationsReadResult()));
       Testing.render(() => (
         <OperationHistory
           plant={recent.plant}
@@ -372,16 +379,16 @@ Vitest.describe("operation history", () => {
 
   Vitest.it("should focus a failed navigation and retry its requested page", async () => {
     const user = userEvent.setup();
-    const secondPage = care({
+    const secondPage = buildCareOperation({
       id: "o1",
       date: "2026-01-01T00:00:00Z",
       moisture: "wet",
     });
     const getOperations = Vitest.vi
       .fn<(window: Journal.OperationWindow) => Promise<Journal.GetOperationsResult>>()
-      .mockResolvedValueOnce(operationsPage(older, true))
+      .mockResolvedValueOnce(buildOperationsReadResult(older, true))
       .mockResolvedValueOnce({ kind: "readFailed", reason: new Error("private") })
-      .mockResolvedValueOnce(operationsPage([secondPage]));
+      .mockResolvedValueOnce(buildOperationsReadResult([secondPage]));
     Testing.render(() => (
       <OperationHistory
         plant={recent.plant}
@@ -428,7 +435,9 @@ Vitest.describe("operation history", () => {
           listeners.delete(listener);
         },
       }));
-      const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage(older, true)));
+      const getOperations = Vitest.vi.fn(() =>
+        Promise.resolve(buildOperationsReadResult(older, true)),
+      );
       Testing.render(() => (
         <OperationHistory
           plant={recent.plant}
@@ -444,7 +453,7 @@ Vitest.describe("operation history", () => {
       const cardList = await Testing.screen.findByRole("list", { name: "Older operations" });
       const table = Testing.screen.getByRole("table");
       const editName = "Edit historical care operation 1 from 03.03.2026";
-      const controlId = editOperationControlId(firstOlder.id);
+      const controlId = buildEditOperationControlId(firstOlder.id);
 
       // Narrow viewport: the card twin owns the focus-restore id; the table does not.
       Vitest.expect(document.querySelectorAll(`#${controlId}`)).toHaveLength(1);

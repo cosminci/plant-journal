@@ -2,7 +2,7 @@ import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import type { FeedConnectionState, PlantAttentionFeed } from "../domain/PlantAttention";
 import { isAttentionProjectionValid } from "../usecases/AttentionProjection";
-import { type GardenHistory, openDormancyPeriod } from "../usecases/JournalLoader";
+import { type GardenHistory, findOpenDormancyPeriod } from "../usecases/JournalLoader";
 import { orderPlantAttention } from "./PlantAttentionOrdering";
 
 export interface AttentionFeed {
@@ -31,7 +31,7 @@ export const createAttentionFeed = (
     const pending: GardenHistory[] = [];
     const known: (Journal.PlantAttention & { history: GardenHistory })[] = [];
     for (const h of gardenHistories()) {
-      if (openDormancyPeriod(h.periods) !== undefined) {
+      if (findOpenDormancyPeriod(h.periods) !== undefined) {
         dormant.push(h);
         continue;
       }

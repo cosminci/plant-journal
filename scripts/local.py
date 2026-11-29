@@ -41,7 +41,7 @@ def require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-def port() -> int:
+def read_backend_port() -> int:
     try:
         backend = int(os.environ.get("GARDENING_PORT", BACKEND_PORT))
     except ValueError as error:
@@ -50,15 +50,15 @@ def port() -> int:
     return backend
 
 
-def host() -> str:
+def read_bind_host() -> str:
     return os.environ.get("GARDENING_HOST") or "127.0.0.1"
 
 
-def loopback(bind_host: str) -> str:
+def resolve_probe_host(bind_host: str) -> str:
     return "127.0.0.1" if bind_host in ("0.0.0.0", "::") else bind_host
 
 
-def lan_address() -> str:
+def detect_lan_address() -> str:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         try:
             probe.connect(("8.8.8.8", 80))
@@ -67,7 +67,7 @@ def lan_address() -> str:
             return "127.0.0.1"
 
 
-def preflight(refresh: bool) -> None:
+def check_local_prerequisites(refresh: bool) -> None:
     for tool in ("java", "sbt", "npm", "node"):
         require(shutil.which(tool) is not None, f"Install {tool} before starting local development.")
     java = subprocess.run(["java", "-version"], capture_output=True, text=True, check=False)
@@ -79,9 +79,9 @@ def preflight(refresh: bool) -> None:
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            listener.bind((host(), port()))
+            listener.bind((read_bind_host(), read_backend_port()))
         except OSError as error:
-            raise RuntimeError(f"Port {port()} is unavailable on {host()}.") from error
+            raise RuntimeError(f"Port {read_backend_port()} is unavailable on {read_bind_host()}.") from error
     if refresh:
         require(shutil.which("ssh") is not None, "Install ssh to refresh from the NAS.")
         require(os.environ.get("GARDENING_NAS_SSH"), "Set GARDENING_NAS_SSH to the NAS SSH destination.")
@@ -184,8 +184,8 @@ def await_backend(probe_host: str, backend_port: int, backend: subprocess.Popen[
 
 def start() -> None:
     processes: list[subprocess.Popen[bytes]] = []
-    backend_port = port()
-    bind_host = host()
+    backend_port = read_backend_port()
+    bind_host = read_bind_host()
     backend_environment = {
         **os.environ,
         "HOST": bind_host,
@@ -221,11 +221,11 @@ def start() -> None:
         await_frontend(processes[0])
         print("Starting the backend…", flush=True)
         processes.append(subprocess.Popen(["sbt", "run"], cwd=ROOT / "backend", env=backend_environment, start_new_session=True))
-        probe_host = loopback(bind_host)
+        probe_host = resolve_probe_host(bind_host)
         await_backend(probe_host, backend_port, processes[1])
         print(f"Local app: http://{probe_host}:{backend_port}", flush=True)
         if bind_host in ("0.0.0.0", "::"):
-            print(f"On your network: http://{lan_address()}:{backend_port}", flush=True)
+            print(f"On your network: http://{detect_lan_address()}:{backend_port}", flush=True)
         print("Frontend edits rebuild and reload the browser automatically.", flush=True)
         while all(process.poll() is None for process in processes):
             time.sleep(0.2)
@@ -263,7 +263,7 @@ def main() -> None:
             raise RuntimeError("Another local development session is already running.") from error
         for abandoned in DATA.glob(".snapshot-*.db"):
             abandoned.unlink()
-        preflight(args.refresh)
+        check_local_prerequisites(args.refresh)
         if args.refresh:
             refresh(args.yes)
         start()

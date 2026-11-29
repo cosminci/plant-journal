@@ -3,7 +3,7 @@ import createClient from "openapi-fetch";
 import * as Journal from "../../domain/Journal";
 import type { SubstrateClient } from "../../domain/SubstrateCatalog";
 import { fromWireSubstrate, toWireSubstrate } from "./Codecs";
-import { coerceToError, httpFailure } from "./HttpError";
+import { coerceToError, buildHttpError } from "./HttpError";
 
 type Wire = components["schemas"];
 
@@ -17,7 +17,7 @@ export const makeHttpSubstrateClient = (
       try {
         const { data, error, response } = await client.GET("/substrates/components");
         return data === undefined
-          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
+          ? { kind: "readFailed", reason: buildHttpError(response.status, error) }
           : { kind: "read", entries: data.map(toSubstrateComponent) };
       } catch (error) {
         return { kind: "readFailed", reason: requestFailure(error) };
@@ -32,7 +32,7 @@ export const makeHttpSubstrateClient = (
           body: toWireSubstrateComponentData(value),
         });
         return data === undefined
-          ? { kind: "addFailed", reason: httpFailure(response.status, error) }
+          ? { kind: "addFailed", reason: buildHttpError(response.status, error) }
           : { kind: "added", entry: toSubstrateComponent(data) };
       } catch (error) {
         return { kind: "addFailed", reason: requestFailure(error) };
@@ -48,7 +48,7 @@ export const makeHttpSubstrateClient = (
         if (data !== undefined) return { kind: "edited", entry: toSubstrateComponent(data) };
         if (response.status === 404) return { kind: "componentMissing" };
         if (response.status === 409) return { kind: "componentArchived" };
-        return { kind: "editFailed", reason: httpFailure(response.status, error) };
+        return { kind: "editFailed", reason: buildHttpError(response.status, error) };
       } catch (error) {
         return { kind: "editFailed", reason: requestFailure(error) };
       }
@@ -63,7 +63,7 @@ export const makeHttpSubstrateClient = (
         if (data !== undefined) return { kind: "archived", entry: toSubstrateComponent(data) };
         if (response.status === 404) return { kind: "componentMissing" };
         if (response.status === 409) return { kind: "alreadyArchived" };
-        return { kind: "archiveFailed", reason: httpFailure(response.status, error) };
+        return { kind: "archiveFailed", reason: buildHttpError(response.status, error) };
       } catch (error) {
         return { kind: "archiveFailed", reason: requestFailure(error) };
       }
@@ -73,7 +73,7 @@ export const makeHttpSubstrateClient = (
       try {
         const { data, error, response } = await client.GET("/substrates/mixes");
         return data === undefined
-          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
+          ? { kind: "readFailed", reason: buildHttpError(response.status, error) }
           : { kind: "read", entries: data.map(toSubstrateMix) };
       } catch (error) {
         return { kind: "readFailed", reason: requestFailure(error) };
@@ -87,7 +87,7 @@ export const makeHttpSubstrateClient = (
         });
         if (data !== undefined) return { kind: "added", entry: toSubstrateMix(data) };
         if (response.status === 409) return { kind: "duplicateSubstrate" };
-        return { kind: "addFailed", reason: httpFailure(response.status, error) };
+        return { kind: "addFailed", reason: buildHttpError(response.status, error) };
       } catch (error) {
         return { kind: "addFailed", reason: requestFailure(error) };
       }
@@ -100,7 +100,7 @@ export const makeHttpSubstrateClient = (
         });
         return response.status === 204
           ? { kind: "deleted" }
-          : { kind: "deleteFailed", reason: httpFailure(response.status, error) };
+          : { kind: "deleteFailed", reason: buildHttpError(response.status, error) };
       } catch (error) {
         return { kind: "deleteFailed", reason: requestFailure(error) };
       }
@@ -109,10 +109,11 @@ export const makeHttpSubstrateClient = (
 };
 
 const toSubstrateComponent = (value: Wire["SubstrateComponent"]): Journal.SubstrateComponent => ({
-  id: Journal.substrateComponentId(value.id),
+  id: Journal.parseSubstrateComponentId(value.id),
   data: {
-    name: Journal.substrateComponentName(value.data.name),
-    maybeInfo: value.data.info === null ? null : Journal.substrateComponentInfo(value.data.info),
+    name: Journal.parseSubstrateComponentName(value.data.name),
+    maybeInfo:
+      value.data.info === null ? null : Journal.parseSubstrateComponentInfo(value.data.info),
   },
   status: value.status,
 });
@@ -125,9 +126,9 @@ const toWireSubstrateComponentData = (
 });
 
 const toSubstrateMix = (value: Wire["SubstrateMix"]): Journal.SubstrateMix => ({
-  id: Journal.substrateMixId(value.id),
-  name: Journal.substrateMixName(value.name),
-  maybeNotes: value.notes === null ? null : Journal.substrateMixNotes(value.notes),
+  id: Journal.parseSubstrateMixId(value.id),
+  name: Journal.parseSubstrateMixName(value.name),
+  maybeNotes: value.notes === null ? null : Journal.parseSubstrateMixNotes(value.notes),
   substrate: fromWireSubstrate(value.substrate),
 });
 

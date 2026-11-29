@@ -15,21 +15,21 @@ import scala.deriving.Mirror
 private[http] object Codecs:
 
   given CirceConfiguration =
-    circeConfiguration(encodedFieldName)
+    buildCirceConfiguration(encodeFieldName)
 
   given TapirConfiguration =
-    tapirConfiguration(encodedFieldName)
+    buildTapirConfiguration(encodeFieldName)
 
-  val pesticideCirceConfiguration: CirceConfiguration = circeConfiguration(pesticideFieldName)
-  val pesticideTapirConfiguration: TapirConfiguration = tapirConfiguration(pesticideFieldName)
+  val pesticideCirceConfiguration: CirceConfiguration = buildCirceConfiguration(encodePesticideFieldName)
+  val pesticideTapirConfiguration: TapirConfiguration = buildTapirConfiguration(encodePesticideFieldName)
 
-  private def circeConfiguration(fieldName: String => String): CirceConfiguration =
+  private def buildCirceConfiguration(fieldName: String => String): CirceConfiguration =
     CirceConfiguration.default
       .withTransformMemberNames(fieldName)
       .withTransformConstructorNames(lowerCamel)
       .withDiscriminator("kind")
 
-  private def tapirConfiguration(fieldName: String => String): TapirConfiguration =
+  private def buildTapirConfiguration(fieldName: String => String): TapirConfiguration =
     TapirConfiguration.default.copy(
       toEncodedName = fieldName,
       discriminator = "kind".some,
@@ -77,7 +77,7 @@ private[http] object Codecs:
     val encode: A => String = value => lowerCamel(value.productPrefix)
     Schema.derivedEnumeration[A].apply(encode = encode.some)
 
-  private def encodedFieldName(name: String) =
+  private def encodeFieldName(name: String) =
     name match
       case "maybeNickname"            => "nickname"
       case "maybeNote"                => "notes"
@@ -90,5 +90,5 @@ private[http] object Codecs:
 
   def lowerCamel(name: String): String = name.substring(0, 1).toLowerCase + name.substring(1)
 
-  private def pesticideFieldName(name: String): String =
-    if name.equals("kind") then "type" else encodedFieldName(name)
+  private def encodePesticideFieldName(name: String): String =
+    if name.equals("kind") then "type" else encodeFieldName(name)

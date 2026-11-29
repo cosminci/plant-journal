@@ -1,12 +1,12 @@
 import { render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { PhotoRemoveConfirmation } from "../../src/app/PhotoRemoveConfirmation";
-import { photosSheetCloseControlId, removePhotoControlId } from "../../src/app/ControlIds";
+import { photosSheetCloseControlId, buildRemovePhotoControlId } from "../../src/app/ControlIds";
 import * as Journal from "../../src/domain/Journal";
 
 const photo: Journal.PlantPhoto = {
-  id: Journal.photoId("00000000-0000-4000-8000-000000000031"),
-  capturedAt: Journal.instant("2026-05-15T10:00:00Z"),
+  id: Journal.parsePhotoId("00000000-0000-4000-8000-000000000031"),
+  capturedAt: Journal.parseInstant("2026-05-15T10:00:00Z"),
 };
 
 describe("photo remove confirmation", () => {
@@ -26,7 +26,7 @@ describe("photo remove confirmation", () => {
 
   it("should restore focus to the photo's remove control on cancel", () => {
     const opener = document.createElement("button");
-    opener.id = removePhotoControlId(photo.id);
+    opener.id = buildRemovePhotoControlId(photo.id);
     document.body.appendChild(opener);
     opener.focus();
 

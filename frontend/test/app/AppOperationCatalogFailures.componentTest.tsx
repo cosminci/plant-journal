@@ -3,30 +3,35 @@ import * as Testing from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { App } from "../../src/app/App";
-import { instant, pesticideId, pesticideName } from "../../src/domain/Journal";
+import { parseInstant, parsePesticideId, parsePesticideName } from "../../src/domain/Journal";
 import type { AttentionProjection } from "../../src/domain/Journal";
-import { buildJournal, ficus, noopPhotoClient, operationsPage } from "./JournalTestSupport";
+import {
+  buildJournal,
+  buildFicus,
+  noopPhotoClient,
+  buildOperationsReadResult,
+} from "./JournalTestSupport";
 
 const unavailableFicusAttention: AttentionProjection = {
-  measuredAt: instant("2026-01-01T00:00:00Z"),
+  measuredAt: parseInstant("2026-01-01T00:00:00Z"),
   plants: [
     {
-      plant: ficus().id,
+      plant: buildFicus().id,
       watering: {
         kind: "unavailable" as const,
-        sampleCount: Journal.nonNegativeInt(0),
+        sampleCount: Journal.parseNonNegativeInt(0),
         maybeElapsed: null,
       },
     },
   ],
 };
 
-const neemId = pesticideId("00000000-0000-4000-8001-000000000003");
+const neemId = parsePesticideId("00000000-0000-4000-8001-000000000003");
 const pesticides = [
   {
     id: neemId,
     data: {
-      name: pesticideName("Neem oil"),
+      name: parsePesticideName("Neem oil"),
       type: "insecticide" as const,
       maybeInfo: null,
     },
@@ -62,7 +67,7 @@ Vitest.describe("catalog archive failures", () => {
         makeJournal: () =>
           buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage()] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             getPesticidesResult: { kind: "read" as const, entries: pesticides },
             pesticideArchiveResult: { kind: "pesticideMissing" as const },
           }),
@@ -72,7 +77,7 @@ Vitest.describe("catalog archive failures", () => {
         makeJournal: () =>
           buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage()] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             getPesticidesResult: { kind: "read" as const, entries: pesticides },
             pesticideArchiveResult: { kind: "alreadyArchived" as const },
           }),
@@ -82,7 +87,7 @@ Vitest.describe("catalog archive failures", () => {
         makeJournal: () =>
           buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage()] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             getPesticidesResult: { kind: "read" as const, entries: pesticides },
             pesticideArchiveResult: {
               kind: "archiveFailed" as const,
@@ -95,7 +100,7 @@ Vitest.describe("catalog archive failures", () => {
         makeJournal: () => ({
           ...buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage()] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             getPesticidesResult: { kind: "read" as const, entries: pesticides },
           }),
           archivePesticide: () => Promise.reject(new Error("private details")),
@@ -139,7 +144,7 @@ Vitest.describe("catalog archive failures", () => {
           makeJournal: () =>
             buildJournal({
               attentionProjection: unavailableFicusAttention,
-              getOperationsByPlantId: { p1: [operationsPage()] },
+              getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
               componentArchiveResult: { kind: "componentMissing" as const },
             }),
           message: "This substrate component no longer exists.",
@@ -148,7 +153,7 @@ Vitest.describe("catalog archive failures", () => {
           makeJournal: () =>
             buildJournal({
               attentionProjection: unavailableFicusAttention,
-              getOperationsByPlantId: { p1: [operationsPage()] },
+              getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
               componentArchiveResult: { kind: "alreadyArchived" as const },
             }),
           message: "This substrate component was already archived.",
@@ -157,7 +162,7 @@ Vitest.describe("catalog archive failures", () => {
           makeJournal: () =>
             buildJournal({
               attentionProjection: unavailableFicusAttention,
-              getOperationsByPlantId: { p1: [operationsPage()] },
+              getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
               componentArchiveResult: {
                 kind: "archiveFailed" as const,
                 reason: new Error("private details"),
@@ -169,7 +174,7 @@ Vitest.describe("catalog archive failures", () => {
           makeJournal: () => ({
             ...buildJournal({
               attentionProjection: unavailableFicusAttention,
-              getOperationsByPlantId: { p1: [operationsPage()] },
+              getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             }),
             archiveSubstrateComponent: () => Promise.reject(new Error("private details")),
           }),

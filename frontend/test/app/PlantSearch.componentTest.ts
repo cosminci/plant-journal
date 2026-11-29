@@ -4,19 +4,22 @@ import type { GardenHistory } from "../../src/usecases/JournalLoader";
 import * as Journal from "../../src/domain/Journal";
 
 describe("plant search filtering", () => {
-  const gardenHistory = (details: Partial<Journal.PlantDetails>, id: string): GardenHistory => ({
+  const buildGardenHistory = (
+    details: Partial<Journal.PlantDetails>,
+    id: string,
+  ): GardenHistory => ({
     kind: "garden",
     plant: {
-      id: Journal.plantId(id),
-      registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
+      id: Journal.parsePlantId(id),
+      registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
       details: {
-        species: Journal.species("Ficus"),
+        species: Journal.parseSpecies("Ficus"),
         maybeNickname: null,
-        location: Journal.location("Office"),
-        substrate: Journal.substrate([
+        location: Journal.parseLocation("Office"),
+        substrate: Journal.makeSubstrate([
           {
-            component: Journal.substrateComponentId("00000000-0000-4000-8000-000000000003"),
-            share: Journal.percentage(100),
+            component: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+            share: Journal.parsePercentage(100),
           },
         ]),
         status: "active",
@@ -28,18 +31,27 @@ describe("plant search filtering", () => {
   });
 
   it("should show every plant for a blank or whitespace-only query", () => {
-    const fern = gardenHistory({ species: Journal.species("Fern") }, "fern");
-    const monstera = gardenHistory({ species: Journal.species("Monstera") }, "monstera");
+    const fern = buildGardenHistory({ species: Journal.parseSpecies("Fern") }, "fern");
+    const monstera = buildGardenHistory({ species: Journal.parseSpecies("Monstera") }, "monstera");
 
     expect(filterHistoriesBySearch([fern, monstera], "")).toEqual([fern, monstera]);
     expect(filterHistoriesBySearch([fern, monstera], "   ")).toEqual([fern, monstera]);
   });
 
   it("should match a case-insensitive substring of the species, nickname, or location", () => {
-    const bySpecies = gardenHistory({ species: Journal.species("Monstera Deliciosa") }, "species");
-    const byNickname = gardenHistory({ maybeNickname: Journal.nickname("Monty") }, "nickname");
-    const byLocation = gardenHistory({ location: Journal.location("Living Room") }, "location");
-    const unrelated = gardenHistory({ species: Journal.species("Fern") }, "unrelated");
+    const bySpecies = buildGardenHistory(
+      { species: Journal.parseSpecies("Monstera Deliciosa") },
+      "species",
+    );
+    const byNickname = buildGardenHistory(
+      { maybeNickname: Journal.parseNickname("Monty") },
+      "nickname",
+    );
+    const byLocation = buildGardenHistory(
+      { location: Journal.parseLocation("Living Room") },
+      "location",
+    );
+    const unrelated = buildGardenHistory({ species: Journal.parseSpecies("Fern") }, "unrelated");
 
     const matched = filterHistoriesBySearch([bySpecies, byNickname, byLocation, unrelated], "mon");
 
@@ -47,8 +59,11 @@ describe("plant search filtering", () => {
   });
 
   it("should match a plant whose location contains the query", () => {
-    const kitchenPlant = gardenHistory({ location: Journal.location("Kitchen") }, "kitchen");
-    const officePlant = gardenHistory({ location: Journal.location("Office") }, "office");
+    const kitchenPlant = buildGardenHistory(
+      { location: Journal.parseLocation("Kitchen") },
+      "kitchen",
+    );
+    const officePlant = buildGardenHistory({ location: Journal.parseLocation("Office") }, "office");
 
     const matched = filterHistoriesBySearch([kitchenPlant, officePlant], "kitchen");
 
@@ -56,7 +71,7 @@ describe("plant search filtering", () => {
   });
 
   it("should not match a plant with no nickname against an empty field", () => {
-    const noNickname = gardenHistory({ maybeNickname: null }, "no-nickname");
+    const noNickname = buildGardenHistory({ maybeNickname: null }, "no-nickname");
 
     expect(filterHistoriesBySearch([noNickname], "monty")).toEqual([]);
   });

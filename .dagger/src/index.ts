@@ -2,13 +2,13 @@ import type * as Dagger from "@dagger.io/dagger";
 import { argument, func, object } from "@dagger.io/dagger";
 import { GHCR_REPOSITORY, GHCR_USER, WORKSPACE_IGNORE } from "./buildEnv";
 import { backendCheck } from "./hooks/backend";
-import { contractDrift } from "./hooks/contract";
+import { buildContractDriftCheck } from "./hooks/contract";
 import { frontendCheck } from "./hooks/frontend";
-import { imageInfo, runtimeImage } from "./hooks/image";
+import { collectImageInfo, buildRuntimeImage } from "./hooks/image";
 import { pipelineCheck } from "./hooks/pipeline";
 import * as Selection from "./selection";
 import { assertReleaseVersion, deriveVersion, releaseVersion } from "./version";
-import { cacheSnapshot, restoreCache } from "./hooks/cache";
+import { snapshotCaches, restoreCache } from "./hooks/cache";
 import { verifySelection } from "./verification";
 
 @object()
@@ -22,7 +22,7 @@ export class Gardening {
   ): Promise<Dagger.Directory> {
     await restoreCache(state);
     await this.verify(source, gitContext, all);
-    return cacheSnapshot();
+    return snapshotCaches();
   }
 
   @func()
@@ -69,7 +69,7 @@ export class Gardening {
   contractDrift(
     @argument({ defaultPath: "/", ignore: WORKSPACE_IGNORE }) source: Dagger.Directory,
   ): Promise<string> {
-    return contractDrift(source).stdout();
+    return buildContractDriftCheck(source).stdout();
   }
 
   @func()
@@ -85,9 +85,12 @@ export class Gardening {
     @argument({ defaultPath: "/", ignore: WORKSPACE_IGNORE }) source: Dagger.Directory,
     gitContext: Dagger.Directory,
   ): Promise<Dagger.Container> {
-    return runtimeImage(
+    return buildRuntimeImage(
       source,
-      await imageInfo(gitContext, deriveVersion(await gitContext.file("describe").contents())),
+      await collectImageInfo(
+        gitContext,
+        deriveVersion(await gitContext.file("describe").contents()),
+      ),
     );
   }
 
@@ -105,11 +108,10 @@ export class Gardening {
     registryUser = GHCR_USER,
   ): Promise<string> {
     assertReleaseVersion(tag);
-    const image = runtimeImage(source, await imageInfo(gitContext, tag)).withRegistryAuth(
-      "ghcr.io",
-      registryUser,
-      token,
-    );
+    const image = buildRuntimeImage(
+      source,
+      await collectImageInfo(gitContext, tag),
+    ).withRegistryAuth("ghcr.io", registryUser, token);
     return image.publish(`${GHCR_REPOSITORY}:${tag}`);
   }
 }

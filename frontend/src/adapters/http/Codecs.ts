@@ -4,10 +4,10 @@ import * as Journal from "../../domain/Journal";
 type WireSubstrate = components["schemas"]["SubstratePart"][];
 
 export const fromWireSubstrate = (value: WireSubstrate): Journal.Substrate =>
-  Journal.substrate(
+  Journal.makeSubstrate(
     value.map((part) => ({
-      component: Journal.substrateComponentId(part.componentId),
-      share: Journal.percentage(part.share),
+      component: Journal.parseSubstrateComponentId(part.componentId),
+      share: Journal.parsePercentage(part.share),
     })),
   );
 

@@ -1,32 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
 import { createJournalCommands } from "../../src/usecases/JournalCommands";
-import { care, ficus } from "../app/JournalTestSupport";
+import { buildCareOperation, buildFicus } from "../app/JournalTestSupport";
 
-const plant = ficus();
-const operation = care({ id: "o1", date: plant.registeredAt, moisture: "dry" });
+const plant = buildFicus();
+const operation = buildCareOperation({ id: "o1", date: plant.registeredAt, moisture: "dry" });
 const reason = new Error("offline");
-const setup = (success = true) => {
+const buildCommandsTestHarness = (success = true) => {
   const steps: string[] = [];
-  const record = (step: string) => {
+  const recordStep = (step: string) => {
     steps.push(step);
     return Promise.resolve();
   };
-  const substitute = <A>(result: A) => vi.fn(() => record("port").then(() => result));
+  const stubWriteResult = <A>(result: A) => vi.fn(() => recordStep("port").then(() => result));
   const writes = {
-    archivePlant: substitute({ kind: success ? "archived" : "alreadyArchived" } as const),
-    createPlant: substitute(
+    archivePlant: stubWriteResult({ kind: success ? "archived" : "alreadyArchived" } as const),
+    createPlant: stubWriteResult(
       success ? ({ kind: "created", plant } as const) : ({ kind: "unknownComponent" } as const),
     ),
-    editPlant: substitute({ kind: success ? "edited" : "plantMissing" } as const),
-    editDormancy: substitute({ kind: "edited", periods: [] } as const),
-    logOperation: substitute({ kind: "logged", id: operation.id } as const),
-    editOperation: substitute({ kind: "edited", operation } as const),
-    deleteOperation: substitute({ kind: "deleted" } as const),
+    editPlant: stubWriteResult({ kind: success ? "edited" : "plantMissing" } as const),
+    editDormancy: stubWriteResult({ kind: "edited", periods: [] } as const),
+    logOperation: stubWriteResult({ kind: "logged", id: operation.id } as const),
+    editOperation: stubWriteResult({ kind: "edited", operation } as const),
+    deleteOperation: stubWriteResult({ kind: "deleted" } as const),
   };
   const commands = createJournalCommands(
     { plants: writes, operations: writes },
-    () => record("garden"),
-    (animate) => record(`view:${String(animate)}`),
+    () => recordStep("garden"),
+    (animate) => recordStep(`view:${String(animate)}`),
   );
   const before = () => {
     steps.push("close");
@@ -38,7 +38,7 @@ describe("JournalCommands", () => {
   it.each([true, false])(
     "should refresh only after a successful plant write (%s)",
     async (success) => {
-      const { commands, writes, before, steps } = setup(success);
+      const { commands, writes, before, steps } = buildCommandsTestHarness(success);
 
       const results = [
         await commands.archivePlant(plant.id, before),
@@ -61,7 +61,7 @@ describe("JournalCommands", () => {
   );
 
   it("should refresh the view after logging, editing, and deleting", async () => {
-    const { commands, writes, before, steps } = setup();
+    const { commands, writes, before, steps } = buildCommandsTestHarness();
     const { id, date, details } = operation;
 
     const logged = await commands.saveOperation(
@@ -95,7 +95,7 @@ describe("JournalCommands", () => {
   });
 
   it("should save dormancy without reloading and normalize a rejected delete", async () => {
-    const { commands, writes, before, steps } = setup();
+    const { commands, writes, before, steps } = buildCommandsTestHarness();
     writes.deleteOperation.mockRejectedValueOnce(reason);
 
     const dormancy = await commands.editDormancy(plant.id, { kind: "start" });

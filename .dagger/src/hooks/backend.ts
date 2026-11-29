@@ -1,8 +1,8 @@
 import * as Dagger from "@dagger.io/dagger";
 import { JDK_IMAGE, TARGET_PLATFORM } from "../buildEnv";
-import { backendCache } from "./cache";
+import { mountBackendCaches } from "./cache";
 
-function sbtBase(platform?: Dagger.Platform): Dagger.Container {
+function buildSbtContainer(platform?: Dagger.Platform): Dagger.Container {
   return Dagger.dag
     .container({ platform })
     .from(JDK_IMAGE)
@@ -10,19 +10,19 @@ function sbtBase(platform?: Dagger.Platform): Dagger.Container {
     .withEnvVariable("HOME", "/root");
 }
 
-function backendSources(base: Dagger.Container, source: Dagger.Directory): Dagger.Container {
+function mountBackendSources(base: Dagger.Container, source: Dagger.Directory): Dagger.Container {
   return base.withDirectory("/work", source.directory("backend")).withWorkdir("/work");
 }
 
-export function backendWork(
+export function prepareBackendWorkspace(
   source: Dagger.Directory,
   mode: "coverage" | "contract",
 ): Dagger.Container {
-  return backendCache(backendSources(sbtBase(), source), mode);
+  return mountBackendCaches(mountBackendSources(buildSbtContainer(), source), mode);
 }
 
 export function backendCheck(source: Dagger.Directory): Dagger.Container {
-  return backendWork(source, "coverage")
+  return prepareBackendWorkspace(source, "coverage")
     .withExec(["sh", "-ec", "find target -name 'scoverage.measurements.*' -delete"])
     .withExec([
       "sbt",
@@ -33,8 +33,11 @@ export function backendCheck(source: Dagger.Directory): Dagger.Container {
     ]);
 }
 
-export function backendStage(source: Dagger.Directory): Dagger.Directory {
-  return backendCache(backendSources(sbtBase(TARGET_PLATFORM), source), "stage")
+export function stageBackend(source: Dagger.Directory): Dagger.Directory {
+  return mountBackendCaches(
+    mountBackendSources(buildSbtContainer(TARGET_PLATFORM), source),
+    "stage",
+  )
     .withExec(["sbt", "-batch", "-Dsbt.color=false", "stage"])
     .withExec([
       "sh",

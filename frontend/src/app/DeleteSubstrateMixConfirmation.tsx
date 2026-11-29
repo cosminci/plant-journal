@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
-import { deleteSubstrateMixControlId, loadSubstrateMixSheetControlId } from "./ControlIds";
+import { buildDeleteSubstrateMixControlId, loadSubstrateMixSheetControlId } from "./ControlIds";
 
 interface DeleteSubstrateMixConfirmationProps {
   readonly mix: Journal.SubstrateMix;
@@ -22,7 +22,7 @@ export const DeleteSubstrateMixConfirmation: Component<DeleteSubstrateMixConfirm
     completed={props.completed}
     returnFocus={{
       kind: "restoreOrFallback",
-      expectedId: deleteSubstrateMixControlId(props.mix.id),
+      expectedId: buildDeleteSubstrateMixControlId(props.mix.id),
       fallbackId: loadSubstrateMixSheetControlId,
     }}
     onConfirm={props.onConfirm}

@@ -26,18 +26,21 @@ const backendVolumes = {
 } as const;
 const snapshotVolumes = new Set([npm, ...backendVolumes.coverage, ...backendVolumes.contract]);
 
-export function backendCache(container: Container, mode: keyof typeof backendVolumes): Container {
+export function mountBackendCaches(
+  container: Container,
+  mode: keyof typeof backendVolumes,
+): Container {
   return backendVolumes[mode].reduce(
     (current, [name, path]) => current.withMountedCache(path, dag.cacheVolume(name)),
     container,
   );
 }
 
-export function nodeContainer(image: string): Container {
+export function buildNodeContainer(image: string): Container {
   return dag.container().from(image).withMountedCache(npm[1], dag.cacheVolume(npm[0]));
 }
 
-function cacheTransferContainer(): Container {
+function buildCacheTransferContainer(): Container {
   return [...snapshotVolumes].reduce(
     (container, [name]) => container.withMountedCache(`/volumes/${name}`, dag.cacheVolume(name)),
     dag.container().from("alpine:3.23.3").withEnvVariable("CACHE_TRANSFER", crypto.randomUUID()),
@@ -45,14 +48,14 @@ function cacheTransferContainer(): Container {
 }
 
 export function restoreCache(source: Directory): Promise<string> {
-  return cacheTransferContainer()
+  return buildCacheTransferContainer()
     .withMountedDirectory("/snapshot", source)
     .withExec(["sh", "-ec", "cp -a /snapshot/. /volumes/"])
     .stdout();
 }
 
-export function cacheSnapshot(): Directory {
-  return cacheTransferContainer()
+export function snapshotCaches(): Directory {
+  return buildCacheTransferContainer()
     .withExec(["sh", "-ec", "mkdir /snapshot; cp -a /volumes/. /snapshot/; du -sk /snapshot/*"])
     .directory("/snapshot");
 }

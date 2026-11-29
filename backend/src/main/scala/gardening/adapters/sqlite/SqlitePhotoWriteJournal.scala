@@ -42,17 +42,17 @@ object SqlitePhotoWriteJournal:
       try
         val updated = transact(transactor):
           sql"update photo_write_intent set status = 'Done' where key = $key".update.run()
-        fromUpdateCount(updated)
+        resolveJournalWriteCount(updated)
       catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)
 
     override def discard(key: String): PhotoJournalWriteResult =
       try
         val deleted = transact(transactor):
           sql"delete from photo_write_intent where key = $key".update.run()
-        fromUpdateCount(deleted)
+        resolveJournalWriteCount(deleted)
       catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)
 
-    private def fromUpdateCount(count: Int) =
+    private def resolveJournalWriteCount(count: Int) =
       if count > 0 then PhotoJournalWriteResult.Recorded else PhotoJournalWriteResult.IntentMissing
 
     override def findByKey(key: String): PhotoJournalFindResult =

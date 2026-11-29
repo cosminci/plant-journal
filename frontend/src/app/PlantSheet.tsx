@@ -2,7 +2,7 @@ import { Show, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
-import { archiveAction, createConfirmation } from "./Confirmation";
+import { buildArchiveConfirmationAction, createConfirmation } from "./Confirmation";
 import { DormancySheet } from "./DormancySheet";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
@@ -140,13 +140,13 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     setValidationError(error === undefined ? undefined : { field, message: error });
     if (error !== undefined) return;
     const details: Journal.NewPlantDetails = {
-      species: Journal.species(name),
-      maybeNickname: nickname().trim() === "" ? null : Journal.nickname(nickname().trim()),
-      location: Journal.location(place),
-      substrate: Journal.substrate(
+      species: Journal.parseSpecies(name),
+      maybeNickname: nickname().trim() === "" ? null : Journal.parseNickname(nickname().trim()),
+      location: Journal.parseLocation(place),
+      substrate: Journal.makeSubstrate(
         parts().map((part) => ({
           component: part.component,
-          share: Journal.percentage(part.share),
+          share: Journal.parsePercentage(part.share),
         })),
       ),
     };
@@ -178,7 +178,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     } catch {
       return Labels.substrateComponentArchiveFailedMessage;
     }
-    const message = Labels.substrateComponentArchiveMessage(result);
+    const message = Labels.describeSubstrateComponentArchiveFailure(result);
     if (message !== undefined) return message;
     archive.complete();
     sheets.closeEditor();
@@ -186,8 +186,11 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
   };
 
   const currentSubstrate = () =>
-    Journal.substrate(
-      parts().map((part) => ({ component: part.component, share: Journal.percentage(part.share) })),
+    Journal.makeSubstrate(
+      parts().map((part) => ({
+        component: part.component,
+        share: Journal.parsePercentage(part.share),
+      })),
     );
 
   onMount(() => {
@@ -199,7 +202,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     window.removeEventListener("keydown", sheets.onEscape);
     const returnFocusId =
       props.target.kind === "edit"
-        ? Controls.editPlantControlId(props.target.plant.id)
+        ? Controls.buildEditPlantControlId(props.target.plant.id)
         : props.completed
           ? Controls.gardenToggleControlId
           : Controls.addPlantControlId;
@@ -214,9 +217,9 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
             component={current.component}
             onAdd={addComponent}
             onEdit={editComponent}
-            onArchive={archiveAction(
+            onArchive={buildArchiveConfirmationAction(
               current.component,
-              Controls.archiveSubstrateComponentControlId,
+              Controls.buildArchiveSubstrateComponentControlId,
               archive,
             )}
             onClose={sheets.closeEditor}

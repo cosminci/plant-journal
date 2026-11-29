@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Journal from "../../src/domain/Journal";
 import { createJournalLoader } from "../../src/usecases/JournalLoader";
-import { ficus } from "../app/JournalTestSupport";
+import { buildFicus } from "../app/JournalTestSupport";
 
-const plant = ficus();
+const plant = buildFicus();
 const page = { operations: [], hasNextPage: false };
-const readPlants = { kind: "read", plants: [plant] } as const;
-const entries = { kind: "read", entries: [] } as const;
-const failed = { kind: "readFailed", reason: new Error("offline") } as const;
+const plantReadResult = { kind: "read", plants: [plant] } as const;
+const emptyCatalogResult = { kind: "read", entries: [] } as const;
+const readFailure = { kind: "readFailed", reason: new Error("offline") } as const;
 const catalogs = { components: [], mixes: [], pesticides: [] };
-const display = (update: () => void) => {
+const displayImmediately = (update: () => void) => {
   update();
   return Promise.resolve();
 };
-const deferred = <A>() => {
+const createDeferred = <A>() => {
   let resolve!: (value: A) => void;
   const promise = new Promise<A>((done) => {
     resolve = done;
@@ -21,13 +21,13 @@ const deferred = <A>() => {
   return { promise, resolve };
 };
 
-const setup = (attention?: Journal.AttentionProjection) => {
+const buildLoaderTestHarness = (attention?: Journal.AttentionProjection) => {
   const updates: unknown[] = [];
   const ports: Parameters<typeof createJournalLoader>[0] = {
     plants: {
-      getPlants: () => Promise.resolve<Journal.GetPlantsResult>(readPlants),
+      getPlants: () => Promise.resolve<Journal.GetPlantsResult>(plantReadResult),
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read", count: Journal.nonNegativeInt(1) } as const),
+        Promise.resolve({ kind: "read", count: Journal.parseNonNegativeInt(1) } as const),
       getDormancy: () => Promise.resolve<Journal.GetDormancyResult>({ kind: "read", periods: [] }),
     },
     operations: {
@@ -35,10 +35,10 @@ const setup = (attention?: Journal.AttentionProjection) => {
       getOperationDates: () => Promise.resolve({ kind: "read", dates: { kind: "empty" } } as const),
     },
     substrates: {
-      getSubstrateComponents: () => Promise.resolve(entries),
-      getSubstrateMixes: () => Promise.resolve(entries),
+      getSubstrateComponents: () => Promise.resolve(emptyCatalogResult),
+      getSubstrateMixes: () => Promise.resolve(emptyCatalogResult),
     },
-    pesticideCatalog: { getPesticides: () => Promise.resolve(entries) },
+    pesticideCatalog: { getPesticides: () => Promise.resolve(emptyCatalogResult) },
   };
   let periods: readonly Journal.DormancyPeriod[] = [];
   const loader = createJournalLoader(ports, {
@@ -62,8 +62,8 @@ describe("JournalLoader", () => {
   it.each(["plants", "count", "components", "mixes", "pesticides", "page", "dormancy"] as const)(
     "should fail the garden when the %s read fails",
     async (stage) => {
-      const { loader, ports, updates } = setup();
-      const rejectRead = () => Promise.resolve(failed);
+      const { loader, ports, updates } = buildLoaderTestHarness();
+      const rejectRead = () => Promise.resolve(readFailure);
       if (stage === "plants") ports.plants.getPlants = rejectRead;
       if (stage === "count") ports.plants.getArchivedCount = rejectRead;
       if (stage === "components") ports.substrates.getSubstrateComponents = rejectRead;
@@ -72,7 +72,7 @@ describe("JournalLoader", () => {
       if (stage === "page") ports.operations.getOperations = rejectRead;
       if (stage === "dormancy") ports.plants.getDormancy = rejectRead;
 
-      await loader.loadGarden(display);
+      await loader.loadGarden(displayImmediately);
 
       expect(updates).toEqual([
         ...(stage === "page" || stage === "dormancy" ? [catalogs] : []),
@@ -84,8 +84,8 @@ describe("JournalLoader", () => {
   it.each(["plants", "dates", "page"] as const)(
     "should fail the cemetery on a %s failure",
     async (stage) => {
-      const { loader, ports, updates } = setup();
-      const rejectRead = () => Promise.resolve(failed);
+      const { loader, ports, updates } = buildLoaderTestHarness();
+      const rejectRead = () => Promise.resolve(readFailure);
       if (stage === "plants") ports.plants.getPlants = rejectRead;
       if (stage === "dates") ports.operations.getOperationDates = rejectRead;
       if (stage === "page") ports.operations.getOperations = rejectRead;
@@ -98,15 +98,22 @@ describe("JournalLoader", () => {
 
   it("should fail an invalid projection without replacing active IDs", async () => {
     const samples: Journal.AttentionProjection["plants"][number][] = [];
-    const { loader, updates } = setup({ measuredAt: plant.registeredAt, plants: samples });
-    await loader.loadGarden(display);
+    const { loader, updates } = buildLoaderTestHarness({
+      measuredAt: plant.registeredAt,
+      plants: samples,
+    });
+    await loader.loadGarden(displayImmediately);
     const ids = loader.activeIds();
     samples.push({
-      plant: Journal.plantId("00000000-0000-4000-8000-000000000004"),
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
+      plant: Journal.parsePlantId("00000000-0000-4000-8000-000000000004"),
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
     });
 
-    await loader.loadGarden(display);
+    await loader.loadGarden(displayImmediately);
 
     expect(updates.slice(2)).toEqual([catalogs, { kind: "failed" }]);
     expect(ids).toEqual(new Set([plant.id]));
@@ -116,21 +123,21 @@ describe("JournalLoader", () => {
   it.each(["garden list", "garden page", "cemetery list", "cemetery page"] as const)(
     "should ignore a superseded %s result",
     async (stage) => {
-      const { loader, ports, updates } = setup();
-      const started = deferred<undefined>();
-      const result = deferred<typeof failed>();
+      const { loader, ports, updates } = buildLoaderTestHarness();
+      const started = createDeferred<undefined>();
+      const result = createDeferred<typeof readFailure>();
       const read = () => {
         started.resolve(undefined);
         return result.promise;
       };
       if (stage.endsWith("list")) ports.plants.getPlants = read;
       else ports.operations.getOperations = read;
-      const render = vi.fn(display);
+      const render = vi.fn(displayImmediately);
       const load = stage.startsWith("garden") ? loader.loadGarden(render) : loader.loadCemetery();
       await started.promise;
 
       loader.cancel();
-      result.resolve(failed);
+      result.resolve(readFailure);
       await load;
 
       expect(updates).toEqual(stage === "garden page" ? [catalogs] : []);
@@ -138,18 +145,18 @@ describe("JournalLoader", () => {
     },
   );
   it("should publish the dormancy saved while a garden read is waiting to display", async () => {
-    const { loader, updates, savePeriods } = setup();
+    const { loader, updates, savePeriods } = buildLoaderTestHarness();
     const periods = [
       {
-        id: Journal.dormancyPeriodId("00000000-0000-4000-8000-000000000003"),
-        startedAt: Journal.calendarDate("2026-02-01"),
+        id: Journal.parseDormancyPeriodId("00000000-0000-4000-8000-000000000003"),
+        startedAt: Journal.parseCalendarDate("2026-02-01"),
         endedAt: null,
       },
     ];
 
     await loader.loadGarden((update) => {
       savePeriods(periods);
-      return display(update);
+      return displayImmediately(update);
     });
 
     expect(updates).toEqual([
@@ -160,7 +167,7 @@ describe("JournalLoader", () => {
   });
 
   it("should discard a garden update deferred past a newer cemetery load", async () => {
-    const { loader, updates } = setup();
+    const { loader, updates } = buildLoaderTestHarness();
 
     await loader.loadGarden(async (update) => {
       await loader.loadCemetery();
@@ -177,7 +184,7 @@ describe("JournalLoader", () => {
   });
 
   it("should ignore a superseded rejection and publish a current rejection", async () => {
-    const { loader, ports, updates } = setup();
+    const { loader, ports, updates } = buildLoaderTestHarness();
     ports.plants.getPlants = () => Promise.reject(new Error("offline"));
 
     const stale = loader.loadCemetery();

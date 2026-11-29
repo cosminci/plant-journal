@@ -17,19 +17,19 @@ const fillPercent: Record<Journal.MoistureLevel, number> = {
 
 export const MoistureGauge: Component<{ level: Journal.MoistureLevel }> = (props) => {
   const clipId = createUniqueId();
-  const unknown = () => props.level === "noReading";
-  const fillHeight = () => (fillPercent[props.level] / 100) * (dropBottom - dropTop);
+  const hasNoReading = () => props.level === "noReading";
+  const calculateFillHeight = () => (fillPercent[props.level] / 100) * (dropBottom - dropTop);
 
   return (
     <svg
       class="moisture-gauge"
-      classList={{ "moisture-gauge--unknown": unknown() }}
+      classList={{ "moisture-gauge--unknown": hasNoReading() }}
       viewBox="0 0 24 24"
       role="img"
       aria-label={moistureLabels[props.level]}
     >
       <path class="moisture-gauge__outline" d={dropPath} />
-      <Show when={!unknown()}>
+      <Show when={!hasNoReading()}>
         <clipPath id={clipId}>
           <path d={dropPath} />
         </clipPath>
@@ -37,9 +37,9 @@ export const MoistureGauge: Component<{ level: Journal.MoistureLevel }> = (props
           class="moisture-gauge__fill"
           clip-path={`url(#${clipId})`}
           x="0"
-          y={dropBottom - fillHeight()}
+          y={dropBottom - calculateFillHeight()}
           width="24"
-          height={fillHeight()}
+          height={calculateFillHeight()}
         />
       </Show>
     </svg>

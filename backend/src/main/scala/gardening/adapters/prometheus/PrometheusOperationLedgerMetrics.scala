@@ -43,8 +43,8 @@ object PrometheusOperationLedgerMetrics:
       pesticideApplicationsTotal: Counter
   ) extends OperationLedgerMetricsApi:
 
-    override def incrementAction(kind: ActionType): Unit       = operationsTotal.labelValues(actionLabel(kind)).inc()
-    override def incrementMoisture(level: MoistureLevel): Unit = moistureReadingsTotal.labelValues(moistureLabel(level)).inc()
+    override def incrementAction(kind: ActionType): Unit       = operationsTotal.labelValues(encodeActionLabel(kind)).inc()
+    override def incrementMoisture(level: MoistureLevel): Unit = moistureReadingsTotal.labelValues(encodeMoistureLabel(level)).inc()
     override def incrementRepot(plant: PlantId): Unit          = repotsTotal.labelValues(plant.value).inc()
 
     override def incrementSubstrateComponent(component: SubstrateComponentId): Unit =
@@ -53,7 +53,7 @@ object PrometheusOperationLedgerMetrics:
     override def incrementPesticide(pesticide: PesticideId): Unit =
       pesticideApplicationsTotal.labelValues(pesticide.value.toString).inc()
 
-    private def actionLabel(kind: ActionType) = kind match
+    private def encodeActionLabel(kind: ActionType) = kind match
       case ActionType.Watered    => "watered"
       case ActionType.Showered   => "showered"
       case ActionType.Fertilized => "fertilized"
@@ -61,7 +61,7 @@ object PrometheusOperationLedgerMetrics:
       case ActionType.Pruned     => "pruned"
       case ActionType.NoAction   => "noAction"
 
-    private def moistureLabel(level: MoistureLevel) = level match
+    private def encodeMoistureLabel(level: MoistureLevel) = level match
       case MoistureLevel.Wet           => "wet"
       case MoistureLevel.ModeratePlus  => "moderatePlus"
       case MoistureLevel.ModerateMinus => "moderateMinus"

@@ -3,7 +3,7 @@ import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import type { OperationTarget } from "../usecases/JournalCommands";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
-import { archiveAction, createConfirmation } from "./Confirmation";
+import { buildArchiveConfirmationAction, createConfirmation } from "./Confirmation";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
 import { createSheetStack, NestedSheet, trapSheetTab } from "./NestedSheet";
@@ -103,7 +103,7 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
         : initialSubstrateParts(props.substrateComponents);
     }),
   );
-  const returnFocusId = () => Controls.operationControlId(props.target);
+  const returnFocusId = () => Controls.resolveOperationControlId(props.target);
   useBackgroundBarrier();
 
   const confirmArchivePesticide = async (
@@ -115,7 +115,7 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
     } catch {
       return Labels.pesticideArchiveFailedMessage;
     }
-    const message = Labels.pesticideArchiveMessage(result);
+    const message = Labels.describePesticideArchiveFailure(result);
     if (message !== undefined) return message;
     pesticideArchive.complete();
     sheets.closeEditor();
@@ -131,7 +131,7 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
     } catch {
       return Labels.substrateComponentArchiveFailedMessage;
     }
-    const message = Labels.substrateComponentArchiveMessage(result);
+    const message = Labels.describeSubstrateComponentArchiveFailure(result);
     if (message !== undefined) return message;
     substrateArchive.complete();
     sheets.closeEditor();
@@ -146,9 +146,9 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
             component={current.component}
             onAdd={props.onAddSubstrateComponent}
             onEdit={props.onEditSubstrateComponent}
-            onArchive={archiveAction(
+            onArchive={buildArchiveConfirmationAction(
               current.component,
-              Controls.archiveSubstrateComponentControlId,
+              Controls.buildArchiveSubstrateComponentControlId,
               substrateArchive,
             )}
             onClose={sheets.closeEditor}
@@ -160,9 +160,9 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
             pesticide={current.pesticide}
             onAdd={props.onAddPesticide}
             onEdit={props.onEditPesticide}
-            onArchive={archiveAction(
+            onArchive={buildArchiveConfirmationAction(
               current.pesticide,
-              Controls.archivePesticideControlId,
+              Controls.buildArchivePesticideControlId,
               pesticideArchive,
             )}
             onClose={sheets.closeEditor}
@@ -266,7 +266,7 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
             sheets.setEditor({
               kind: "pesticide",
               pesticide,
-              returnFocusId: Controls.editPesticideControlId(pesticide.id),
+              returnFocusId: Controls.buildEditPesticideControlId(pesticide.id),
             });
           }}
           onCancel={sheets.closeRoot}

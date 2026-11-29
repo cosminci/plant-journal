@@ -23,7 +23,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
   private val key     = "idem-1"
 
   test("should record an in-flight add, mark it done, then discard it"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       val journal = resource.journal
 
       assertEquals(journal.recordAdd(key, plantId, date, photoId), RecordAddResult.Recorded)
@@ -38,7 +38,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       assertEquals(journal.findByKey(key), PhotoJournalFindResult.NotFound)
 
   test("should not replace an already reserved upload key"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       val journal = resource.journal
       assertEquals(journal.recordAdd(key, plantId, date, photoId), RecordAddResult.Recorded)
       assertEquals(journal.recordAdd(key, plantId, date.plusSeconds(1), photoId), RecordAddResult.KeyExists)
@@ -46,7 +46,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       assertEquals(journal.findByKey(key), expected)
 
   test("should record an in-flight remove keyed by the photo id itself"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       val journal        = resource.journal
       val removeKey      = photoId.value.toString
       val expectedIntent = PhotoWriteIntent.Remove(removeKey, PhotoWriteIntentStatus.Pending, photoId)
@@ -55,16 +55,16 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       assertEquals(journal.findByKey(removeKey), PhotoJournalFindResult.Found(expectedIntent))
 
   test("should return NotFound for an unknown key"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       assertEquals(resource.journal.findByKey("no-such-key"), PhotoJournalFindResult.NotFound)
 
   test("should report missing intents instead of recording a no-op"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       assertEquals(resource.journal.markDone(key), PhotoJournalWriteResult.IntentMissing)
       assertEquals(resource.journal.discard(key), PhotoJournalWriteResult.IntentMissing)
 
   test("should list every recorded intent"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       val journal     = resource.journal
       val secondPlant = PhotoId(buildUuid(22))
 
@@ -76,11 +76,11 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
         case other                                  => fail(s"expected Listed, got $other")
 
   test("should return an empty list when nothing is recorded"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       assertEquals(resource.journal.list(), PhotoJournalListResult.Listed(Vector.empty))
 
   test("should report a write failure when the database is read-only"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       val readOnlyJournal = SqlitePhotoWriteJournal.make(Transactor(resource.dataSource, connectionConfig = makeReadOnly))
 
       readOnlyJournal.recordAdd(key, plantId, date, photoId) match
@@ -107,7 +107,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
         case other                                => fail(s"expected ListFailed, got $other")
 
   test("should report a corrupt stored photo id as a read failure"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       val invalidPhotoId = "z" * 36
       val command        = "insert into photo_write_intent (key, operation, plant_id, captured_at, photo_id) values (?, ?, ?, ?, ?)"
       execute(resource.dataSource, command, key, "Add", plantId.value, date.toString, invalidPhotoId)
@@ -118,7 +118,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
         case other => fail(s"expected FindFailed(DatabaseCorruption), got $other")
 
   test("should report a corrupt stored photo id as a list failure"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       val invalidPhotoId = "z" * 36
       val command        = "insert into photo_write_intent (key, operation, plant_id, captured_at, photo_id) values (?, ?, ?, ?, ?)"
       execute(resource.dataSource, command, key, "Add", plantId.value, date.toString, invalidPhotoId)
@@ -129,7 +129,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
         case other => fail(s"expected ListFailed(DatabaseCorruption), got $other")
 
   test("should report an add photo write intent missing its plant_id as a read failure"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       val command = "insert into photo_write_intent (key, operation, captured_at, photo_id) values (?, ?, ?, ?)"
       execute(resource.dataSource, command, key, "Add", date.toString, photoId.value.toString)
 
@@ -139,7 +139,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
         case other => fail(s"expected FindFailed(DatabaseCorruption), got $other")
 
   test("should report a corrupt stored capturedAt as a read failure"):
-    Using.resource(journalResource): resource =>
+    Using.resource(openJournalResource): resource =>
       assertEquals(resource.journal.recordAdd(key, plantId, date, photoId), RecordAddResult.Recorded)
       execute(resource.dataSource, "update photo_write_intent set captured_at = ? where key = ?", "not-an-instant", key)
 
@@ -151,7 +151,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
   final private case class JournalResource(connection: SqliteConnection, dataSource: DataSource, journal: PhotoWriteJournal) extends AutoCloseable:
     override def close(): Unit = connection.close()
 
-  private def journalResource =
+  private def openJournalResource =
     val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     JournalResource(connection, connection.dataSource, SqlitePhotoWriteJournal.make(connection.transactor))

@@ -19,8 +19,8 @@ class ImagePhotoThumbnailGeneratorSeamIntegrationTest extends FunSuite:
   private val generator        = ImagePhotoThumbnailGenerator.make(maxThumbnailSize)
 
   private val budgetCases = Seq(
-    "small, easily-compressed" -> solidImage(width = 300, height = 200, color = Color.BLUE).pipe(image => encode(image, format = "png")),
-    "large, hard-to-compress"  -> noisyImage(width = 2000, height = 1500).pipe(image => encode(image, format = "jpg"))
+    "small, easily-compressed" -> buildSolidImage(width = 300, height = 200, color = Color.BLUE).pipe(image => encode(image, format = "png")),
+    "large, hard-to-compress"  -> buildNoisyImage(width = 2000, height = 1500).pipe(image => encode(image, format = "jpg"))
   )
 
   for (description, original) <- budgetCases do
@@ -34,7 +34,7 @@ class ImagePhotoThumbnailGeneratorSeamIntegrationTest extends FunSuite:
         case ThumbnailDerivationResult.DerivationFailed(reason) => fail(s"expected a derived thumbnail, got $reason")
 
   test("should not enlarge a source already smaller than every thumbnail size in the ladder"):
-    val original = solidImage(width = 300, height = 200, color = Color.BLUE).pipe(image => encode(image, format = "png"))
+    val original = buildSolidImage(width = 300, height = 200, color = Color.BLUE).pipe(image => encode(image, format = "png"))
 
     generator.derive(original) match
       case ThumbnailDerivationResult.Derived(thumbnail) =>
@@ -75,7 +75,7 @@ class ImagePhotoThumbnailGeneratorSeamIntegrationTest extends FunSuite:
       case _: ThumbnailDerivationResult.DerivationFailed => ()
       case _: ThumbnailDerivationResult.Derived          => fail("expected derivation to fail for undecodable content")
 
-  private def solidImage(width: Int, height: Int, color: Color): BufferedImage =
+  private def buildSolidImage(width: Int, height: Int, color: Color): BufferedImage =
     BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).tap { image =>
       val graphics = image.createGraphics()
       graphics.setColor(color)
@@ -83,7 +83,7 @@ class ImagePhotoThumbnailGeneratorSeamIntegrationTest extends FunSuite:
       graphics.dispose()
     }
 
-  private def noisyImage(width: Int, height: Int): BufferedImage =
+  private def buildNoisyImage(width: Int, height: Int): BufferedImage =
     BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).tap { image =>
       val random = Random(42)
       for

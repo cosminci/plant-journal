@@ -31,17 +31,14 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     .of(List(SubstratePart(perliteId, share = 100)))
     .getOrElse(fail("invalid test substrate"))
 
-  private val plant = Plant(
-    id = PlantId(buildUuid(1).toString),
-    details = PlantDetails(
-      species = Species("Ficus lyrata"),
-      maybeNickname = Nickname("Fern").some,
-      location = Location("Balcony"),
-      substrate = substrate,
-      status = PlantStatus.Active
-    ),
-    registeredAt = Instant.EPOCH
+  private val plantDetails = PlantDetails(
+    species = Species("Ficus lyrata"),
+    maybeNickname = Nickname("Fern").some,
+    location = Location("Balcony"),
+    substrate = substrate,
+    status = PlantStatus.Active
   )
+  private val plant = Plant(id = PlantId(buildUuid(1).toString), details = plantDetails, registeredAt = Instant.EPOCH)
 
   private val seededComponents = Vector(perliteId, pineBarkId, sand3to5Id, lecaId)
     .map(id => SubstrateComponent(id, SubstrateComponentData(SubstrateComponentName(id.value.toString), none), SubstrateComponentStatus.Active))
@@ -96,8 +93,8 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
   test("should hydrate display names for active and archived plants at startup"):
     val archived = plant.copy(id = PlantId(buildUuid(9).toString), details = plant.details.copy(status = PlantStatus.Archived, maybeNickname = None))
     val refs     = Refs()
-    val archivedRead = Some(GetPlantsResult.Read(Vector(archived)))
-    val manager      = buildManager(refs, getPlantsResult = GetPlantsResult.Read(Vector(plant)), archivedPlantsResult = archivedRead)
+    val maybeArchivedReadResult = GetPlantsResult.Read(Vector(archived)).some
+    val manager = buildManager(refs, getPlantsResult = GetPlantsResult.Read(Vector(plant)), maybeArchivedPlantsResult = maybeArchivedReadResult)
 
     val _ = manager.getPlants(PlantStatus.Active)
     val _ = manager.getPlants(PlantStatus.Archived)
@@ -108,9 +105,9 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.displayNameWrites.get(), expectedDisplayNames)
 
   test("should still hydrate active display names when the archived read fails at startup"):
-    val refs         = Refs()
-    val archivedRead = Some(GetPlantsResult.ReadFailed(RuntimeException("archived read failed")))
-    val manager      = buildManager(refs, getPlantsResult = GetPlantsResult.Read(Vector(plant)), archivedPlantsResult = archivedRead)
+    val refs                    = Refs()
+    val maybeArchivedReadResult = GetPlantsResult.ReadFailed(RuntimeException("archived read failed")).some
+    val manager = buildManager(refs, getPlantsResult = GetPlantsResult.Read(Vector(plant)), maybeArchivedPlantsResult = maybeArchivedReadResult)
 
     val _ = manager.getPlants(PlantStatus.Active)
     val _ = manager.getPlants(PlantStatus.Archived)
@@ -234,10 +231,11 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
   test("should preserve a period ID when correcting its dates"):
     val start     = LocalDate.of(1970, 1, 2)
-    val original  = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), start, Some(start))
+    val original  = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), start, start.some)
     val corrected = original.copy(startedAt = start.minusDays(1))
     val refs      = Refs()
-    val manager   = buildManager(refs, now = plant.registeredAt.plusSeconds(86410), readPeriods = ListDormancyPeriodsResult.Read(Vector(original)))
+    val manager   =
+      buildManager(refs, now = plant.registeredAt.plusSeconds(86410), dormancyReadResult = ListDormancyPeriodsResult.Read(Vector(original)))
 
     val result = manager.editDormancy(plant.id, DormancyEdit.CorrectDates(NonEmptyList.one(corrected)))
 
@@ -258,7 +256,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.End), EditDormancyResult.InvalidDates)
 
   test("should reject starting dormancy while a period is open"):
-    val manager = buildManager(readPeriods = ListDormancyPeriodsResult.Read(Vector(openPeriod)))
+    val manager = buildManager(dormancyReadResult = ListDormancyPeriodsResult.Read(Vector(openPeriod)))
 
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.Start), EditDormancyResult.InvalidDates)
 
@@ -268,7 +266,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     "for an unknown ID"   -> openPeriod.copy(id = DormancyPeriodId(buildUuid(2).toString))
   ).foreach: (name, correction) =>
     test(s"should reject a dormancy correction $name"):
-      val manager = buildManager(readPeriods = ListDormancyPeriodsResult.Read(Vector(openPeriod)))
+      val manager = buildManager(dormancyReadResult = ListDormancyPeriodsResult.Read(Vector(openPeriod)))
 
       val result = manager.editDormancy(plant.id, DormancyEdit.CorrectDates(NonEmptyList.one(correction)))
 
@@ -298,9 +296,9 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
   test("should start dormancy on the day the previous period ended"):
     val end     = today.plusDays(1)
-    val first   = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), today, Some(end))
+    val first   = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), today, end.some)
     val refs    = Refs()
-    val manager = buildManager(refs, now = plant.registeredAt.plusSeconds(86400), readPeriods = ListDormancyPeriodsResult.Read(Vector(first)))
+    val manager = buildManager(refs, now = plant.registeredAt.plusSeconds(86400), dormancyReadResult = ListDormancyPeriodsResult.Read(Vector(first)))
 
     val started = manager.editDormancy(plant.id, DormancyEdit.Start)
 
@@ -311,36 +309,36 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
   test("should end dormancy on the day it started"):
     val nextDay  = today.plusDays(1)
-    val previous = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), today, Some(nextDay))
+    val previous = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), today, nextDay.some)
     val current  = openPeriod.copy(startedAt = nextDay)
     val refs     = Refs()
     val manager  = buildManager(
       refs,
       now = plant.registeredAt.plusSeconds(86400),
-      readPeriods = ListDormancyPeriodsResult.Read(Vector(previous, current))
+      dormancyReadResult = ListDormancyPeriodsResult.Read(Vector(previous, current))
     )
 
     val ended = manager.editDormancy(plant.id, DormancyEdit.End)
 
-    val closed = current.copy(maybeEndedAt = Some(nextDay))
+    val closed = current.copy(maybeEndedAt = nextDay.some)
     assertEquals(ended, EditDormancyResult.Edited(Vector(previous, closed)))
     assertEquals(refs.periodUpdates.get(), Vector(plant.id -> NonEmptyList.one(closed)))
 
   test("should report a failed dormancy read when reading the history"):
     val offline = RuntimeException("dormancy store offline")
-    val manager = buildManager(readPeriods = ListDormancyPeriodsResult.ReadFailed(offline))
+    val manager = buildManager(dormancyReadResult = ListDormancyPeriodsResult.ReadFailed(offline))
 
     assertEquals(manager.getDormancyHistory(plant.id), GetDormancyHistoryResult.ReadFailed(offline))
 
   test("should report a failed dormancy read when editing periods"):
     val offline = RuntimeException("dormancy store offline")
-    val manager = buildManager(readPeriods = ListDormancyPeriodsResult.ReadFailed(offline))
+    val manager = buildManager(dormancyReadResult = ListDormancyPeriodsResult.ReadFailed(offline))
 
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.Start), EditDormancyResult.EditFailed(offline))
 
   test("should report a failed insert when starting dormancy"):
     val offline = RuntimeException("dormancy store offline")
-    val manager = buildManager(writePeriods = WriteDormancyResult.WriteFailed(offline))
+    val manager = buildManager(dormancyWriteResult = WriteDormancyResult.WriteFailed(offline))
 
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.Start), EditDormancyResult.EditFailed(offline))
 
@@ -350,7 +348,11 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val period  = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), day, maybeEndedAt = None)
     val offline = RuntimeException("dormancy store offline")
     val broken  =
-      buildManager(refs, readPeriods = ListDormancyPeriodsResult.Read(Vector(period)), writePeriods = WriteDormancyResult.WriteFailed(offline))
+      buildManager(
+        refs,
+        dormancyReadResult = ListDormancyPeriodsResult.Read(Vector(period)),
+        dormancyWriteResult = WriteDormancyResult.WriteFailed(offline)
+      )
 
     val failed = broken.editDormancy(plant.id, DormancyEdit.End)
 
@@ -385,7 +387,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val attentionRefreshes: AtomicReference[Vector[Vector[Plant]]]                           = AtomicReference(Vector.empty)
     val displayNameWrites: AtomicReference[Vector[(PlantStatus, Vector[(PlantId, String)])]] = AtomicReference(Vector.empty)
 
-  private def recordingMetrics(refs: Refs): PlantManagerMetricsApi = new PlantManagerMetricsApi:
+  private def buildRecordingMetrics(refs: Refs): PlantManagerMetricsApi = new PlantManagerMetricsApi:
     def setPlantsCount(status: PlantStatus, count: Long): Unit                              = ()
     def incrementSubstrateComponent(component: SubstrateComponentId): Unit                  = ()
     def setPlantsDisplayNames(status: PlantStatus, plants: Vector[(PlantId, String)]): Unit =
@@ -395,14 +397,14 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       refs: Refs = Refs(),
       addPlantResult: AddPlantResult = AddPlantResult.Added,
       getPlantsResult: GetPlantsResult = GetPlantsResult.Read(Vector.empty),
-      archivedPlantsResult: Option[GetPlantsResult] = None,
+      maybeArchivedPlantsResult: Option[GetPlantsResult] = None,
       archivedCountResult: ArchivedCountResult = ArchivedCountResult.Counted(0L),
       getPlantResult: GetPlantResult = GetPlantResult.Read(plant),
       updatePlantResult: UpdatePlantResult = UpdatePlantResult.Updated,
       componentReadResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.Read(seededComponents),
       now: Instant = plant.registeredAt,
-      readPeriods: ListDormancyPeriodsResult = ListDormancyPeriodsResult.Read(Vector.empty),
-      writePeriods: WriteDormancyResult = WriteDormancyResult.Written,
+      dormancyReadResult: ListDormancyPeriodsResult = ListDormancyPeriodsResult.Read(Vector.empty),
+      dormancyWriteResult: WriteDormancyResult = WriteDormancyResult.Written,
       lock: ExclusiveLock = ExclusiveLock.make()
   ) =
     val store = new PlantStore:
@@ -411,7 +413,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       override def getPlants(status: PlantStatus): GetPlantsResult =
         refs.requestedStatuses.updateAndGet(_ :+ status)
         status match
-          case PlantStatus.Archived => archivedPlantsResult.getOrElse(getPlantsResult)
+          case PlantStatus.Archived => maybeArchivedPlantsResult.getOrElse(getPlantsResult)
           case _                    => getPlantsResult
       override def getArchivedCount: ArchivedCountResult        = archivedCountResult
       override def getPlant(plant: PlantId): GetPlantResult     = getPlantResult
@@ -433,15 +435,15 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
         fail("plants must not delete substrate mixes")
     val dormancy = new DormancyStore:
       def listPeriods(plant: PlantId): ListDormancyPeriodsResult =
-        readPeriods
+        dormancyReadResult
       def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult =
-        refs.periodInserts.updateAndGet(_ :+ (plant -> period)).pipe(_ => writePeriods)
+        refs.periodInserts.updateAndGet(_ :+ (plant -> period)).pipe(_ => dormancyWriteResult)
       def updatePeriods(plant: PlantId, updates: NonEmptyList[DormancyPeriod]): WriteDormancyResult =
-        refs.periodUpdates.updateAndGet(_ :+ (plant -> updates)).pipe(_ => writePeriods)
+        refs.periodUpdates.updateAndGet(_ :+ (plant -> updates)).pipe(_ => dormancyWriteResult)
     val refresh = () =>
       val _ = refs.attentionRefreshes.updateAndGet(_ :+ refs.updatedPlants.get())
     PlantManager.make(using store, dormancy, substrateStore, () => buildUuid(1), () => now, lock, refresh)(
       using
       log,
-      recordingMetrics(refs)
+      buildRecordingMetrics(refs)
     )

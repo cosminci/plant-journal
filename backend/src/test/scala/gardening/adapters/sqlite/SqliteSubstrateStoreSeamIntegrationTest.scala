@@ -26,7 +26,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
   private val mix       = SubstrateMix(mixId, SubstrateMixName("Cactus mix"), SubstrateMixNotes("Free-draining").some, substrate)
 
   test("should persist additions, edits, and archiving"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val store   = resource.store
       val missing = store.getSubstrateComponent(componentId)
       val empty   = store.getSubstrateComponents
@@ -49,7 +49,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
       assertEquals(afterArchive, GetSubstrateComponentResult.Read(archived))
 
   test("should report an update failure for an unknown substrate component"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val result = resource.store.updateSubstrateComponent(component)
 
       result match
@@ -57,7 +57,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
         case other                                          => fail(s"expected UpdateFailed, got $other")
 
   test("should report invalid stored component identifiers"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val _          = resource.store.addSubstrateComponent(component)
       execute(dataSource, "update substrate_component set id = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' where name = 'Pumice'")
@@ -68,7 +68,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
         case other => fail(s"expected corrupt substrate components, got $other")
 
   test("should reject invalid stored substrate component status"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val _                   = resource.store.addSubstrateComponent(component)
       val invalidStatusUpdate = "update substrate_component set status = 'Unknown' where name = 'Pumice'"
       val rejected            = intercept[java.sql.SQLException](execute(resource.dataSource, invalidStatusUpdate))
@@ -84,7 +84,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
         case other                                                         => fail(s"expected corrupt substrate component, got $other")
 
   test("should report write failures when the database is read-only"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val readOnlyStore = SqliteSubstrateStore.make(Transactor(resource.dataSource, connectionConfig = makeReadOnly))
 
       val addResult    = readOnlyStore.addSubstrateComponent(component)
@@ -112,7 +112,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
         case other                                     => fail(s"expected ReadFailed, got $other")
 
   test("should persist and permanently delete substrate mixes"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val store = resource.store
 
       val emptyRead   = store.getSubstrateMixes
@@ -128,13 +128,13 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
       assertEquals(afterDelete, GetSubstrateMixesResult.Read(Vector.empty))
 
   test("should permanently delete a substrate mix that no longer exists"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val result = resource.store.deleteSubstrateMix(UUID.randomUUID())
 
       assertEquals(result, DeleteSubstrateMixResult.Deleted)
 
   test("should report invalid stored substrate mix identifiers"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val store      = resource.store
       val dataSource = resource.dataSource
       val _          = store.saveSubstrateMix(mix)
@@ -146,7 +146,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
         case other => fail(s"expected corrupt substrate mix id, got $other")
 
   test("should report invalid stored substrate mix substrate"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val store      = resource.store
       val dataSource = resource.dataSource
       val _          = store.saveSubstrateMix(mix)
@@ -158,7 +158,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
         case other => fail(s"expected corrupt substrate mix content, got $other")
 
   test("should report substrate mix write and delete failures when the database is read-only"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val readOnlyStore = SqliteSubstrateStore.make(Transactor(resource.dataSource, connectionConfig = makeReadOnly))
 
       val addResult    = readOnlyStore.saveSubstrateMix(mix)
@@ -188,7 +188,7 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
   ) extends AutoCloseable:
     override def close(): Unit = connection.close()
 
-  private def storeResource =
+  private def openStoreResource =
     val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, buildStore(connection))

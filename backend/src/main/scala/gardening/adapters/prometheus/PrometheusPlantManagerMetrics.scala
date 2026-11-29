@@ -41,7 +41,7 @@ object PrometheusPlantManagerMetrics:
   ) extends PlantManagerMetricsApi:
 
     override def setPlantsCount(status: PlantStatus, count: Long): Unit =
-      plantsCount.labelValues(statusLabel(status)).set(count.toDouble)
+      plantsCount.labelValues(encodePlantStatusLabel(status)).set(count.toDouble)
 
     override def incrementSubstrateComponent(component: SubstrateComponentId): Unit =
       substrateComponentUsageTotal.labelValues(component.value.toString).inc()
@@ -49,6 +49,6 @@ object PrometheusPlantManagerMetrics:
     override def setPlantsDisplayNames(status: PlantStatus, plants: Vector[(PlantId, String)]): Unit =
       displayNames.updateAndGet(_.updated(status, plants)).discard
 
-    private def statusLabel(status: PlantStatus) = status match
+    private def encodePlantStatusLabel(status: PlantStatus) = status match
       case PlantStatus.Active   => "active"
       case PlantStatus.Archived => "archived"

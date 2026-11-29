@@ -39,7 +39,7 @@ function decode(value: string) {
   }
 }
 
-function problem(
+function findLinkProblem(
   from: string,
   href: string,
   docs: ReadonlyMap<string, ReturnType<typeof readLinksAndAnchors>>,
@@ -76,7 +76,7 @@ export function checkDocs(files: ReadonlyMap<string, string>): string[] {
   const errors: string[] = [];
   for (const [path, { links }] of docs) {
     for (const href of links) {
-      const error = problem(path, href, docs);
+      const error = findLinkProblem(path, href, docs);
       if (error) errors.push(`${path}: ${href}: ${error}`);
     }
   }

@@ -7,14 +7,18 @@ import * as JournalFixtures from "./JournalTestSupport";
 
 Vitest.afterEach(() => Reflect.deleteProperty(document, "startViewTransition"));
 
-const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
+const perliteId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
 
 const unavailableFicusAttention: Journal.AttentionProjection = {
-  measuredAt: Journal.instant("2026-01-01T00:00:00Z"),
+  measuredAt: Journal.parseInstant("2026-01-01T00:00:00Z"),
   plants: [
     {
-      plant: JournalFixtures.ficus().id,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
+      plant: JournalFixtures.buildFicus().id,
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
     },
   ],
 };
@@ -24,7 +28,7 @@ Vitest.describe("changing the journal", () => {
     "should archive a plant and refresh both populations without guessing counts",
     async () => {
       const user = userEvent.setup();
-      const activePlant = JournalFixtures.ficus();
+      const activePlant = JournalFixtures.buildFicus();
       const statuses: (Journal.PlantStatus | undefined)[] = [];
       let countReads = 0;
       const archivePlant = Vitest.vi.fn(() => Promise.resolve({ kind: "archived" as const }));
@@ -34,7 +38,7 @@ Vitest.describe("changing the journal", () => {
           { kind: "read", plants: [activePlant] },
           { kind: "read", plants: [] },
         ],
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
       const journal = {
         ...base,
@@ -43,7 +47,10 @@ Vitest.describe("changing the journal", () => {
           return base.getPlants(status);
         },
         getArchivedCount: () =>
-          Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(countReads++) }),
+          Promise.resolve({
+            kind: "read" as const,
+            count: Journal.parseNonNegativeInt(countReads++),
+          }),
         archivePlant,
       };
       Testing.render(() => (
@@ -86,7 +93,7 @@ Vitest.describe("changing the journal", () => {
     const journal = {
       ...JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       }),
       archivePlant,
     };
@@ -118,7 +125,7 @@ Vitest.describe("changing the journal", () => {
     "should delete a care operation, close the editor, and refresh its history",
     async () => {
       const user = userEvent.setup();
-      const existing = JournalFixtures.care({
+      const existing = JournalFixtures.buildCareOperation({
         id: "o1",
         date: "2026-03-03T00:00:00Z",
         moisture: "wet",
@@ -127,7 +134,10 @@ Vitest.describe("changing the journal", () => {
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: {
-          p1: [JournalFixtures.operationsPage([existing]), JournalFixtures.operationsPage([])],
+          p1: [
+            JournalFixtures.buildOperationsReadResult([existing]),
+            JournalFixtures.buildOperationsReadResult([]),
+          ],
         },
         deleteOperationResult: { kind: "deleted" },
         deleted,
@@ -157,7 +167,7 @@ Vitest.describe("changing the journal", () => {
         Vitest.expect(Testing.screen.queryByText("3rd of March")).not.toBeInTheDocument(),
       );
 
-      Vitest.expect(deleted).toEqual([Journal.operationId("o1")]);
+      Vitest.expect(deleted).toEqual([Journal.parseOperationId("o1")]);
       Vitest.expect(Testing.screen.queryByRole("dialog", { name: "Operation editor" })).toBeNull();
       Vitest.expect(Testing.screen.queryByRole("alertdialog")).toBeNull();
       // The deleted operation's edit control is gone, so focus lands on the plant's log button
@@ -172,12 +182,12 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should cancel deleting an operation and restore focus without writing", async () => {
     const user = userEvent.setup();
-    const existing = JournalFixtures.repot("o1", "2026-03-03T00:00:00Z");
+    const existing = JournalFixtures.buildRepotOperation("o1", "2026-03-03T00:00:00Z");
     const deleteOperation = Vitest.vi.fn(() => Promise.resolve({ kind: "deleted" as const }));
     const journal = {
       ...JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage([existing])] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult([existing])] },
       }),
       deleteOperation,
     };
@@ -219,7 +229,7 @@ Vitest.describe("changing the journal", () => {
     "should dismiss only the delete confirmation, not the operation editor, on Escape",
     async () => {
       const user = userEvent.setup();
-      const existing = JournalFixtures.care({
+      const existing = JournalFixtures.buildCareOperation({
         id: "o1",
         date: "2026-03-03T00:00:00Z",
         moisture: "wet",
@@ -228,7 +238,7 @@ Vitest.describe("changing the journal", () => {
       const journal = {
         ...JournalFixtures.buildJournal({
           attentionProjection: unavailableFicusAttention,
-          getOperationsByPlantId: { p1: [JournalFixtures.operationsPage([existing])] },
+          getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult([existing])] },
         }),
         deleteOperation,
       };
@@ -266,10 +276,10 @@ Vitest.describe("changing the journal", () => {
   Vitest.it("should delete an operation while viewing the cemetery", async () => {
     const user = userEvent.setup();
     const archivedPlant = {
-      ...JournalFixtures.ficus(),
-      details: { ...JournalFixtures.ficus().details, status: "archived" as const },
+      ...JournalFixtures.buildFicus(),
+      details: { ...JournalFixtures.buildFicus().details, status: "archived" as const },
     };
-    const existing = JournalFixtures.care({
+    const existing = JournalFixtures.buildCareOperation({
       id: "o1",
       date: "2026-03-03T00:00:00Z",
       moisture: "wet",
@@ -282,13 +292,16 @@ Vitest.describe("changing the journal", () => {
           { kind: "read", plants: [archivedPlant] },
         ],
         getOperationsByPlantId: {
-          p1: [JournalFixtures.operationsPage([existing]), JournalFixtures.operationsPage([])],
+          p1: [
+            JournalFixtures.buildOperationsReadResult([existing]),
+            JournalFixtures.buildOperationsReadResult([]),
+          ],
         },
         deleteOperationResult: { kind: "deleted" },
         deleted,
       }),
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(1) }),
       getOperationDates: () =>
         Promise.resolve({
           kind: "read" as const,
@@ -316,7 +329,7 @@ Vitest.describe("changing the journal", () => {
     await user.click(Testing.within(warning).getByRole("button", { name: "Delete permanently" }));
 
     await Testing.waitFor(() => {
-      Vitest.expect(deleted).toEqual([Journal.operationId("o1")]);
+      Vitest.expect(deleted).toEqual([Journal.parseOperationId("o1")]);
     });
     await Testing.waitFor(() => {
       Vitest.expect(
@@ -335,14 +348,14 @@ Vitest.describe("changing the journal", () => {
       const pendingGarden = new Promise<Journal.GetPlantsResult>((_resolve, reject) => {
         rejectGarden = reject;
       });
-      const existing = JournalFixtures.care({
+      const existing = JournalFixtures.buildCareOperation({
         id: "o1",
         date: "2026-03-03T00:00:00Z",
         moisture: "wet",
       });
       const base = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage([existing])] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult([existing])] },
         deleteOperationResult: { kind: "deleted" },
       });
       let gardenReads = 0;
@@ -392,15 +405,15 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should keep another plant usable as archived attention catches up", async () => {
     const user = userEvent.setup();
-    const ficusPlant = JournalFixtures.ficus();
-    const monsteraPlant = JournalFixtures.monstera();
+    const ficusPlant = JournalFixtures.buildFicus();
+    const monsteraPlant = JournalFixtures.buildMonstera();
     const bothPlantsAttention: Journal.AttentionProjection = {
-      measuredAt: Journal.instant("2026-01-01T00:00:00Z"),
+      measuredAt: Journal.parseInstant("2026-01-01T00:00:00Z"),
       plants: [ficusPlant, monsteraPlant].map((plant) => ({
         plant: plant.id,
         watering: {
           kind: "unavailable" as const,
-          sampleCount: Journal.nonNegativeInt(0),
+          sampleCount: Journal.parseNonNegativeInt(0),
           maybeElapsed: null,
         },
       })),
@@ -412,17 +425,17 @@ Vitest.describe("changing the journal", () => {
         { kind: "read", plants: [monsteraPlant] },
       ],
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
     const journal = {
       ...base,
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(1) }),
       archivePlant: () => Promise.resolve({ kind: "archived" as const }),
       logOperation: () =>
-        Promise.resolve({ kind: "logged" as const, id: Journal.operationId("recorded") }),
+        Promise.resolve({ kind: "logged" as const, id: Journal.parseOperationId("recorded") }),
     };
     Testing.render(() => (
       <App
@@ -469,27 +482,27 @@ Vitest.describe("changing the journal", () => {
     "should forget a recently archived plant once the feed stops including it",
     async () => {
       const user = userEvent.setup();
-      const ficusPlant = JournalFixtures.ficus();
-      const monsteraPlant = JournalFixtures.monstera();
+      const ficusPlant = JournalFixtures.buildFicus();
+      const monsteraPlant = JournalFixtures.buildMonstera();
       const bothPlantsAttention: Journal.AttentionProjection = {
-        measuredAt: Journal.instant("2026-01-01T00:00:00Z"),
+        measuredAt: Journal.parseInstant("2026-01-01T00:00:00Z"),
         plants: [ficusPlant, monsteraPlant].map((plant) => ({
           plant: plant.id,
           watering: {
             kind: "unavailable" as const,
-            sampleCount: Journal.nonNegativeInt(0),
+            sampleCount: Journal.parseNonNegativeInt(0),
             maybeElapsed: null,
           },
         })),
       };
       const monsteraOnlyAttention: Journal.AttentionProjection = {
-        measuredAt: Journal.instant("2026-01-02T00:00:00Z"),
+        measuredAt: Journal.parseInstant("2026-01-02T00:00:00Z"),
         plants: [
           {
             plant: monsteraPlant.id,
             watering: {
               kind: "unavailable",
-              sampleCount: Journal.nonNegativeInt(0),
+              sampleCount: Journal.parseNonNegativeInt(0),
               maybeElapsed: null,
             },
           },
@@ -502,8 +515,8 @@ Vitest.describe("changing the journal", () => {
           { kind: "read", plants: [monsteraPlant] },
         ],
         getOperationsByPlantId: {
-          p1: [JournalFixtures.operationsPage()],
-          p2: [JournalFixtures.operationsPage()],
+          p1: [JournalFixtures.buildOperationsReadResult()],
+          p2: [JournalFixtures.buildOperationsReadResult()],
         },
       });
       const journal = {
@@ -565,7 +578,7 @@ Vitest.describe("changing the journal", () => {
     for (const { outcome, message } of cases) {
       const base = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
       const journal = {
         ...base,
@@ -606,7 +619,7 @@ Vitest.describe("changing the journal", () => {
       const user = userEvent.setup();
       const base = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
       let plantReads = 0;
       const journal = {
@@ -647,17 +660,17 @@ Vitest.describe("changing the journal", () => {
   Vitest.it("should edit existing cemetery history without offering new operations", async () => {
     const user = userEvent.setup();
     const archivedPlant = {
-      ...JournalFixtures.ficus(),
-      details: { ...JournalFixtures.ficus().details, status: "archived" as const },
+      ...JournalFixtures.buildFicus(),
+      details: { ...JournalFixtures.buildFicus().details, status: "archived" as const },
     };
-    const recordedOperation = JournalFixtures.care({
+    const recordedOperation = JournalFixtures.buildCareOperation({
       id: "recorded",
       date: "2026-03-03T08:00:00Z",
       moisture: "dry",
     });
     const editedOperation = {
       ...recordedOperation,
-      details: { ...recordedOperation.details, maybeNote: Journal.note("Recovered") },
+      details: { ...recordedOperation.details, maybeNote: Journal.parseNote("Recovered") },
     };
     const journal = {
       ...JournalFixtures.buildJournal({
@@ -668,14 +681,14 @@ Vitest.describe("changing the journal", () => {
         ],
         getOperationsByPlantId: {
           p1: [
-            JournalFixtures.operationsPage([recordedOperation]),
-            JournalFixtures.operationsPage([editedOperation]),
+            JournalFixtures.buildOperationsReadResult([recordedOperation]),
+            JournalFixtures.buildOperationsReadResult([editedOperation]),
           ],
         },
         editOperationResult: { kind: "edited", operation: editedOperation },
       }),
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(1) }),
       getOperationDates: () =>
         Promise.resolve({
           kind: "read" as const,
@@ -725,9 +738,9 @@ Vitest.describe("changing the journal", () => {
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: {
         p1: [
-          JournalFixtures.operationsPage(),
-          JournalFixtures.operationsPage([
-            JournalFixtures.care({
+          JournalFixtures.buildOperationsReadResult(),
+          JournalFixtures.buildOperationsReadResult([
+            JournalFixtures.buildCareOperation({
               id: "new",
               date: "2026-05-05T00:00:00Z",
               moisture: "wet",
@@ -736,7 +749,7 @@ Vitest.describe("changing the journal", () => {
           ]),
         ],
       },
-      logOperationResult: { kind: "logged", id: Journal.operationId("new") },
+      logOperationResult: { kind: "logged", id: Journal.parseOperationId("new") },
       logged,
     });
     Testing.render(() => (
@@ -767,12 +780,12 @@ Vitest.describe("changing the journal", () => {
       actions: new Set(["watered"]),
       pesticides: new Set(),
       moisture: "wet",
-      maybeNote: Journal.note("Recovered"),
+      maybeNote: Journal.parseNote("Recovered"),
     };
     const expectedLogged = [
       {
         plantId: "p1",
-        date: Journal.instant(new Date(selectedDate).toISOString()),
+        date: Journal.parseInstant(new Date(selectedDate).toISOString()),
         details: expectedOperation,
       },
     ];
@@ -783,16 +796,18 @@ Vitest.describe("changing the journal", () => {
   Vitest.it("should edit repot details without allowing its operation type to change", async () => {
     const user = userEvent.setup();
     const edited: { operationId: string; details: Journal.OperationDetails }[] = [];
-    const existing = JournalFixtures.repot("o1", "2026-03-03T00:00:00Z");
+    const existing = JournalFixtures.buildRepotOperation("o1", "2026-03-03T00:00:00Z");
     const updated = {
       ...existing,
       details: {
         kind: "repot" as const,
-        substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(80) }]),
-        maybeNote: Journal.note("Less perlite"),
+        substrate: Journal.makeSubstrate([
+          { component: perliteId, share: Journal.parsePercentage(80) },
+        ]),
+        maybeNote: Journal.parseNote("Less perlite"),
       },
     };
-    const currentPlant = JournalFixtures.ficus();
+    const currentPlant = JournalFixtures.buildFicus();
     const freshPlant = {
       ...currentPlant,
       details: { ...currentPlant.details, substrate: updated.details.substrate },
@@ -804,7 +819,10 @@ Vitest.describe("changing the journal", () => {
         { kind: "read", plants: [freshPlant] },
       ],
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage([existing]), JournalFixtures.operationsPage([updated])],
+        p1: [
+          JournalFixtures.buildOperationsReadResult([existing]),
+          JournalFixtures.buildOperationsReadResult([updated]),
+        ],
       },
       editOperationResult: { kind: "edited", operation: updated },
       edited,
@@ -835,8 +853,10 @@ Vitest.describe("changing the journal", () => {
 
     const expectedOperation: Journal.OperationDetails = {
       kind: "repot",
-      substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(80) }]),
-      maybeNote: Journal.note("Less perlite"),
+      substrate: Journal.makeSubstrate([
+        { component: perliteId, share: Journal.parsePercentage(80) },
+      ]),
+      maybeNote: Journal.parseNote("Less perlite"),
     };
     await Testing.waitFor(() => {
       Vitest.expect(edited).toEqual([{ operationId: "o1", details: expectedOperation }]);
@@ -854,12 +874,14 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should show fresh substrate after a repot despite stale attention", async () => {
     const user = userEvent.setup();
-    const currentPlant = JournalFixtures.ficus();
+    const currentPlant = JournalFixtures.buildFicus();
     const freshPlant = {
       ...currentPlant,
       details: {
         ...currentPlant.details,
-        substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(80) }]),
+        substrate: Journal.makeSubstrate([
+          { component: perliteId, share: Journal.parsePercentage(80) },
+        ]),
       },
     };
     const journal = JournalFixtures.buildJournal({
@@ -870,11 +892,13 @@ Vitest.describe("changing the journal", () => {
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: {
         p1: [
-          JournalFixtures.operationsPage(),
-          JournalFixtures.operationsPage([JournalFixtures.repot("new", "2026-09-23T09:00:00Z")]),
+          JournalFixtures.buildOperationsReadResult(),
+          JournalFixtures.buildOperationsReadResult([
+            JournalFixtures.buildRepotOperation("new", "2026-09-23T09:00:00Z"),
+          ]),
         ],
       },
-      logOperationResult: { kind: "logged", id: Journal.operationId("new") },
+      logOperationResult: { kind: "logged", id: Journal.parseOperationId("new") },
     });
 
     Testing.render(() => (
@@ -904,7 +928,7 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should preserve the current substrate after logging an older repot", async () => {
     const user = userEvent.setup();
-    const currentPlant = JournalFixtures.ficus();
+    const currentPlant = JournalFixtures.buildFicus();
     const journal = JournalFixtures.buildJournal({
       getPlantsResults: [
         { kind: "read", plants: [currentPlant] },
@@ -913,11 +937,13 @@ Vitest.describe("changing the journal", () => {
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: {
         p1: [
-          JournalFixtures.operationsPage(),
-          JournalFixtures.operationsPage([JournalFixtures.repot("old", "2026-01-01T09:00:00Z")]),
+          JournalFixtures.buildOperationsReadResult(),
+          JournalFixtures.buildOperationsReadResult([
+            JournalFixtures.buildRepotOperation("old", "2026-01-01T09:00:00Z"),
+          ]),
         ],
       },
-      logOperationResult: { kind: "logged", id: Journal.operationId("old") },
+      logOperationResult: { kind: "logged", id: Journal.parseOperationId("old") },
     });
     Testing.render(() => (
       <App
@@ -950,7 +976,7 @@ Vitest.describe("changing the journal", () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const { container } = Testing.render(() => (
       <App
@@ -997,20 +1023,20 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should add and edit substrate components from the repot form", async () => {
     const user = userEvent.setup();
-    const pumiceId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000005");
+    const pumiceId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000005");
     const addedComponents: Journal.SubstrateComponentData[] = [];
     const editedComponents: {
-      id: ReturnType<typeof Journal.substrateComponentId>;
+      id: ReturnType<typeof Journal.parseSubstrateComponentId>;
       data: Journal.SubstrateComponentData;
     }[] = [];
-    const addedComponent = { name: Journal.substrateComponentName("Pumice"), maybeInfo: null };
+    const addedComponent = { name: Journal.parseSubstrateComponentName("Pumice"), maybeInfo: null };
     const editedComponent = {
-      name: Journal.substrateComponentName("Fine perlite"),
+      name: Journal.parseSubstrateComponentName("Fine perlite"),
       maybeInfo: null,
     };
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       componentAddResult: {
         kind: "added",
         entry: { id: pumiceId, data: addedComponent, status: "active" },
@@ -1068,20 +1094,24 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should save, load, and delete a substrate mix from the repot form", async () => {
     const user = userEvent.setup();
-    const pineBarkId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000004");
-    const existingMixId = Journal.substrateMixId("00000000-0000-4000-8000-000000000011");
+    const pineBarkId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004");
+    const existingMixId = Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000011");
     const existingMix: Journal.SubstrateMix = {
       id: existingMixId,
-      name: Journal.substrateMixName("Bark mix"),
+      name: Journal.parseSubstrateMixName("Bark mix"),
       maybeNotes: null,
-      substrate: Journal.substrate([{ component: pineBarkId, share: Journal.percentage(100) }]),
+      substrate: Journal.makeSubstrate([
+        { component: pineBarkId, share: Journal.parsePercentage(100) },
+      ]),
     };
-    const savedMixId = Journal.substrateMixId("00000000-0000-4000-8000-000000000012");
+    const savedMixId = Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000012");
     const savedMix: Journal.SubstrateMix = {
       id: savedMixId,
-      name: Journal.substrateMixName("Perlite mix"),
+      name: Journal.parseSubstrateMixName("Perlite mix"),
       maybeNotes: null,
-      substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+      substrate: Journal.makeSubstrate([
+        { component: perliteId, share: Journal.parsePercentage(100) },
+      ]),
     };
     const addedMixes: {
       name: Journal.SubstrateMixName;
@@ -1091,7 +1121,7 @@ Vitest.describe("changing the journal", () => {
     const deletedMixes: Journal.SubstrateMixId[] = [];
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       getSubstrateMixesResult: { kind: "read", entries: [existingMix] },
       mixAddResult: { kind: "added", entry: savedMix },
       mixDeleteResult: { kind: "deleted" },
@@ -1130,9 +1160,11 @@ Vitest.describe("changing the journal", () => {
     });
     Vitest.expect(addedMixes).toEqual([
       {
-        name: Journal.substrateMixName("Perlite mix"),
+        name: Journal.parseSubstrateMixName("Perlite mix"),
         maybeNotes: null,
-        substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+        substrate: Journal.makeSubstrate([
+          { component: perliteId, share: Journal.parsePercentage(100) },
+        ]),
       },
     ]);
 
@@ -1185,17 +1217,19 @@ Vitest.describe("changing the journal", () => {
     "should keep a duplicate substrate mix out of the catalog and surface delete failures",
     async () => {
       const user = userEvent.setup();
-      const existingMixId = Journal.substrateMixId("00000000-0000-4000-8000-000000000013");
+      const existingMixId = Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000013");
       const existingMix: Journal.SubstrateMix = {
         id: existingMixId,
-        name: Journal.substrateMixName("Existing mix"),
+        name: Journal.parseSubstrateMixName("Existing mix"),
         maybeNotes: null,
-        substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+        substrate: Journal.makeSubstrate([
+          { component: perliteId, share: Journal.parsePercentage(100) },
+        ]),
       };
       const journal = {
         ...JournalFixtures.buildJournal({
           attentionProjection: unavailableFicusAttention,
-          getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+          getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
           getSubstrateMixesResult: { kind: "read", entries: [existingMix] },
           mixAddResult: { kind: "duplicateSubstrate" },
         }),
@@ -1263,7 +1297,7 @@ Vitest.describe("changing the journal", () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     let finishSave!: (result: Journal.CatalogAddResult<Journal.Pesticide>) => void;
     const save = new Promise<Journal.CatalogAddResult<Journal.Pesticide>>((resolve) => {
@@ -1301,8 +1335,12 @@ Vitest.describe("changing the journal", () => {
       finishSave({
         kind: "added",
         entry: {
-          id: Journal.pesticideId("00000000-0000-4000-8001-000000000003"),
-          data: { name: Journal.pesticideName("Neem oil"), type: "fungicide", maybeInfo: null },
+          id: Journal.parsePesticideId("00000000-0000-4000-8001-000000000003"),
+          data: {
+            name: Journal.parsePesticideName("Neem oil"),
+            type: "fungicide",
+            maybeInfo: null,
+          },
           status: "active",
         },
       });
@@ -1319,27 +1357,27 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should add and edit pesticides from the care form", async () => {
     const user = userEvent.setup();
-    const neemId = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
-    const soapId = Journal.pesticideId("00000000-0000-4000-8001-000000000004");
+    const neemId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
+    const soapId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000004");
     const addedPesticides: Journal.PesticideData[] = [];
     const editedPesticides: {
-      id: ReturnType<typeof Journal.pesticideId>;
+      id: ReturnType<typeof Journal.parsePesticideId>;
       data: Journal.PesticideData;
     }[] = [];
     const pesticides = [
       {
         id: neemId,
         data: {
-          name: Journal.pesticideName("Neem oil"),
+          name: Journal.parsePesticideName("Neem oil"),
           type: "insecticide" as const,
           maybeInfo: null,
         },
         status: "active" as const,
       },
       {
-        id: Journal.pesticideId("00000000-0000-4000-8001-000000000006"),
+        id: Journal.parsePesticideId("00000000-0000-4000-8001-000000000006"),
         data: {
-          name: Journal.pesticideName("Spinosad"),
+          name: Journal.parsePesticideName("Spinosad"),
           type: "insecticide" as const,
           maybeInfo: null,
         },
@@ -1347,16 +1385,16 @@ Vitest.describe("changing the journal", () => {
       },
     ];
     const addedPesticide: Journal.PesticideData = {
-      name: Journal.pesticideName("Insecticidal soap"),
+      name: Journal.parsePesticideName("Insecticidal soap"),
       type: "insecticide",
       maybeInfo: null,
     };
     const editedPesticide: Journal.PesticideData = {
-      name: Journal.pesticideName("Neem concentrate"),
+      name: Journal.parsePesticideName("Neem concentrate"),
       type: "treatment",
-      maybeInfo: Journal.pesticideInfo("Dilute first"),
+      maybeInfo: Journal.parsePesticideInfo("Dilute first"),
     };
-    const existingOperation = JournalFixtures.care({
+    const existingOperation = JournalFixtures.buildCareOperation({
       id: "o1",
       date: "2026-03-03T00:00:00Z",
       moisture: "wet",
@@ -1365,7 +1403,9 @@ Vitest.describe("changing the journal", () => {
     });
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage([existingOperation])] },
+      getOperationsByPlantId: {
+        p1: [JournalFixtures.buildOperationsReadResult([existingOperation])],
+      },
       getPesticidesResult: { kind: "read", entries: pesticides },
       pesticideAddResult: {
         kind: "added",
@@ -1470,12 +1510,12 @@ Vitest.describe("changing the journal", () => {
     "should archive an active pesticide, close its editor, and stop listing it for new selection",
     async () => {
       const user = userEvent.setup();
-      const neemId = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
-      const soapId = Journal.pesticideId("00000000-0000-4000-8001-000000000004");
+      const neemId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
+      const soapId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000004");
       const soap = {
         id: soapId,
         data: {
-          name: Journal.pesticideName("Insecticidal soap"),
+          name: Journal.parsePesticideName("Insecticidal soap"),
           type: "insecticide" as const,
           maybeInfo: null,
         },
@@ -1484,14 +1524,14 @@ Vitest.describe("changing the journal", () => {
       const archivedPesticides: Journal.PesticideId[] = [];
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         getPesticidesResult: {
           kind: "read",
           entries: [
             {
               id: neemId,
               data: {
-                name: Journal.pesticideName("Neem oil"),
+                name: Journal.parsePesticideName("Neem oil"),
                 type: "insecticide",
                 maybeInfo: null,
               },
@@ -1505,7 +1545,7 @@ Vitest.describe("changing the journal", () => {
           entry: {
             id: neemId,
             data: {
-              name: Journal.pesticideName("Neem oil"),
+              name: Journal.parsePesticideName("Neem oil"),
               type: "insecticide",
               maybeInfo: null,
             },
@@ -1561,12 +1601,12 @@ Vitest.describe("changing the journal", () => {
       const user = userEvent.setup();
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         componentArchiveResult: {
           kind: "archived",
           entry: {
             id: perliteId,
-            data: { name: Journal.substrateComponentName("Perlite"), maybeInfo: null },
+            data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
             status: "archived",
           },
         },
@@ -1610,11 +1650,11 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should cancel archiving a pesticide and restore focus without writing", async () => {
     const user = userEvent.setup();
-    const neemId = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
+    const neemId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
     const neem = {
       id: neemId,
       data: {
-        name: Journal.pesticideName("Neem oil"),
+        name: Journal.parsePesticideName("Neem oil"),
         type: "insecticide" as const,
         maybeInfo: null,
       },
@@ -1629,7 +1669,7 @@ Vitest.describe("changing the journal", () => {
     const journal = {
       ...JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         getPesticidesResult: { kind: "read", entries: [neem] },
       }),
       archivePesticide,
@@ -1671,7 +1711,7 @@ Vitest.describe("changing the journal", () => {
       const archivedComponents: Journal.SubstrateComponentId[] = [];
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         archivedComponents,
       });
       Testing.render(() => (
@@ -1712,17 +1752,17 @@ Vitest.describe("changing the journal", () => {
     "should dismiss only the archive confirmation, not the pesticide editor, on Escape",
     async () => {
       const user = userEvent.setup();
-      const neemId = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
+      const neemId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         getPesticidesResult: {
           kind: "read",
           entries: [
             {
               id: neemId,
               data: {
-                name: Journal.pesticideName("Neem oil"),
+                name: Journal.parsePesticideName("Neem oil"),
                 type: "insecticide",
                 maybeInfo: null,
               },
@@ -1764,7 +1804,7 @@ Vitest.describe("changing the journal", () => {
       const user = userEvent.setup();
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
       Testing.render(() => (
         <App
@@ -1812,64 +1852,71 @@ Vitest.describe("changing the journal", () => {
     "should reorder plant cards when a pushed attention projection changes urgency",
     async () => {
       const user = userEvent.setup();
-      const ficusPlant = JournalFixtures.ficus();
-      const monsteraPlant = JournalFixtures.monstera();
+      const ficusPlant = JournalFixtures.buildFicus();
+      const monsteraPlant = JournalFixtures.buildMonstera();
       const ficusUrgentAttention: Journal.AttentionSample = {
         plant: ficusPlant.id,
         watering: {
           kind: "redAlert",
-          sampleCount: Journal.nonNegativeInt(5),
-          averageInterval: Journal.milliseconds("86400000"),
-          elapsed: Journal.milliseconds("176400000"),
+          sampleCount: Journal.parseNonNegativeInt(5),
+          averageInterval: Journal.parseMilliseconds("86400000"),
+          elapsed: Journal.parseMilliseconds("176400000"),
         },
       };
       const monsteraCurrentAttention: Journal.AttentionSample = {
         plant: monsteraPlant.id,
         watering: {
           kind: "current",
-          sampleCount: Journal.nonNegativeInt(5),
-          averageInterval: Journal.milliseconds("86400000"),
-          elapsed: Journal.milliseconds("43200000"),
+          sampleCount: Journal.parseNonNegativeInt(5),
+          averageInterval: Journal.parseMilliseconds("86400000"),
+          elapsed: Journal.parseMilliseconds("43200000"),
         },
       };
       const initialAttention: Journal.AttentionProjection = {
-        measuredAt: Journal.instant("2026-01-01T00:00:00Z"),
+        measuredAt: Journal.parseInstant("2026-01-01T00:00:00Z"),
         plants: [ficusUrgentAttention, monsteraCurrentAttention],
       };
       const ficusCurrentAttention: Journal.AttentionSample = {
         plant: ficusPlant.id,
         watering: {
           kind: "current",
-          sampleCount: Journal.nonNegativeInt(5),
-          averageInterval: Journal.milliseconds("86400000"),
-          elapsed: Journal.milliseconds("43200000"),
+          sampleCount: Journal.parseNonNegativeInt(5),
+          averageInterval: Journal.parseMilliseconds("86400000"),
+          elapsed: Journal.parseMilliseconds("43200000"),
         },
       };
       const monsteraUrgentAttention: Journal.AttentionSample = {
         plant: monsteraPlant.id,
         watering: {
           kind: "redAlert",
-          sampleCount: Journal.nonNegativeInt(5),
-          averageInterval: Journal.milliseconds("86400000"),
-          elapsed: Journal.milliseconds("176400000"),
+          sampleCount: Journal.parseNonNegativeInt(5),
+          averageInterval: Journal.parseMilliseconds("86400000"),
+          elapsed: Journal.parseMilliseconds("176400000"),
         },
       };
       const reorderedAttention: Journal.AttentionProjection = {
-        measuredAt: Journal.instant("2026-01-02T00:00:00Z"),
+        measuredAt: Journal.parseInstant("2026-01-02T00:00:00Z"),
         plants: [monsteraUrgentAttention, ficusCurrentAttention],
       };
       const journal = JournalFixtures.buildJournal({
         attentionProjection: initialAttention,
         getOperationsByPlantId: {
           p1: [
-            JournalFixtures.operationsPage(),
-            JournalFixtures.operationsPage([
-              JournalFixtures.care({ id: "new", date: "2026-05-05T00:00:00Z", moisture: "wet" }),
+            JournalFixtures.buildOperationsReadResult(),
+            JournalFixtures.buildOperationsReadResult([
+              JournalFixtures.buildCareOperation({
+                id: "new",
+                date: "2026-05-05T00:00:00Z",
+                moisture: "wet",
+              }),
             ]),
           ],
-          p2: [JournalFixtures.operationsPage(), JournalFixtures.operationsPage()],
+          p2: [
+            JournalFixtures.buildOperationsReadResult(),
+            JournalFixtures.buildOperationsReadResult(),
+          ],
         },
-        logOperationResult: { kind: "logged", id: Journal.operationId("new") },
+        logOperationResult: { kind: "logged", id: Journal.parseOperationId("new") },
       });
       Testing.render(() => (
         <App
@@ -1932,7 +1979,7 @@ Vitest.describe("changing the journal", () => {
     for (const { journalOpts, openEditor } of cases) {
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         ...journalOpts,
       });
       const view = Testing.render(() => (
@@ -1965,7 +2012,7 @@ Vitest.describe("changing the journal", () => {
 
   Vitest.it("should keep the pesticide editor open when a pesticide save fails", async () => {
     const user = userEvent.setup();
-    const neemId = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
+    const neemId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
     const cases = [
       {
         journalOpts: {
@@ -1985,7 +2032,7 @@ Vitest.describe("changing the journal", () => {
               {
                 id: neemId,
                 data: {
-                  name: Journal.pesticideName("Neem oil"),
+                  name: Journal.parsePesticideName("Neem oil"),
                   type: "insecticide" as const,
                   maybeInfo: null,
                 },
@@ -2006,7 +2053,7 @@ Vitest.describe("changing the journal", () => {
     for (const { journalOpts, openEditor } of cases) {
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         ...journalOpts,
       });
       const view = Testing.render(() => (

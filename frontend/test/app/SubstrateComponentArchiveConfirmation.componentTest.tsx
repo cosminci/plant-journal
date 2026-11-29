@@ -4,9 +4,9 @@ import { SubstrateComponentArchiveConfirmation } from "../../src/app/SubstrateCo
 import * as Journal from "../../src/domain/Journal";
 
 const perlite: Journal.SubstrateComponent = {
-  id: Journal.substrateComponentId("00000000-0000-4000-8000-000000000003"),
+  id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
   data: {
-    name: Journal.substrateComponentName("Perlite"),
+    name: Journal.parseSubstrateComponentName("Perlite"),
     maybeInfo: null,
   },
   status: "active",

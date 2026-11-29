@@ -1,34 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { makeHttpOperationClient } from "../../../src/adapters/http/HttpOperationClient";
 import * as Journal from "../../../src/domain/Journal";
-import { jsonResponse, respondingWith } from "./HttpTestSupport";
+import { buildJsonResponse, stubHttpResponses } from "./HttpTestSupport";
 
-const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
+const perliteId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
 
 describe("HttpOperationClient", () => {
   it("should read the first and last operation dates without paging through history", async () => {
     const requests: Request[] = [];
     const client = makeHttpOperationClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse({
+          buildJsonResponse({
             kind: "recorded",
             first: "2026-02-01T10:00:00Z",
             last: "2026-04-03T18:00:00Z",
           }),
-          jsonResponse({ kind: "empty" }),
+          buildJsonResponse({ kind: "empty" }),
         ],
         requests,
       ),
     );
-    const plantId = Journal.plantId("p1");
+    const plantId = Journal.parsePlantId("p1");
 
     const recordedResult = await client.getOperationDates(plantId);
     const emptyResult = await client.getOperationDates(plantId);
     const expectedDates = {
       kind: "recorded",
-      first: Journal.instant("2026-02-01T10:00:00Z"),
-      last: Journal.instant("2026-04-03T18:00:00Z"),
+      first: Journal.parseInstant("2026-02-01T10:00:00Z"),
+      last: Journal.parseInstant("2026-04-03T18:00:00Z"),
     };
 
     expect(recordedResult).toEqual({ kind: "read", dates: expectedDates });
@@ -44,13 +44,13 @@ describe("HttpOperationClient", () => {
 
   it("should reject incomplete or unavailable recorded operation dates", async () => {
     const client = makeHttpOperationClient(
-      respondingWith([
-        jsonResponse({ kind: "recorded", first: "2026-02-01T10:00:00Z", last: null }),
-        jsonResponse({ message: "missing plant" }, 404),
+      stubHttpResponses([
+        buildJsonResponse({ kind: "recorded", first: "2026-02-01T10:00:00Z", last: null }),
+        buildJsonResponse({ message: "missing plant" }, 404),
         new Error("offline"),
       ]),
     );
-    const plantId = Journal.plantId("p1");
+    const plantId = Journal.parsePlantId("p1");
 
     const incompleteDates = await client.getOperationDates(plantId);
     const missingDates = await client.getOperationDates(plantId);
@@ -68,11 +68,11 @@ describe("HttpOperationClient", () => {
   });
 
   it("should translate plant and operation responses into domain values", async () => {
-    const pesticide = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
+    const pesticide = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
     const requests: Request[] = [];
-    const fetch = respondingWith(
+    const fetch = stubHttpResponses(
       [
-        jsonResponse({
+        buildJsonResponse({
           operations: [
             {
               id: "o1",
@@ -108,8 +108,8 @@ describe("HttpOperationClient", () => {
     const expectedPesticides = new Set([pesticide]);
     const expectedOperations = [
       {
-        id: Journal.operationId("o1"),
-        plant: Journal.plantId("p1"),
+        id: Journal.parseOperationId("o1"),
+        plant: Journal.parsePlantId("p1"),
         date: "2026-01-01T00:00:00Z",
         details: {
           kind: "care",
@@ -120,8 +120,8 @@ describe("HttpOperationClient", () => {
         },
       },
       {
-        id: Journal.operationId("o2"),
-        plant: Journal.plantId("p1"),
+        id: Journal.parseOperationId("o2"),
+        plant: Journal.parsePlantId("p1"),
         date: "2026-01-02T00:00:00Z",
         details: {
           kind: "care",
@@ -133,9 +133,9 @@ describe("HttpOperationClient", () => {
       },
     ];
 
-    const operationsResult = await client.getOperations(Journal.plantId("p1"), {
-      offset: Journal.nonNegativeInt(0),
-      size: Journal.positiveInt(3),
+    const operationsResult = await client.getOperations(Journal.parsePlantId("p1"), {
+      offset: Journal.parseNonNegativeInt(0),
+      size: Journal.parsePositiveInt(3),
     });
     const expectedResult = {
       kind: "read",
@@ -147,8 +147,8 @@ describe("HttpOperationClient", () => {
 
   it("should send operation details and preserve write outcomes", async () => {
     const requests: Request[] = [];
-    const repotResponse = (notes: string | null) =>
-      jsonResponse({
+    const buildRepotResponse = (notes: string | null) =>
+      buildJsonResponse({
         id: "o1",
         plantId: "p1",
         date: "2026-01-01T00:00:00Z",
@@ -158,13 +158,13 @@ describe("HttpOperationClient", () => {
           notes,
         },
       });
-    const fetch = respondingWith(
+    const fetch = stubHttpResponses(
       [
-        jsonResponse({ id: "logged" }, 201),
-        jsonResponse({ message: "archived plant" }, 409),
-        jsonResponse({ message: "operation type cannot be changed" }, 409),
-        repotResponse("Fresh"),
-        repotResponse(null),
+        buildJsonResponse({ id: "logged" }, 201),
+        buildJsonResponse({ message: "archived plant" }, 409),
+        buildJsonResponse({ message: "operation type cannot be changed" }, 409),
+        buildRepotResponse("Fresh"),
+        buildRepotResponse(null),
       ],
       requests,
     );
@@ -172,23 +172,27 @@ describe("HttpOperationClient", () => {
     const care: Journal.OperationDetails = {
       kind: "care",
       actions: new Set(["watered"]),
-      pesticides: new Set([Journal.pesticideId("00000000-0000-4000-8001-000000000003")]),
+      pesticides: new Set([Journal.parsePesticideId("00000000-0000-4000-8001-000000000003")]),
       moisture: "wet",
       maybeNote: null,
     };
     const repot: Journal.OperationDetails = {
       kind: "repot",
-      substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(80) }]),
-      maybeNote: Journal.note("Fresh"),
+      substrate: Journal.makeSubstrate([
+        { component: perliteId, share: Journal.parsePercentage(80) },
+      ]),
+      maybeNote: Journal.parseNote("Fresh"),
     };
     const expectedOperation = {
-      id: Journal.operationId("o1"),
-      plant: Journal.plantId("p1"),
-      date: Journal.instant("2026-01-01T00:00:00Z"),
+      id: Journal.parseOperationId("o1"),
+      plant: Journal.parsePlantId("p1"),
+      date: Journal.parseInstant("2026-01-01T00:00:00Z"),
       details: {
         kind: "repot",
-        substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(80) }]),
-        maybeNote: Journal.note("Fresh"),
+        substrate: Journal.makeSubstrate([
+          { component: perliteId, share: Journal.parsePercentage(80) },
+        ]),
+        maybeNote: Journal.parseNote("Fresh"),
       },
     };
     const careRequestBody = {
@@ -204,24 +208,24 @@ describe("HttpOperationClient", () => {
     };
 
     const loggedResult = await client.logOperation(
-      Journal.plantId("p1"),
-      Journal.instant("2026-01-01T00:00:00Z"),
+      Journal.parsePlantId("p1"),
+      Journal.parseInstant("2026-01-01T00:00:00Z"),
       care,
     );
     const archivedResult = await client.logOperation(
-      Journal.plantId("p1"),
-      Journal.instant("2026-01-01T00:00:00Z"),
+      Journal.parsePlantId("p1"),
+      Journal.parseInstant("2026-01-01T00:00:00Z"),
       care,
     );
-    const mismatchResult = await client.editOperation(Journal.operationId("o1"), repot);
-    const editedResult = await client.editOperation(Journal.operationId("o1"), repot);
-    const clearedResult = await client.editOperation(Journal.operationId("o1"), repot);
+    const mismatchResult = await client.editOperation(Journal.parseOperationId("o1"), repot);
+    const editedResult = await client.editOperation(Journal.parseOperationId("o1"), repot);
+    const clearedResult = await client.editOperation(Journal.parseOperationId("o1"), repot);
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );
     const actualRequests = await Promise.all(requests.map((request) => request.json()));
 
-    const expectedLogged = { kind: "logged", id: Journal.operationId("logged") };
+    const expectedLogged = { kind: "logged", id: Journal.parseOperationId("logged") };
     const expectedPaths = [
       "POST /operations",
       "POST /operations",
@@ -272,42 +276,45 @@ describe("HttpOperationClient", () => {
       maybeNote: null,
     };
     const httpFailures = makeHttpOperationClient(
-      respondingWith([
-        jsonResponse({ message: "journal could not be read" }, 500),
-        jsonResponse("invalid body", 400),
-        jsonResponse({ message: "operation not found" }, 404),
-        jsonResponse({ message: "journal could not be changed" }, 500),
+      stubHttpResponses([
+        buildJsonResponse({ message: "journal could not be read" }, 500),
+        buildJsonResponse("invalid body", 400),
+        buildJsonResponse({ message: "operation not found" }, 404),
+        buildJsonResponse({ message: "journal could not be changed" }, 500),
       ]),
     );
     const reason = new Error("offline");
     const networkFailures = makeHttpOperationClient(
-      respondingWith(new Array<Error>(3).fill(reason)),
+      stubHttpResponses(new Array<Error>(3).fill(reason)),
     );
 
-    const failedRead = await httpFailures.getOperations(Journal.plantId("p1"), {
-      offset: Journal.nonNegativeInt(0),
-      size: Journal.positiveInt(3),
+    const failedRead = await httpFailures.getOperations(Journal.parsePlantId("p1"), {
+      offset: Journal.parseNonNegativeInt(0),
+      size: Journal.parsePositiveInt(3),
     });
     const failedLog = await httpFailures.logOperation(
-      Journal.plantId("p1"),
-      Journal.instant("2026-01-01T00:00:00Z"),
+      Journal.parsePlantId("p1"),
+      Journal.parseInstant("2026-01-01T00:00:00Z"),
       details,
     );
     const missingOperation = await httpFailures.editOperation(
-      Journal.operationId("missing"),
+      Journal.parseOperationId("missing"),
       details,
     );
-    const failedEdit = await httpFailures.editOperation(Journal.operationId("o1"), details);
-    const offlineRead = await networkFailures.getOperations(Journal.plantId("p1"), {
-      offset: Journal.nonNegativeInt(0),
-      size: Journal.positiveInt(3),
+    const failedEdit = await httpFailures.editOperation(Journal.parseOperationId("o1"), details);
+    const offlineRead = await networkFailures.getOperations(Journal.parsePlantId("p1"), {
+      offset: Journal.parseNonNegativeInt(0),
+      size: Journal.parsePositiveInt(3),
     });
     const offlineLog = await networkFailures.logOperation(
-      Journal.plantId("p1"),
-      Journal.instant("2026-01-01T00:00:00Z"),
+      Journal.parsePlantId("p1"),
+      Journal.parseInstant("2026-01-01T00:00:00Z"),
       details,
     );
-    const offlineEdit = await networkFailures.editOperation(Journal.operationId("o1"), details);
+    const offlineEdit = await networkFailures.editOperation(
+      Journal.parseOperationId("o1"),
+      details,
+    );
 
     expect(failedRead).toEqual({
       kind: "readFailed",
@@ -331,23 +338,23 @@ describe("HttpOperationClient", () => {
     const requests: Request[] = [];
     const reason = new Error("offline");
     const client = makeHttpOperationClient(
-      respondingWith(
+      stubHttpResponses(
         [
           new Response(null, { status: 204 }),
-          jsonResponse({ message: "operation not found" }, 404),
-          jsonResponse({ message: "cannot delete the plant's current latest repot" }, 409),
-          jsonResponse({ message: "operation could not be deleted" }, 500),
+          buildJsonResponse({ message: "operation not found" }, 404),
+          buildJsonResponse({ message: "cannot delete the plant's current latest repot" }, 409),
+          buildJsonResponse({ message: "operation could not be deleted" }, 500),
         ],
         requests,
       ),
     );
-    const offlineClient = makeHttpOperationClient(respondingWith([reason]));
+    const offlineClient = makeHttpOperationClient(stubHttpResponses([reason]));
 
-    const deleted = await client.deleteOperation(Journal.operationId("o1"));
-    const missing = await client.deleteOperation(Journal.operationId("missing"));
-    const latestRepot = await client.deleteOperation(Journal.operationId("repot"));
-    const failed = await client.deleteOperation(Journal.operationId("o1"));
-    const offline = await offlineClient.deleteOperation(Journal.operationId("o1"));
+    const deleted = await client.deleteOperation(Journal.parseOperationId("o1"));
+    const missing = await client.deleteOperation(Journal.parseOperationId("missing"));
+    const latestRepot = await client.deleteOperation(Journal.parseOperationId("repot"));
+    const failed = await client.deleteOperation(Journal.parseOperationId("o1"));
+    const offline = await offlineClient.deleteOperation(Journal.parseOperationId("o1"));
 
     expect(deleted).toEqual({ kind: "deleted" });
     expect(missing).toEqual({ kind: "operationMissing" });

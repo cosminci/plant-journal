@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { makeHttpPesticideClient } from "../../../src/adapters/http/HttpPesticideClient";
 import * as Journal from "../../../src/domain/Journal";
-import { jsonResponse, respondingWith } from "./HttpTestSupport";
+import { buildJsonResponse, stubHttpResponses } from "./HttpTestSupport";
 
-const pesticideId = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
+const pesticideId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
 const neem = {
   id: pesticideId,
   data: {
-    name: Journal.pesticideName("Neem oil"),
+    name: Journal.parsePesticideName("Neem oil"),
     type: "insecticide" as const,
-    maybeInfo: Journal.pesticideInfo("Dilute first"),
+    maybeInfo: Journal.parsePesticideInfo("Dilute first"),
   },
   status: "active" as const,
 };
@@ -18,9 +18,9 @@ describe("HttpPesticideClient", () => {
   it("should read the pesticide catalog", async () => {
     const requests: Request[] = [];
     const client = makeHttpPesticideClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse([
+          buildJsonResponse([
             {
               id: pesticideId,
               data: { name: "Neem oil", type: "insecticide", info: "Dilute first" },
@@ -44,9 +44,9 @@ describe("HttpPesticideClient", () => {
   it("should add and edit pesticides with unchanged wire bodies", async () => {
     const requests: Request[] = [];
     const client = makeHttpPesticideClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse(
+          buildJsonResponse(
             {
               id: pesticideId,
               data: { name: "Neem oil", type: "insecticide", info: "Dilute first" },
@@ -54,7 +54,7 @@ describe("HttpPesticideClient", () => {
             },
             201,
           ),
-          jsonResponse({
+          buildJsonResponse({
             id: pesticideId,
             data: { name: "Neem", type: "treatment", info: null },
             status: "active",
@@ -64,7 +64,7 @@ describe("HttpPesticideClient", () => {
       ),
     );
     const editedData = {
-      name: Journal.pesticideName("Neem"),
+      name: Journal.parsePesticideName("Neem"),
       type: "treatment" as const,
       maybeInfo: null,
     };
@@ -91,15 +91,15 @@ describe("HttpPesticideClient", () => {
   it("should archive a pesticide and distinguish an unknown or already-archived one", async () => {
     const requests: Request[] = [];
     const client = makeHttpPesticideClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse({
+          buildJsonResponse({
             id: pesticideId,
             data: { name: "Neem oil", type: "insecticide", info: "Dilute first" },
             status: "archived",
           }),
-          jsonResponse({ message: "pesticide not found" }, 404),
-          jsonResponse({ message: "pesticide is already archived" }, 409),
+          buildJsonResponse({ message: "pesticide not found" }, 404),
+          buildJsonResponse({ message: "pesticide is already archived" }, 409),
         ],
         requests,
       ),
@@ -124,13 +124,13 @@ describe("HttpPesticideClient", () => {
 
   it("should distinguish missing or archived records from catalog failures", async () => {
     const client = makeHttpPesticideClient(
-      respondingWith([
-        jsonResponse({ message: "pesticides could not be read" }, 500),
-        jsonResponse({ message: "pesticide could not be saved" }, 500),
-        jsonResponse({ message: "pesticide not found" }, 404),
-        jsonResponse({ message: "pesticide is archived" }, 409),
-        jsonResponse({ message: "pesticide could not be saved" }, 500),
-        jsonResponse({ message: "pesticide could not be archived" }, 500),
+      stubHttpResponses([
+        buildJsonResponse({ message: "pesticides could not be read" }, 500),
+        buildJsonResponse({ message: "pesticide could not be saved" }, 500),
+        buildJsonResponse({ message: "pesticide not found" }, 404),
+        buildJsonResponse({ message: "pesticide is archived" }, 409),
+        buildJsonResponse({ message: "pesticide could not be saved" }, 500),
+        buildJsonResponse({ message: "pesticide could not be archived" }, 500),
       ]),
     );
 
@@ -163,7 +163,7 @@ describe("HttpPesticideClient", () => {
 
   it("should preserve network failure classifications", async () => {
     const reason = new Error("offline");
-    const client = makeHttpPesticideClient(respondingWith(new Array<Error>(4).fill(reason)));
+    const client = makeHttpPesticideClient(stubHttpResponses(new Array<Error>(4).fill(reason)));
 
     const read = await client.getPesticides();
     const added = await client.addPesticide(neem.data);

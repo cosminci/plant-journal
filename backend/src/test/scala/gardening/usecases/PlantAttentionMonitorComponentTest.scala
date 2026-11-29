@@ -55,16 +55,16 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
 
   test("should classify watering attention by elapsed time across the Current/Overdue/RedAlert boundaries"):
     val averageInterval = 1.day
+    val firstOverdue    = averageInterval + 1.milli
+    val lastOverdue     = averageInterval + 24.hours - 1.milli
+    val firstRedAlert   = averageInterval + 24.hours
+    val afterRedAlert   = firstRedAlert + 1.milli
     val cases           = Vector(
-      averageInterval           -> WateringAttention.Current(sampleCount = 5, averageInterval = averageInterval, elapsed = averageInterval),
-      averageInterval + 1.milli ->
-        WateringAttention.Overdue(sampleCount = 5, averageInterval = averageInterval, elapsed = averageInterval + 1.milli),
-      averageInterval + 24.hours - 1.milli ->
-        WateringAttention.Overdue(sampleCount = 5, averageInterval = averageInterval, elapsed = averageInterval + 24.hours - 1.milli),
-      averageInterval + 24.hours ->
-        WateringAttention.RedAlert(sampleCount = 5, averageInterval = averageInterval, elapsed = averageInterval + 24.hours),
-      averageInterval + 24.hours + 1.milli ->
-        WateringAttention.RedAlert(sampleCount = 5, averageInterval = averageInterval, elapsed = averageInterval + 24.hours + 1.milli)
+      averageInterval -> WateringAttention.Current(sampleCount = 5, averageInterval = averageInterval, elapsed = averageInterval),
+      firstOverdue    -> WateringAttention.Overdue(sampleCount = 5, averageInterval = averageInterval, elapsed = firstOverdue),
+      lastOverdue     -> WateringAttention.Overdue(sampleCount = 5, averageInterval = averageInterval, elapsed = lastOverdue),
+      firstRedAlert   -> WateringAttention.RedAlert(sampleCount = 5, averageInterval = averageInterval, elapsed = firstRedAlert),
+      afterRedAlert   -> WateringAttention.RedAlert(sampleCount = 5, averageInterval = averageInterval, elapsed = afterRedAlert)
     )
 
     val actual = cases.map: (elapsedSinceWatering, _) =>
@@ -258,16 +258,16 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val end     = referenceTime.minusSeconds(86400)
     val start   = end.minusSeconds(86400)
     val id      = DormancyPeriodId(buildUuid(1).toString)
-    val closed  = DormancyPeriod(id, LocalDate.of(2025, 12, 30), Some(LocalDate.of(2025, 12, 31)))
+    val closed  = DormancyPeriod(id, LocalDate.of(2025, 12, 30), LocalDate.of(2025, 12, 31).some)
     val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector.empty)))
     val windows = Map(
-      unbounded.copy(maybeFromInclusive = Some(end))    -> ReadWateringsResult.Read(Vector(end)),
-      unbounded.copy(maybeUntilExclusive = Some(start)) -> ReadWateringsResult.Read(Vector(start.minusSeconds(1)))
+      unbounded.copy(maybeFromInclusive = end.some)    -> ReadWateringsResult.Read(Vector(end)),
+      unbounded.copy(maybeUntilExclusive = start.some) -> ReadWateringsResult.Read(Vector(start.minusSeconds(1)))
     )
     val refs  = Refs()
     val awake = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> Vector(closed)), windowResults = windows)
 
-    assertEquals(awake.current.plants.map(_.watering), Vector(WateringAttention.Unavailable(2, Some(86400.seconds))))
+    assertEquals(awake.current.plants.map(_.watering), Vector(WateringAttention.Unavailable(2, 86400.seconds.some)))
     assertEquals(refs.getAttentionSamplesRequests.get(), Vector(20, 19))
 
   test("should omit a plant while its dormancy period is open"):
@@ -320,13 +320,13 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val old     = middle.minusSeconds(86420)
     val endDay  = LocalDate.of(2025, 12, 31)
     val periods = Vector(
-      DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), endDay.minusDays(2), Some(endDay.minusDays(1))),
-      DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), endDay.minusDays(1), Some(endDay))
+      DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), endDay.minusDays(2), endDay.minusDays(1).some),
+      DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), endDay.minusDays(1), endDay.some)
     )
     val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector.empty)))
     val windows = Map(
-      unbounded.copy(maybeFromInclusive = Some(end)) -> ReadWateringsResult.Read(Vector(end.plusSeconds(20), end.plusSeconds(10), end)),
-      unbounded.copy(maybeUntilExclusive = Some(middle.minusSeconds(86400))) -> ReadWateringsResult.Read(Vector(old, old.minusSeconds(10)))
+      unbounded.copy(maybeFromInclusive = end.some) -> ReadWateringsResult.Read(Vector(end.plusSeconds(20), end.plusSeconds(10), end)),
+      unbounded.copy(maybeUntilExclusive = middle.minusSeconds(86400).some) -> ReadWateringsResult.Read(Vector(old, old.minusSeconds(10)))
     )
     val refs    = Refs()
     val monitor = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> periods), windowResults = windows)

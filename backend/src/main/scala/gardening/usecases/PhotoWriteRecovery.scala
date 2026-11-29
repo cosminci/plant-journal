@@ -60,7 +60,7 @@ object PhotoWriteRecovery:
     private def finishAdd(intent: PhotoWriteIntent.Add) =
       store.addPhoto(PlantPhoto(intent.photoId, intent.plantId, intent.capturedAt)) match
         case _: InsertPhotoResult.Added =>
-          outcome(intent.key, "mark photo write intent done", journal.markDone(intent.key))
+          resolveJournalWrite(intent.key, "mark photo write intent done", journal.markDone(intent.key))
         case InsertPhotoResult.PlantMissing | _: InsertPhotoResult.AddFailed => discardPartialContent(intent.key, intent.photoId)
 
     private def reconcileRemove(intent: PhotoWriteIntent.Remove) =
@@ -68,23 +68,23 @@ object PhotoWriteRecovery:
         case _: DeletePhotoResult.Removed | DeletePhotoResult.PhotoMissing =>
           contentStore.delete(intent.photoId) match
             case PhotoWriteResult.Written             => discard(intent.key)
-            case PhotoWriteResult.WriteFailed(reason) => failed(intent.key, "recover photo removal content cleanup", reason)
-        case DeletePhotoResult.RemoveFailed(reason) => failed(intent.key, "recover photo removal", reason)
+            case PhotoWriteResult.WriteFailed(reason) => reportReconciliationFailure(intent.key, "recover photo removal content cleanup", reason)
+        case DeletePhotoResult.RemoveFailed(reason) => reportReconciliationFailure(intent.key, "recover photo removal", reason)
 
     private def discardPartialContent(key: String, photoId: PhotoId) =
       contentStore.delete(photoId) match
         case PhotoWriteResult.Written             => discard(key)
-        case PhotoWriteResult.WriteFailed(reason) => failed(key, "recover photo write intent content cleanup", reason)
+        case PhotoWriteResult.WriteFailed(reason) => reportReconciliationFailure(key, "recover photo write intent content cleanup", reason)
 
-    private def discard(key: String) = outcome(key, "discard photo write intent", journal.discard(key))
+    private def discard(key: String) = resolveJournalWrite(key, "discard photo write intent", journal.discard(key))
 
-    private def outcome(key: String, action: String, result: PhotoJournalWriteResult) = result match
+    private def resolveJournalWrite(key: String, action: String, result: PhotoJournalWriteResult) = result match
       case PhotoJournalWriteResult.Recorded             => Reconciled(key)
-      case PhotoJournalWriteResult.RecordFailed(reason) => failed(key, action, reason)
+      case PhotoJournalWriteResult.RecordFailed(reason) => reportReconciliationFailure(key, action, reason)
       case PhotoJournalWriteResult.IntentMissing        =>
         log.error(s"$action: photo write intent is missing")
         IntentMissing(key)
 
-    private def failed(key: String, action: String, reason: Throwable) =
+    private def reportReconciliationFailure(key: String, action: String, reason: Throwable) =
       log.error(action, reason)
       ReconcileFailed(key, reason)

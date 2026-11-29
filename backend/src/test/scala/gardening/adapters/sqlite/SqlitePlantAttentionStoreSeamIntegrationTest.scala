@@ -32,11 +32,11 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
   private val care = OperationDetails.Care(Set(ActionType.Watered, ActionType.Fertilized), Set.empty, MoistureLevel.Wet, Note("a little dry").some)
 
   test("should return no attention samples when none have been seeded"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       assertEquals(resource.plantStore.listActivePlants(), ListAttentionPlantsResult.Read(Vector.empty))
 
   test("should return the latest waterings for the requested plant up to the sample limit"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val plant = PlantId(buildUuid(1).toString)
       val other = PlantId(buildUuid(2).toString)
       seedPlant(resource.dataSource, id = plant.value)
@@ -53,20 +53,20 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       assertEquals(result, ReadWateringsResult.Read(waterings.reverse.take(20).map(_.date)))
 
   test("should include waterings at the window start and exclude waterings at the end"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val plant = PlantId(buildUuid(1).toString)
       seedPlant(resource.dataSource, id = plant.value)
       val waterings = Vector.tabulate(4): index =>
         Operation(OperationId(buildUuid(index + 1L).toString), plant, date.plusSeconds(index.toLong), care)
       seedOperations(resource.operationStore, waterings)
-      val window = WateringWindow(Some(date.plusSeconds(1)), Some(date.plusSeconds(3)))
+      val window = WateringWindow(date.plusSeconds(1).some, date.plusSeconds(3).some)
 
       val result = resource.plantStore.readWaterings(plant, window, 20)
 
       assertEquals(result, ReadWateringsResult.Read(Vector(date.plusSeconds(2), date.plusSeconds(1))))
 
   test("should report malformed watering dates through the attention read"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource     = resource.dataSource
       val plantStore     = resource.plantStore
       val operationStore = resource.operationStore
@@ -84,7 +84,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
         case other => fail(s"expected ReadFailed, got $other")
 
   test("should exclude archived plants from the attention read"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val plantStore = resource.plantStore
       val active     = PlantId(buildUuid(1).toString)
@@ -96,7 +96,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       assertEquals(plantStore.listActivePlants(), ListAttentionPlantsResult.Read(Vector(AttentionPlant(active, Instant.EPOCH))))
 
   test("should report an invalid registration timestamp"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val source = resource.dataSource
       val plant  = PlantId(buildUuid(1).toString)
       seedPlant(source, id = plant.value)
@@ -107,7 +107,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
         case other                                        => fail(s"expected ReadFailed, got $other")
 
   test("should report a missing operation table when reading waterings"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       execute(resource.dataSource, "drop table operation")
 
       resource.plantStore.readWaterings(PlantId(buildUuid(1).toString), unbounded, 20) match
@@ -115,7 +115,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
         case other                                  => fail(s"expected ReadFailed, got $other")
 
   test("should report a missing plant table when listing active plants"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       execute(resource.dataSource, "drop table plant_photo")
       execute(resource.dataSource, "drop table plant")
 
@@ -216,7 +216,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
   ) extends AutoCloseable:
     override def close(): Unit = connection.close()
 
-  private def storeResource =
+  private def openStoreResource =
     val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, SqlitePlantStore.make(connection.transactor), SqliteOperationStore.make(connection.transactor))

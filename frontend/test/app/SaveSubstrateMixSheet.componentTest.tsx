@@ -5,13 +5,13 @@ import { SaveSubstrateMixSheet } from "../../src/app/SaveSubstrateMixSheet";
 import * as Journal from "../../src/domain/Journal";
 
 const mix: Journal.SubstrateMix = {
-  id: Journal.substrateMixId("00000000-0000-4000-8000-000000000009"),
-  name: Journal.substrateMixName("Standard mix"),
+  id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000009"),
+  name: Journal.parseSubstrateMixName("Standard mix"),
   maybeNotes: null,
-  substrate: Journal.substrate([
+  substrate: Journal.makeSubstrate([
     {
-      component: Journal.substrateComponentId("00000000-0000-4000-8000-000000000003"),
-      share: Journal.percentage(100),
+      component: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+      share: Journal.parsePercentage(100),
     },
   ]),
 };
@@ -51,8 +51,8 @@ Vitest.describe("SaveSubstrateMixSheet", () => {
         Vitest.expect(onClose).toHaveBeenCalledOnce();
       });
       Vitest.expect(onSave).toHaveBeenCalledWith(
-        Journal.substrateMixName("Standard mix"),
-        Journal.substrateMixNotes("Works well for aroids"),
+        Journal.parseSubstrateMixName("Standard mix"),
+        Journal.parseSubstrateMixNotes("Works well for aroids"),
       );
       Testing.cleanup();
 
@@ -63,7 +63,10 @@ Vitest.describe("SaveSubstrateMixSheet", () => {
       await user.type(Testing.screen.getByRole("textbox", { name: "Name" }), "Standard mix");
       await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       await Testing.waitFor(() => {
-        Vitest.expect(onSave2).toHaveBeenCalledWith(Journal.substrateMixName("Standard mix"), null);
+        Vitest.expect(onSave2).toHaveBeenCalledWith(
+          Journal.parseSubstrateMixName("Standard mix"),
+          null,
+        );
       });
     },
   );

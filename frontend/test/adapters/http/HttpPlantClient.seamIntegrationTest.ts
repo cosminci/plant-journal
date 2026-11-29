@@ -2,18 +2,20 @@ import type { components } from "@contract";
 import { describe, expect, it } from "vitest";
 import { makeHttpPlantClient } from "../../../src/adapters/http/HttpPlantClient";
 import * as Journal from "../../../src/domain/Journal";
-import { jsonResponse, respondingWith } from "./HttpTestSupport";
+import { buildJsonResponse, stubHttpResponses } from "./HttpTestSupport";
 
-const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
+const perliteId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
 const wirePart = (share: number, componentId: string = perliteId) => ({ componentId, share });
 const plant = (id: string, nickname: string | null = null): Journal.Plant => ({
-  id: Journal.plantId(id),
-  registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
+  id: Journal.parsePlantId(id),
+  registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
   details: {
-    species: Journal.species("Ficus lyrata"),
-    maybeNickname: nickname === null ? null : Journal.nickname(nickname),
-    location: Journal.location("Balcony"),
-    substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+    species: Journal.parseSpecies("Ficus lyrata"),
+    maybeNickname: nickname === null ? null : Journal.parseNickname(nickname),
+    location: Journal.parseLocation("Balcony"),
+    substrate: Journal.makeSubstrate([
+      { component: perliteId, share: Journal.parsePercentage(100) },
+    ]),
     status: "active",
   },
 });
@@ -34,15 +36,19 @@ const wirePlant = (value: Journal.Plant): components["schemas"]["Plant"] => ({
 
 describe("HttpPlantClient", () => {
   it("should read dormancy periods and preserve read failures", async () => {
-    const id = Journal.plantId("p1");
-    const day = Journal.calendarDate("2026-03-01");
-    const open = { id: Journal.dormancyPeriodId("winter"), startedAt: day, endedAt: null };
+    const id = Journal.parsePlantId("p1");
+    const day = Journal.parseCalendarDate("2026-03-01");
+    const open = { id: Journal.parseDormancyPeriodId("winter"), startedAt: day, endedAt: null };
     const unavailable = Object.assign(new Error("unavailable"), { status: 500 });
     const requests: Request[] = [];
     const offline = new Error("offline");
     const client = makeHttpPlantClient(
-      respondingWith(
-        [jsonResponse({ periods: [open] }), jsonResponse({ message: "unavailable" }, 500), offline],
+      stubHttpResponses(
+        [
+          buildJsonResponse({ periods: [open] }),
+          buildJsonResponse({ message: "unavailable" }, 500),
+          offline,
+        ],
         requests,
       ),
     );
@@ -60,9 +66,9 @@ describe("HttpPlantClient", () => {
   });
 
   it("should encode dormancy edits and distinguish patch outcomes", async () => {
-    const id = Journal.plantId("p1");
-    const day = Journal.calendarDate("2026-03-01");
-    const open = { id: Journal.dormancyPeriodId("winter"), startedAt: day, endedAt: null };
+    const id = Journal.parsePlantId("p1");
+    const day = Journal.parseCalendarDate("2026-03-01");
+    const open = { id: Journal.parseDormancyPeriodId("winter"), startedAt: day, endedAt: null };
     const closed = { ...open, endedAt: day };
     const requests: Request[] = [];
     const offline = new Error("offline");
@@ -71,14 +77,14 @@ describe("HttpPlantClient", () => {
     const correct = { kind: "correctDates" as const, periods: [closed] };
     const edits = [start, end, correct, correct, correct, correct, correct];
     const client = makeHttpPlantClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse({ periods: [open] }),
-          jsonResponse({ periods: [closed] }),
-          jsonResponse({ periods: [closed] }),
-          jsonResponse({ message: "invalid" }, 422),
-          jsonResponse({ message: "missing" }, 404),
-          jsonResponse({ message: "unavailable" }, 500),
+          buildJsonResponse({ periods: [open] }),
+          buildJsonResponse({ periods: [closed] }),
+          buildJsonResponse({ periods: [closed] }),
+          buildJsonResponse({ message: "invalid" }, 422),
+          buildJsonResponse({ message: "missing" }, 404),
+          buildJsonResponse({ message: "unavailable" }, 500),
           offline,
         ],
         requests,
@@ -107,7 +113,7 @@ describe("HttpPlantClient", () => {
     const createdPlant = plant("p3", "Fern");
     const requests: Request[] = [];
     const client = makeHttpPlantClient(
-      respondingWith([jsonResponse(wirePlant(createdPlant), 201)], requests),
+      stubHttpResponses([buildJsonResponse(wirePlant(createdPlant), 201)], requests),
     );
     const details: Journal.NewPlantDetails = {
       species: createdPlant.details.species,
@@ -133,19 +139,21 @@ describe("HttpPlantClient", () => {
 
   it("should distinguish invalid substrate, unreadable catalog, write failure, and transport failure", async () => {
     const client = makeHttpPlantClient(
-      respondingWith([
-        jsonResponse({ message: "unknown substrate component" }, 422),
-        jsonResponse({ message: "catalog unavailable" }, 503),
-        jsonResponse({ message: "invalid plant" }, 400),
-        jsonResponse({ message: "write unavailable" }, 500),
+      stubHttpResponses([
+        buildJsonResponse({ message: "unknown substrate component" }, 422),
+        buildJsonResponse({ message: "catalog unavailable" }, 503),
+        buildJsonResponse({ message: "invalid plant" }, 400),
+        buildJsonResponse({ message: "write unavailable" }, 500),
         new Error("offline"),
       ]),
     );
     const details: Journal.NewPlantDetails = {
-      species: Journal.species("Aloe"),
+      species: Journal.parseSpecies("Aloe"),
       maybeNickname: null,
-      location: Journal.location("Office"),
-      substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+      location: Journal.parseLocation("Office"),
+      substrate: Journal.makeSubstrate([
+        { component: perliteId, share: Journal.parsePercentage(100) },
+      ]),
     };
 
     const unknown = await client.createPlant(details);
@@ -178,8 +186,11 @@ describe("HttpPlantClient", () => {
     };
     const requests: Request[] = [];
     const client = makeHttpPlantClient(
-      respondingWith(
-        [jsonResponse([wirePlant(activePlant)]), jsonResponse([wirePlant(archivedPlant)])],
+      stubHttpResponses(
+        [
+          buildJsonResponse([wirePlant(activePlant)]),
+          buildJsonResponse([wirePlant(archivedPlant)]),
+        ],
         requests,
       ),
     );
@@ -197,9 +208,9 @@ describe("HttpPlantClient", () => {
   it("should report failed plant reads instead of returning stale details", async () => {
     const reason = new Error("offline");
     const httpClient = makeHttpPlantClient(
-      respondingWith([jsonResponse({ message: "plants unavailable" }, 503)]),
+      stubHttpResponses([buildJsonResponse({ message: "plants unavailable" }, 503)]),
     );
-    const networkClient = makeHttpPlantClient(respondingWith([reason]));
+    const networkClient = makeHttpPlantClient(stubHttpResponses([reason]));
 
     await expect(httpClient.getPlants()).resolves.toEqual({
       kind: "readFailed",
@@ -229,7 +240,9 @@ describe("HttpPlantClient", () => {
   ] as const)("should reject a plant response with %s", async (_scenario, details, message) => {
     const valid = wirePlant(plant("p1"));
     const client = makeHttpPlantClient(
-      respondingWith([jsonResponse([{ ...valid, details: { ...valid.details, ...details } }])]),
+      stubHttpResponses([
+        buildJsonResponse([{ ...valid, details: { ...valid.details, ...details } }]),
+      ]),
     );
 
     const result = await client.getPlants();
@@ -242,7 +255,7 @@ describe("HttpPlantClient", () => {
     ["March 1, 2026", "invalid instant"],
   ])("should reject a malformed registration instant %s", async (registeredAt, message) => {
     const client = makeHttpPlantClient(
-      respondingWith([jsonResponse([{ ...wirePlant(plant("p1")), registeredAt }])]),
+      stubHttpResponses([buildJsonResponse([{ ...wirePlant(plant("p1")), registeredAt }])]),
     );
 
     const result = await client.getPlants();
@@ -252,12 +265,12 @@ describe("HttpPlantClient", () => {
 
   it("should reject a dormancy period without a calendar date", async () => {
     const client = makeHttpPlantClient(
-      respondingWith([
-        jsonResponse({ periods: [{ id: "winter", startedAt: "March", endedAt: null }] }),
+      stubHttpResponses([
+        buildJsonResponse({ periods: [{ id: "winter", startedAt: "March", endedAt: null }] }),
       ]),
     );
 
-    const result = await client.getDormancy(Journal.plantId("p1"));
+    const result = await client.getDormancy(Journal.parsePlantId("p1"));
 
     expect(result).toEqual({ kind: "readFailed", reason: new RangeError("invalid calendar date") });
   });
@@ -265,11 +278,11 @@ describe("HttpPlantClient", () => {
   it.each([
     [new Response("unavailable", { status: 503 }), "unavailable"],
     [new Response(null, { status: 503 }), "HTTP 503"],
-    [jsonResponse({ message: "" }, 503), "HTTP 503"],
+    [buildJsonResponse({ message: "" }, 503), "HTTP 503"],
   ])(
     "should keep HTTP status when an API error message is unavailable",
     async (response, message) => {
-      const client = makeHttpPlantClient(respondingWith([response]));
+      const client = makeHttpPlantClient(stubHttpResponses([response]));
 
       const result = await client.getPlants();
 
@@ -295,7 +308,9 @@ describe("HttpPlantClient", () => {
 
   it("should read the archived count without fetching the archived plant list", async () => {
     const requests: Request[] = [];
-    const client = makeHttpPlantClient(respondingWith([jsonResponse({ count: 7 })], requests));
+    const client = makeHttpPlantClient(
+      stubHttpResponses([buildJsonResponse({ count: 7 })], requests),
+    );
 
     const result = await client.getArchivedCount();
     const paths = requests.map((request) => new URL(request.url).pathname);
@@ -306,9 +321,9 @@ describe("HttpPlantClient", () => {
 
   it("should report invalid or unavailable archived counts", async () => {
     const client = makeHttpPlantClient(
-      respondingWith([
-        jsonResponse({ count: -1 }),
-        jsonResponse({ message: "count unavailable" }, 503),
+      stubHttpResponses([
+        buildJsonResponse({ count: -1 }),
+        buildJsonResponse({ message: "count unavailable" }, 503),
         new Error("offline"),
       ]),
     );
@@ -331,18 +346,18 @@ describe("HttpPlantClient", () => {
   it("should translate irreversible archive outcomes", async () => {
     const requests: Request[] = [];
     const client = makeHttpPlantClient(
-      respondingWith(
+      stubHttpResponses(
         [
           new Response(null, { status: 204 }),
-          jsonResponse({ message: "missing" }, 404),
-          jsonResponse({ message: "already archived" }, 409),
-          jsonResponse({ message: "archive unavailable" }, 500),
+          buildJsonResponse({ message: "missing" }, 404),
+          buildJsonResponse({ message: "already archived" }, 409),
+          buildJsonResponse({ message: "archive unavailable" }, 500),
         ],
         requests,
       ),
     );
-    const plantId = Journal.plantId("p1");
-    const offline = makeHttpPlantClient(respondingWith([new Error("offline")]));
+    const plantId = Journal.parsePlantId("p1");
+    const offline = makeHttpPlantClient(stubHttpResponses([new Error("offline")]));
 
     const archived = await client.archivePlant(plantId);
     const missing = await client.archivePlant(plantId);
@@ -379,14 +394,16 @@ describe("HttpPlantClient", () => {
   it("should patch a plant's details directly without logging an operation", async () => {
     const requests: Request[] = [];
     const client = makeHttpPlantClient(
-      respondingWith([new Response(null, { status: 204 })], requests),
+      stubHttpResponses([new Response(null, { status: 204 })], requests),
     );
-    const plantId = Journal.plantId("p1");
+    const plantId = Journal.parsePlantId("p1");
     const details: Journal.NewPlantDetails = {
-      species: Journal.species("Monstera deliciosa"),
-      maybeNickname: Journal.nickname("Monty"),
-      location: Journal.location("Living room"),
-      substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+      species: Journal.parseSpecies("Monstera deliciosa"),
+      maybeNickname: Journal.parseNickname("Monty"),
+      location: Journal.parseLocation("Living room"),
+      substrate: Journal.makeSubstrate([
+        { component: perliteId, share: Journal.parsePercentage(100) },
+      ]),
     };
 
     const result = await client.editPlant(plantId, details);
@@ -412,21 +429,23 @@ describe("HttpPlantClient", () => {
 
   it("should distinguish missing, not-active, and validation failures when editing", async () => {
     const client = makeHttpPlantClient(
-      respondingWith([
-        jsonResponse({ message: "missing" }, 404),
-        jsonResponse({ message: "already archived" }, 409),
-        jsonResponse({ message: "unknown substrate component" }, 422),
-        jsonResponse({ message: "catalog unavailable" }, 503),
-        jsonResponse({ message: "edit unavailable" }, 500),
+      stubHttpResponses([
+        buildJsonResponse({ message: "missing" }, 404),
+        buildJsonResponse({ message: "already archived" }, 409),
+        buildJsonResponse({ message: "unknown substrate component" }, 422),
+        buildJsonResponse({ message: "catalog unavailable" }, 503),
+        buildJsonResponse({ message: "edit unavailable" }, 500),
       ]),
     );
-    const offline = makeHttpPlantClient(respondingWith([new Error("offline")]));
-    const plantId = Journal.plantId("p1");
+    const offline = makeHttpPlantClient(stubHttpResponses([new Error("offline")]));
+    const plantId = Journal.parsePlantId("p1");
     const details: Journal.NewPlantDetails = {
-      species: Journal.species("Aloe"),
+      species: Journal.parseSpecies("Aloe"),
       maybeNickname: null,
-      location: Journal.location("Office"),
-      substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+      location: Journal.parseLocation("Office"),
+      substrate: Journal.makeSubstrate([
+        { component: perliteId, share: Journal.parsePercentage(100) },
+      ]),
     };
 
     const missing = await client.editPlant(plantId, details);

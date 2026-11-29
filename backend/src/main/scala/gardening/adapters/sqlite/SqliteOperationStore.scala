@@ -22,7 +22,7 @@ object SqliteOperationStore:
 
   def make(transactor: Transactor): OperationStore = LiveSqliteOperationStore(transactor)
 
-  private class LiveSqliteOperationStore(transactor: Transactor) extends OperationStore:
+  final private class LiveSqliteOperationStore(transactor: Transactor) extends OperationStore:
 
     override def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult =
       try
@@ -42,7 +42,7 @@ object SqliteOperationStore:
           for
             _      <- rows.headOption.toRight(GetOperationDateRangeResult.PlantMissing)
             parsed <- rows.flatMap(_.maybeDate).traverse(parseOperationDate).left.map(GetOperationDateRangeResult.ReadFailed.apply)
-          yield GetOperationDateRangeResult.Read(OperationDateRange.Recorded.from(parsed.toList))
+          yield GetOperationDateRangeResult.Read(OperationDateRange.fromDates(parsed.toList))
         dateRangeResult.merge
 
       catch case error: SqlException => GetOperationDateRangeResult.ReadFailed(error)
@@ -163,12 +163,12 @@ object SqliteOperationStore:
     )
 
     private given Codec[ActionType] = Codec.from(
-      Decoder.decodeString.emap(value => ActionType.values.find(_.toString.equals(value)).toRight(s"invalid action: $value")),
+      Decoder.decodeString.emap(value => ActionType.values.find(_.toString === value).toRight(s"invalid action: $value")),
       Encoder.encodeString.contramap(_.toString)
     )
 
     private given Codec[MoistureLevel] = Codec.from(
-      Decoder.decodeString.emap(value => MoistureLevel.values.find(_.toString.equals(value)).toRight(s"invalid moisture: $value")),
+      Decoder.decodeString.emap(value => MoistureLevel.values.find(_.toString === value).toRight(s"invalid moisture: $value")),
       Encoder.encodeString.contramap(_.toString)
     )
 

@@ -1,7 +1,8 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
+import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult, RecordAddResult, RecordRemoveResult}
 import cats.syntax.either.*
+import cats.syntax.eq.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
@@ -16,25 +17,26 @@ object SqlitePhotoWriteJournal:
 
   def make(transactor: Transactor): PhotoWriteJournal = LiveSqlitePhotoWriteJournal(transactor)
 
-  private class LiveSqlitePhotoWriteJournal(transactor: Transactor) extends PhotoWriteJournal:
+  final private class LiveSqlitePhotoWriteJournal(transactor: Transactor) extends PhotoWriteJournal:
 
-    override def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): PhotoJournalWriteResult =
+    override def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): RecordAddResult =
       try
-        transact(transactor):
+        val count = transact(transactor):
           sql"""insert into photo_write_intent (key, operation, status, plant_id, captured_at, photo_id)
-                values ($idempotencyKey, 'Add', 'Pending', ${plant.value}, ${sqliteInstant.format(capturedAt)}, ${photo.value.toString})"""
+                values ($idempotencyKey, 'Add', 'Pending', ${plant.value}, ${sqliteInstant.format(capturedAt)}, ${photo.value.toString})
+                on conflict(key) do nothing"""
             .update.run()
-        PhotoJournalWriteResult.Recorded
-      catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)
+        if count === 0 then RecordAddResult.KeyExists else RecordAddResult.Recorded
+      catch case error: SqlException => RecordAddResult.RecordFailed(error)
 
-    override def recordRemove(photo: PhotoId): PhotoJournalWriteResult =
+    override def recordRemove(photo: PhotoId): RecordRemoveResult =
+      val key = photo.value.toString
       try
         transact(transactor):
-          val key = photo.value.toString
           sql"""insert into photo_write_intent (key, operation, status, photo_id)
                 values ($key, 'Remove', 'Pending', $key)""".update.run()
-        PhotoJournalWriteResult.Recorded
-      catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)
+        RecordRemoveResult.Recorded(key)
+      catch case error: SqlException => RecordRemoveResult.RecordFailed(error)
 
     override def markDone(key: String): PhotoJournalWriteResult =
       try

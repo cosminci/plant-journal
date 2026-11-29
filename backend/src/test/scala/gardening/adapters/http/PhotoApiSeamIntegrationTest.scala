@@ -72,7 +72,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
       try
         val jpegResponse = uploadPhoto(plantId.value, jpegBytes, "image/jpeg", idempotencyKey = "upload-1")(binding.port)
         assertEquals(jpegResponse.code -> jsonBody(jpegResponse), StatusCode.Created -> json(addedJson))
-        assertEquals(observedContent.get().map(_.mediaType), Some(Jpeg))
+        assertEquals(observedContent.get(), Some(PhotoContent(ByteVector(jpegBytes), Jpeg)))
         assertEquals(observedIdemKey.get(), Some("upload-1"))
 
         val pngResponse = uploadPhoto(plantId.value, pngBytes, "image/png")(binding.port)
@@ -113,6 +113,14 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
         val failedResponse  = uploadPhoto(plantId.value, jpegBytes, "image/jpeg")(binding.port)
         val expectedFailure = StatusCode.InternalServerError -> json("""{"message":"photo could not be added"}""")
         assertEquals(failedResponse.code -> jsonBody(failedResponse), expectedFailure)
+
+        List(
+          AddPhotoResult.UploadInProgress -> """{"message":"photo upload already in progress"}""",
+          AddPhotoResult.KeyConflict      -> """{"message":"upload key already in use"}"""
+        ).foreach: (result, body) =>
+          addPhotoResultRef.set(result)
+          val response = uploadPhoto(plantId.value, jpegBytes, "image/jpeg")(binding.port)
+          assertEquals(response.code -> jsonBody(response), StatusCode.Conflict -> json(body))
       finally binding.stop()
 
   test("should map a failed upload file read to the add failure"):

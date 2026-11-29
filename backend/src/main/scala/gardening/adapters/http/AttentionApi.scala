@@ -46,7 +46,6 @@ object AttentionApi:
     .out(webSocketBody[String, CodecFormat.TextPlain, AttentionProjection, CodecFormat.Json](OxStreams))
     .summary("Push plant attention updates")
 
-  // The feed is pushed over a websocket; it has no OpenAPI/HTTP contract to document.
   private[http] val publicEndpoints: List[AnyEndpoint] = List(getAttentionEndpoint)
 
   private[http] def httpServerEndpoint(using attention: PlantAttentionMonitor): ServerEndpoint[Any, Identity] =

@@ -3,6 +3,7 @@ package gardening.adapters.sqlite
 import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
 import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
 import cats.syntax.either.*
+import cats.syntax.eq.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
@@ -95,7 +96,7 @@ object SqlitePlantStore:
         substrate    <- decode[Substrate](row.substrate).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))
         // The schema check constrains every stored status to a PlantStatus name.
         // $COVERAGE-OFF$
-        status <- PlantStatus.values.find(_.toString.equals(row.status)).toRight(RuntimeException(s"invalid state: ${row.status}"))
+        status <- PlantStatus.values.find(_.toString === row.status).toRight(RuntimeException(s"invalid state: ${row.status}"))
       // $COVERAGE-ON$
       yield
         val details = PlantDetails(Species(row.species), row.maybeNickname.map(Nickname.apply), Location(row.location), substrate, status)

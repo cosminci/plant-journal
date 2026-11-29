@@ -42,6 +42,8 @@ object PhotoApi:
   private val unsupportedType        = ApiError("unsupported media type: only image/jpeg and image/png are accepted")
   private val photoTooLarge          = ApiError("photo exceeds the maximum upload size")
   private val addFailed              = ApiError("photo could not be added")
+  private val uploadInProgress       = ApiError("photo upload already in progress")
+  private val uploadKeyConflict      = ApiError("upload key already in use")
   private val multipartOverheadBytes = 64L * 1024
 
   val decodeFailureHandler: DefaultDecodeFailureHandler[Identity] =
@@ -52,10 +54,14 @@ object PhotoApi:
       else default.response(code, responseHeaders, message)
     default.copy(response = response)
 
+  private val photoConflict = oneOfVariantValueMatcher(StatusCode.Conflict, jsonBody[ApiError]):
+    case `uploadInProgress` | `uploadKeyConflict` => true
+
   private val addPhotoErrors = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
     oneOfVariantExactMatcher(StatusCode.UnsupportedMediaType, jsonBody[ApiError])(unsupportedType),
     oneOfVariantExactMatcher(StatusCode.PayloadTooLarge, jsonBody[ApiError])(photoTooLarge),
+    photoConflict,
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
   private val getPhotosErrors = oneOf[ApiError](
@@ -151,9 +157,11 @@ object PhotoApi:
 
   extension (result: AddPhotoResult)
     private def toEither: Either[ApiError, PlantPhoto] = result match
-      case AddPhotoResult.Added(photo) => photo.asRight
-      case AddPhotoResult.PlantMissing => plantMissing.asLeft
-      case _: AddPhotoResult.AddFailed => addFailed.asLeft
+      case AddPhotoResult.Added(photo)     => photo.asRight
+      case AddPhotoResult.PlantMissing     => plantMissing.asLeft
+      case AddPhotoResult.UploadInProgress => uploadInProgress.asLeft
+      case AddPhotoResult.KeyConflict      => uploadKeyConflict.asLeft
+      case _: AddPhotoResult.AddFailed     => addFailed.asLeft
 
   // value => value is identity (nothing to verify); the forward function only re-derives a Schema
   // `.default` value for docs, which none of these schemas set, so it's unreachable either way.

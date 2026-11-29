@@ -1,20 +1,28 @@
 package gardening.ports
 
-import PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
+import PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult, RecordAddResult, RecordRemoveResult}
 import gardening.domain.PlantId
 import gardening.domain.plants.*
 
 import java.time.Instant
 
 trait PhotoWriteJournal:
-  def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): PhotoJournalWriteResult
-  def recordRemove(photo: PhotoId): PhotoJournalWriteResult
+  def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): RecordAddResult
+  def recordRemove(photo: PhotoId): RecordRemoveResult
   def markDone(key: String): PhotoJournalWriteResult
   def discard(key: String): PhotoJournalWriteResult
   def findByKey(key: String): PhotoJournalFindResult
   def list(): PhotoJournalListResult
 
 object PhotoWriteJournal:
+
+  enum RecordAddResult:
+    case Recorded, KeyExists
+    case RecordFailed(reason: Throwable)
+
+  enum RecordRemoveResult:
+    case Recorded(key: String)
+    case RecordFailed(reason: Throwable)
 
   enum PhotoJournalWriteResult:
     case Recorded

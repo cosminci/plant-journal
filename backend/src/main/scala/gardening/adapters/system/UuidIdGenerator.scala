@@ -6,4 +6,4 @@ import java.util.UUID
 
 object UuidIdGenerator extends IdGenerator:
 
-  def nextId(): String = UUID.randomUUID().toString
+  def nextId(): UUID = UUID.randomUUID()

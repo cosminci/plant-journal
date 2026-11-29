@@ -143,7 +143,7 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(responses, List.fill(8)(StatusCode.BadRequest))
     val unsupported = patch(path, """[{"op":"replace","path":"/details/status","value":"active"}]""", server)
     val malformed   = patch(path, """{"status":"archived"}""", server)
-    assertEquals(unsupported.body.merge, "unsupported plant patch")
+    assertEquals(jsonBody(unsupported), json("""{"message":"unsupported plant patch"}"""))
     assert(malformed.body.merge.contains("Invalid value for: body"))
     assertEquals(refs.archivedPlants.get(), Vector.empty)
 
@@ -184,7 +184,7 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     val response = patch(path, """[{"op":"replace","path":"/details","value":{"species":""}}]""", server)
 
     assertEquals(response.code, StatusCode.BadRequest)
-    assertEquals(response.body.merge, "unsupported plant patch")
+    assertEquals(jsonBody(response), json("""{"message":"unsupported plant patch"}"""))
     assertEquals(refs.editedDetails.get(), Vector.empty)
 
   test("should require the JSON Patch media type for plant updates"):
@@ -227,6 +227,13 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       val server = buildPlantApi(dormancyRead = read, dormancyEdit = edit)
       assertEquals(get("/plants/p1/dormancy", server).code, status)
       assertEquals(patchDormancy("""{"kind":"start"}""", server).code, status)
+
+  test("should report an archived plant separately from invalid dormancy dates"):
+    val server = buildPlantApi(dormancyEdit = EditDormancyResult.PlantArchived)
+
+    val response = patchDormancy("""{"kind":"start"}""", server)
+
+    assertEquals(response.code -> jsonBody(response), StatusCode.UnprocessableEntity -> json("""{"message":"plant already archived"}"""))
 
   private def patchDormancy(body: String, server: TestServer) =
     basicRequest.patch(Uri.unsafeParse("http://test/plants/p1/dormancy")).body(body).contentType("application/json").send(server)

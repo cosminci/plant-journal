@@ -7,8 +7,6 @@ import gardening.domain.*
 import gardening.ports.{PesticideStore, PesticideCatalogMetricsApi}
 import gardening.capabilities.{IdGenerator, Logger}
 
-import java.util.UUID
-
 import language.experimental.captureChecking
 
 import scala.util.chaining.scalaUtilChainingOps
@@ -34,8 +32,10 @@ object PesticideCatalog:
   )(using log: Logger^, metrics: PesticideCatalogMetricsApi^): PesticideCatalog^{store, idGen, log, metrics} =
     new LivePesticideCatalog
 
-  private class LivePesticideCatalog(using store: PesticideStore^, idGen: IdGenerator^)(using log: Logger^, metrics: PesticideCatalogMetricsApi^)
-      extends PesticideCatalog:
+  final private class LivePesticideCatalog(using store: PesticideStore^, idGen: IdGenerator^)(using
+      log: Logger^,
+      metrics: PesticideCatalogMetricsApi^
+  ) extends PesticideCatalog:
 
     override def getPesticides: GetPesticidesResult =
       store.getPesticides.tap:
@@ -47,7 +47,7 @@ object PesticideCatalog:
       val _ = getPesticides
 
     override def addPesticide(data: PesticideData): AddPesticideResult =
-      store.addPesticide(Pesticide(PesticideId(UUID.fromString(idGen.nextId())), data, PesticideStatus.Active)).tap:
+      store.addPesticide(Pesticide(PesticideId(idGen.nextId()), data, PesticideStatus.Active)).tap:
         case AddPesticideResult.Added(entry)      => log.info(s"pesticide added $entry")
         case AddPesticideResult.AddFailed(reason) => log.error("add pesticide", reason)
 

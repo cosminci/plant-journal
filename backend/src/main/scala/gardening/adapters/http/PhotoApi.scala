@@ -1,5 +1,8 @@
 package gardening.adapters.http
 
+import gardening.ports.PhotoContentStore.PhotoReadResult
+import gardening.ports.PhotoStore.GetPhotosResult
+import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*

@@ -1,5 +1,8 @@
 package gardening.usecases
 
+import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
+import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalListResult}
+import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.{PhotoStore, PhotoContentStore, PhotoWriteJournal}
@@ -49,22 +52,22 @@ object PhotoWriteRecovery:
 
     private def finishAdd(intent: PhotoWriteIntent.Add): Unit =
       store.addPhoto(PlantPhoto(intent.photoId, intent.plantId, intent.capturedAt)) match
-        case _: AddPhotoResult.Added =>
+        case _: InsertPhotoResult.Added =>
           journal.markDone(intent.key) match
             case PhotoJournalWriteResult.Recorded             => ()
             case PhotoJournalWriteResult.RecordFailed(reason) => log.error("mark photo write intent done", reason)
-        case AddPhotoResult.PlantMissing | _: AddPhotoResult.AddFailed => discardPartialContent(intent.key, intent.photoId)
+        case InsertPhotoResult.PlantMissing | _: InsertPhotoResult.AddFailed => discardPartialContent(intent.key, intent.photoId)
 
     // Metadata delete runs before content delete in the live path, so PhotoMissing here means the
     // delete already fully landed on a previous run; either way, calling it again is exactly what
     // finishes an interrupted removal, and is a no-op if it already completed.
     private def reconcileRemove(intent: PhotoWriteIntent.Remove): Unit =
       store.removePhoto(intent.photoId) match
-        case _: RemovePhotoResult.Removed | RemovePhotoResult.PhotoMissing =>
+        case _: DeletePhotoResult.Removed | DeletePhotoResult.PhotoMissing =>
           contentStore.delete(intent.photoId) match
             case PhotoWriteResult.Written             => discard(intent.key)
             case PhotoWriteResult.WriteFailed(reason) => log.error("recover photo removal content cleanup", reason)
-        case RemovePhotoResult.RemoveFailed(reason) => log.error("recover photo removal", reason)
+        case DeletePhotoResult.RemoveFailed(reason) => log.error("recover photo removal", reason)
 
     private def discardPartialContent(key: String, photoId: PhotoId): Unit =
       contentStore.delete(photoId) match

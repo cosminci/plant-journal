@@ -1,7 +1,7 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import cats.data.NonEmptyList
-import cats.syntax.either.*
 import cats.syntax.eq.*
 import com.augustnagro.magnum.*
 import gardening.domain.PlantId
@@ -25,19 +25,19 @@ object SqliteDormancyStore:
         val parsed = Try:
           rows.toVector.map: row =>
             DormancyPeriod(DormancyPeriodId(row.id), LocalDate.ofEpochDay(row.startedDay), row.maybeEndedDay.map(LocalDate.ofEpochDay))
-        parsed.toEither
-      catch case error: SqlException => error.asLeft
+        parsed.fold(ListDormancyPeriodsResult.ReadFailed.apply, ListDormancyPeriodsResult.Read.apply)
+      catch case error: SqlException => ListDormancyPeriodsResult.ReadFailed(error)
 
-    def insertPeriod(plant: PlantId, period: DormancyPeriod): InsertDormancyPeriodResult =
+    def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult =
       try
         val maybeEndedAt = period.maybeEndedAt.map(_.toEpochDay)
         val _            = transact(transactor):
           sql"""insert into dormancy_period (id, plant_id, started_day, ended_day)
                 values (${period.id.value}, ${plant.value}, ${period.startedAt.toEpochDay}, $maybeEndedAt)""".update.run()
-        ().asRight
-      catch case error: SqlException => error.asLeft
+        WriteDormancyResult.Written
+      catch case error: SqlException => WriteDormancyResult.WriteFailed(error)
 
-    def updatePeriods(plant: PlantId, periods: NonEmptyList[DormancyPeriod]): UpdateDormancyPeriodsResult =
+    def updatePeriods(plant: PlantId, periods: NonEmptyList[DormancyPeriod]): WriteDormancyResult =
       try
         transact(transactor):
           periods.toList.foreach: period =>
@@ -45,7 +45,6 @@ object SqliteDormancyStore:
             val count        = sql"""update dormancy_period set started_day = ${period.startedAt.toEpochDay}, ended_day = $maybeEndedAt
                          where id = ${period.id.value} and plant_id = ${plant.value}""".update.run()
             trust(Either.cond(test = count === 1, right = (), left = IllegalStateException(s"missing dormancy period ${period.id.value}")))
-        ().asRight
+        WriteDormancyResult.Written
       catch
-        case error: SqlException       => error.asLeft
-        case error: DatabaseCorruption => error.asLeft
+        case error @ (_: SqlException | _: DatabaseCorruption) => WriteDormancyResult.WriteFailed(error)

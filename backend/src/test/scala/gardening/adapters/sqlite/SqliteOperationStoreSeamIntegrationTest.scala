@@ -1,5 +1,7 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, OperationCompensationResult, EditOperationResult}
+import gardening.ports.PlantStore.{GetPlantResult, UpdatePlantResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.operations.*

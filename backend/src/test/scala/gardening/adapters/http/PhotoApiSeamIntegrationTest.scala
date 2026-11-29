@@ -1,5 +1,8 @@
 package gardening.adapters.http
 
+import gardening.ports.PhotoContentStore.PhotoReadResult
+import gardening.ports.PhotoStore.GetPhotosResult
+import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.usecases.PhotoManager

@@ -1,10 +1,11 @@
 package gardening.adapters.http
 
+import gardening.ports.PlantStore.{GetPlantsResult, ArchivedCountResult}
+import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
 import cats.syntax.either.*
 import cats.syntax.option.*
 import cats.data.NonEmptyList
 import gardening.domain.*
-import gardening.usecases.PlantAttentionMonitor
 import gardening.domain.plants.*
 import gardening.usecases.PlantManager
 import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
@@ -16,7 +17,6 @@ import sttp.tapir.Codec as TapirCodec
 import sttp.tapir.generic.auto.*
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.ServerEndpoint
-import scala.util.chaining.*
 
 import Codecs.given
 
@@ -89,7 +89,7 @@ object PlantApi:
   private[http] val publicEndpoints: List[AnyEndpoint] =
     List(createPlantEndpoint, getPlantsEndpoint, getArchivedCountEndpoint, patchPlantEndpoint, getDormancyEndpoint, patchDormancyEndpoint)
 
-  def serverEndpoints(using plants: PlantManager, attention: PlantAttentionMonitor): List[ServerEndpoint[Any, Identity]] =
+  def serverEndpoints(using plants: PlantManager): List[ServerEndpoint[Any, Identity]] =
     List(
       getDormancyEndpoint.handle: id =>
         plants.getDormancyHistory(PlantId(id)) match
@@ -103,7 +103,7 @@ object PlantApi:
           case DormancyPatchBody.End                   => DormancyEdit.End.some
           case DormancyPatchBody.CorrectDates(periods) => NonEmptyList.fromList(periods).map(DormancyEdit.CorrectDates.apply)
         maybeEdit.fold[EditDormancyResult](EditDormancyResult.InvalidDates)(edit => plants.editDormancy(PlantId(id), edit)) match
-          case EditDormancyResult.Edited(periods) => attention.refreshAll.pipe(_ => DormancyHistoryBody(periods).asRight)
+          case EditDormancyResult.Edited(periods) => DormancyHistoryBody(periods).asRight
           case EditDormancyResult.PlantMissing    => plantMissing.asLeft
           case EditDormancyResult.InvalidDates    => invalidDormancyDates.asLeft
           case _: EditDormancyResult.EditFailed   => dormancyEditFailed.asLeft,
@@ -128,16 +128,16 @@ object PlantApi:
         else
           patch match
             case Vector(PlantPatchOperation("replace", "/details/status", value)) if value.equals(Json.fromString("archived")) =>
-              plants.editPlant(PlantId(plantId), _.copy(status = PlantStatus.Archived)) match
-                case _: EditPlantResult.Edited     => attention.refreshAll.pipe(_ => ().asRight)
-                case EditPlantResult.PlantMissing  => plantMissing.asLeft
-                case EditPlantResult.PlantArchived => plantArchived.asLeft
-                case _                             => ApiError("plant could not be archived").asLeft
+              plants.archivePlant(PlantId(plantId)) match
+                case ArchivePlantResult.Archived         => ().asRight
+                case ArchivePlantResult.PlantMissing     => plantMissing.asLeft
+                case ArchivePlantResult.PlantArchived    => plantArchived.asLeft
+                case _: ArchivePlantResult.ArchiveFailed => ApiError("plant could not be archived").asLeft
             case Vector(PlantPatchOperation("replace", "/details", value)) =>
               value.as[PlantCreation] match
                 case Left(_)     => unsupportedPlantPatch.asLeft
                 case Right(edit) =>
-                  plants.editPlant(PlantId(plantId), _.copy(edit.species, edit.maybeNickname, edit.location, edit.substrate)) match
+                  plants.editPlant(PlantId(plantId), edit.species, edit.maybeNickname, edit.location, edit.substrate) match
                     case _: EditPlantResult.Edited            => ().asRight
                     case EditPlantResult.PlantMissing         => plantMissing.asLeft
                     case EditPlantResult.PlantArchived        => plantArchived.asLeft

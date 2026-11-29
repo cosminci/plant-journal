@@ -1,8 +1,9 @@
 package gardening.adapters.http
 
+import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult}
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
 import cats.syntax.option.*
 import gardening.domain.*
-import gardening.domain.pesticide.{AddPesticideResult, GetPesticidesResult, PesticideUpdateResult}
 import gardening.usecases.PesticideCatalog
 import io.circe.parser.parse
 import sttp.client3.testing.SttpBackendStub
@@ -41,12 +42,12 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should edit pesticides and reject invalid, missing, or archived identifiers"):
     val refs   = Refs()
-    val server = buildServer(refs, editResult = PesticideUpdateResult.Updated(pesticide))
+    val server = buildServer(refs, editResult = ChangePesticideResult.Updated(pesticide))
 
     val edited   = put(s"/pesticides/${pesticideId.value}", pesticideDataJson, server)
     val invalid  = put("/pesticides/not-a-uuid", pesticideDataJson, server)
     val missing  = put(s"/pesticides/${pesticideId.value}", pesticideDataJson, buildServer())
-    val archived = put(s"/pesticides/${pesticideId.value}", pesticideDataJson, buildServer(editResult = PesticideUpdateResult.PesticideArchived))
+    val archived = put(s"/pesticides/${pesticideId.value}", pesticideDataJson, buildServer(editResult = ChangePesticideResult.PesticideArchived))
 
     assertResponse(edited, StatusCode.Ok, pesticideJson)
     assertResponse(invalid, StatusCode.BadRequest, """{"message":"invalid pesticide id"}""")
@@ -67,7 +68,7 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should archive pesticides and reject unknown, already-archived, or invalid identifiers"):
     val refs   = Refs()
-    val server = buildServer(refs, archiveResult = PesticideUpdateResult.Updated(archivedPesticide))
+    val server = buildServer(refs, archiveResult = ChangePesticideResult.Updated(archivedPesticide))
 
     val archived        = post(s"/pesticides/${pesticideId.value}/archive", body = "", server)
     val invalid         = post("/pesticides/not-a-uuid/archive", body = "", server)
@@ -75,7 +76,7 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     val alreadyArchived = post(
       s"/pesticides/${pesticideId.value}/archive",
       body = "",
-      buildServer(archiveResult = PesticideUpdateResult.PesticideArchived)
+      buildServer(archiveResult = ChangePesticideResult.PesticideArchived)
     )
 
     assertResponse(archived, StatusCode.Ok, archivedPesticideJson)
@@ -89,8 +90,8 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     val server  = buildServer(
       readResult = GetPesticidesResult.ReadFailed(failure),
       addResult = AddPesticideResult.AddFailed(failure),
-      editResult = PesticideUpdateResult.UpdateFailed(failure),
-      archiveResult = PesticideUpdateResult.UpdateFailed(failure)
+      editResult = ChangePesticideResult.UpdateFailed(failure),
+      archiveResult = ChangePesticideResult.UpdateFailed(failure)
     )
 
     val listed   = get("/pesticides", server)
@@ -113,17 +114,17 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
       refs: Refs = Refs(),
       readResult: GetPesticidesResult = GetPesticidesResult.Read(Vector(pesticide)),
       addResult: AddPesticideResult = AddPesticideResult.Added(pesticide),
-      editResult: PesticideUpdateResult = PesticideUpdateResult.PesticideMissing,
-      archiveResult: PesticideUpdateResult = PesticideUpdateResult.PesticideMissing
+      editResult: ChangePesticideResult = ChangePesticideResult.PesticideMissing,
+      archiveResult: ChangePesticideResult = ChangePesticideResult.PesticideMissing
   ) =
     val catalog = new PesticideCatalog:
       override def warmDisplayNames(): Unit                              = ()
       override def getPesticides: GetPesticidesResult                    = readResult
       override def addPesticide(data: PesticideData): AddPesticideResult =
         refs.added.updateAndGet(_ :+ data).pipe(_ => addResult)
-      override def editPesticide(id: PesticideId, data: PesticideData): PesticideUpdateResult =
+      override def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult =
         refs.edited.updateAndGet(_ :+ (id -> data)).pipe(_ => editResult)
-      override def archivePesticide(id: PesticideId): PesticideUpdateResult =
+      override def archivePesticide(id: PesticideId): ChangePesticideResult =
         refs.archived.updateAndGet(_ :+ id).pipe(_ => archiveResult)
     TapirStubInterpreter(SttpBackendStub.synchronous)
       .whenServerEndpointsRunLogic(PesticideApi.serverEndpoints(using catalog))

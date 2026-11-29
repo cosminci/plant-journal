@@ -1,9 +1,9 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
 import cats.syntax.option.*
 import com.augustnagro.magnum.Transactor
 import gardening.domain.*
-import gardening.domain.pesticide.{AddPesticideResult, GetPesticideResult, GetPesticidesResult, UpdatePesticideResult}
 import gardening.ports.PesticideStore
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import org.flywaydb.core.Flyway

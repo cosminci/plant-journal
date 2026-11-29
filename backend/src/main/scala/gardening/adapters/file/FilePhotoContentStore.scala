@@ -1,5 +1,6 @@
 package gardening.adapters.file
 
+import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
 import gardening.domain.plants.*
 import gardening.ports.PhotoContentStore
 import scodec.bits.ByteVector

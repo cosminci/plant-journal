@@ -1,10 +1,11 @@
 package gardening.adapters.http
 
+import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
+import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
 import gardening.domain.*
-import gardening.domain.substrate.{AddSubstrateComponentResult, DeleteSubstrateMixResult, GetSubstrateComponentsResult, GetSubstrateMixesResult, SubstrateComponentUpdateResult}
-import gardening.usecases.{AddSubstrateMixResult, SubstrateCatalog}
+import gardening.usecases.SubstrateCatalog
 import io.circe.parser.parse
 import sttp.client3.testing.SttpBackendStub
 import sttp.client3.{Response, SttpBackend, basicRequest}
@@ -54,13 +55,13 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should edit substrate components and reject invalid, missing, or archived identifiers"):
     val refs   = Refs()
-    val server = buildServer(refs, editResult = SubstrateComponentUpdateResult.Updated(component))
+    val server = buildServer(refs, editResult = ChangeSubstrateComponentResult.Updated(component))
     val url    = s"/substrates/components/${componentId.value}"
 
     val edited   = put(url, componentDataJson, server)
     val invalid  = put("/substrates/components/not-a-uuid", componentDataJson, server)
     val missing  = put(url, componentDataJson, buildServer())
-    val archived = put(url, componentDataJson, buildServer(editResult = SubstrateComponentUpdateResult.ComponentArchived))
+    val archived = put(url, componentDataJson, buildServer(editResult = ChangeSubstrateComponentResult.ComponentArchived))
 
     assertResponse(edited, StatusCode.Ok, componentJson)
     assertResponse(invalid, StatusCode.BadRequest, """{"message":"invalid substrate component id"}""")
@@ -70,13 +71,13 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should archive substrate components and reject unknown, already-archived, or invalid identifiers"):
     val refs   = Refs()
-    val server = buildServer(refs, archiveResult = SubstrateComponentUpdateResult.Updated(archivedComponent))
+    val server = buildServer(refs, archiveResult = ChangeSubstrateComponentResult.Updated(archivedComponent))
     val url    = s"/substrates/components/${componentId.value}/archive"
 
     val archived        = post(url, body = "", server)
     val invalid         = post("/substrates/components/not-a-uuid/archive", body = "", server)
     val missing         = post(url, body = "", buildServer())
-    val alreadyArchived = post(url, body = "", buildServer(archiveResult = SubstrateComponentUpdateResult.ComponentArchived))
+    val alreadyArchived = post(url, body = "", buildServer(archiveResult = ChangeSubstrateComponentResult.ComponentArchived))
 
     assertResponse(archived, StatusCode.Ok, archivedComponentJson)
     assertResponse(invalid, StatusCode.BadRequest, """{"message":"invalid substrate component id"}""")
@@ -89,8 +90,8 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     val server  = buildServer(
       readResult = GetSubstrateComponentsResult.ReadFailed(failure),
       addResult = AddSubstrateComponentResult.AddFailed(failure),
-      editResult = SubstrateComponentUpdateResult.UpdateFailed(failure),
-      archiveResult = SubstrateComponentUpdateResult.UpdateFailed(failure)
+      editResult = ChangeSubstrateComponentResult.UpdateFailed(failure),
+      archiveResult = ChangeSubstrateComponentResult.UpdateFailed(failure)
     )
 
     val listed   = get("/substrates/components", server)
@@ -164,8 +165,8 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
       refs: Refs = Refs(),
       readResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.Read(Vector(component)),
       addResult: AddSubstrateComponentResult = AddSubstrateComponentResult.Added(component),
-      editResult: SubstrateComponentUpdateResult = SubstrateComponentUpdateResult.ComponentMissing,
-      archiveResult: SubstrateComponentUpdateResult = SubstrateComponentUpdateResult.ComponentMissing,
+      editResult: ChangeSubstrateComponentResult = ChangeSubstrateComponentResult.ComponentMissing,
+      archiveResult: ChangeSubstrateComponentResult = ChangeSubstrateComponentResult.ComponentMissing,
       mixReadResult: GetSubstrateMixesResult = GetSubstrateMixesResult.Read(Vector(mix)),
       mixAddResult: AddSubstrateMixResult = AddSubstrateMixResult.Added(mix),
       mixDeleteResult: DeleteSubstrateMixResult = DeleteSubstrateMixResult.Deleted
@@ -175,9 +176,9 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
       override def getSubstrateComponents: GetSubstrateComponentsResult                             = readResult
       override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
         refs.addedComponents.updateAndGet(_ :+ data).pipe(_ => addResult)
-      override def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): SubstrateComponentUpdateResult =
+      override def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult =
         refs.editedComponents.updateAndGet(_ :+ (id -> data)).pipe(_ => editResult)
-      override def archiveSubstrateComponent(id: SubstrateComponentId): SubstrateComponentUpdateResult =
+      override def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult =
         refs.archivedComponents.updateAndGet(_ :+ id).pipe(_ => archiveResult)
       override def getSubstrateMixes: GetSubstrateMixesResult = mixReadResult
       override def addSubstrateMix(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate): AddSubstrateMixResult =

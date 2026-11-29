@@ -1,9 +1,10 @@
 package gardening.adapters.http
 
+import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
+import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
 import cats.syntax.either.*
 import gardening.domain.*
-import gardening.domain.substrate.{AddSubstrateComponentResult, DeleteSubstrateMixResult, GetSubstrateComponentsResult, GetSubstrateMixesResult, SubstrateComponentUpdateResult}
-import gardening.usecases.{AddSubstrateMixResult, SubstrateCatalog}
+import gardening.usecases.SubstrateCatalog
 import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
 import io.circe.{Codec, Decoder, Encoder}
 import sttp.model.StatusCode
@@ -86,17 +87,17 @@ object SubstrateApi:
       editCompEndpoint.handle: (encodedId, data) =>
         SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
           catalog.editSubstrateComponent(id, data) match
-            case SubstrateComponentUpdateResult.Updated(component) => component.asRight
-            case SubstrateComponentUpdateResult.ComponentMissing   => componentMissing.asLeft
-            case SubstrateComponentUpdateResult.ComponentArchived  => componentArchived.asLeft
-            case _: SubstrateComponentUpdateResult.UpdateFailed    => componentWriteFailed.asLeft,
+            case ChangeSubstrateComponentResult.Updated(component) => component.asRight
+            case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
+            case ChangeSubstrateComponentResult.ComponentArchived  => componentArchived.asLeft
+            case _: ChangeSubstrateComponentResult.UpdateFailed    => componentWriteFailed.asLeft,
       archiveCompEndpoint.handle: encodedId =>
         SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
           catalog.archiveSubstrateComponent(id) match
-            case SubstrateComponentUpdateResult.Updated(component) => component.asRight
-            case SubstrateComponentUpdateResult.ComponentMissing   => componentMissing.asLeft
-            case SubstrateComponentUpdateResult.ComponentArchived  => alreadyArchived.asLeft
-            case _: SubstrateComponentUpdateResult.UpdateFailed    => archiveFailed.asLeft,
+            case ChangeSubstrateComponentResult.Updated(component) => component.asRight
+            case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
+            case ChangeSubstrateComponentResult.ComponentArchived  => alreadyArchived.asLeft
+            case _: ChangeSubstrateComponentResult.UpdateFailed    => archiveFailed.asLeft,
       getMixesEndpoint.handle: _ =>
         catalog.getSubstrateMixes match
           case GetSubstrateMixesResult.Read(mixes)   => mixes.asRight

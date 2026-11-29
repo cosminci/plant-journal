@@ -1,12 +1,15 @@
 package gardening.usecases
 
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, OperationCompensationResult, EditOperationResult, InvalidOperationReferences}
+import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
+import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
+import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
+import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.option.*
 import gardening.domain.*
-import gardening.domain.pesticide.{AddPesticideResult, GetPesticideResult, GetPesticidesResult, UpdatePesticideResult}
 import gardening.domain.operations.*
 import gardening.ports.{PesticideStore, OperationStore, PlantStore, OperationLedgerMetricsApi}
 import gardening.domain.plants.*
-import gardening.domain.substrate.{AddSubstrateComponentResult, DeleteSubstrateMixResult, GetSubstrateComponentResult, GetSubstrateComponentsResult, GetSubstrateMixesResult, SaveSubstrateMixResult, UpdateSubstrateComponentResult}
 import gardening.ports.SubstrateStore
 import gardening.capabilities.{IdGenerator, PlantUpdateLock, TestImplicits}
 import io.github.iltotore.iron.*
@@ -287,8 +290,8 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val editedResult = buildLedger(refs, getOperationResult = getOperationResult, editRepotResult = edited).editOperation(operation.id, repot)
     val failedResult = buildLedger(refs, getOperationResult = getOperationResult, editRepotResult = editFailed).editOperation(operation.id, repot)
 
-    assertEquals(editedResult, edited)
-    assertEquals(failedResult, editFailed)
+    assertEquals(editedResult, EditOperationResult.Edited(existingRepot))
+    assertEquals(failedResult, EditOperationResult.EditFailed(cause))
     assertEquals(refs.updatedOperations.get(), Vector.empty)
     assertEquals(refs.editedRepots.get().size, 2)
 

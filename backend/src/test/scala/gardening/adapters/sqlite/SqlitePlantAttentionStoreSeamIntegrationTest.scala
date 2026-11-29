@@ -1,5 +1,9 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.ports.OperationStore.AddOperationResult
+import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantStore.UpdatePlantResult
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
@@ -27,7 +31,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
 
   test("should return no attention samples when none have been seeded"):
     Using.resource(storeResource): resource =>
-      assertEquals(resource.plantStore.listActivePlants(), Right(Vector.empty))
+      assertEquals(resource.plantStore.listActivePlants(), ListAttentionPlantsResult.Read(Vector.empty))
 
   test("should read bounded watering dates for every active plant"):
     Using.resource(storeResource): resource =>
@@ -57,11 +61,11 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       assertEquals(logged, operations.map(operation => AddOperationResult.Logged(operation.id)))
       assertEquals(archived, UpdatePlantResult.Updated)
       val active = Vector(firstPlantId, secondPlantId, PlantId("no-waterings")).map(AttentionPlant(_, SqliteHelpers.registeredAt))
-      assertEquals(plantStore.listActivePlants(), Right(active))
-      assertEquals(plantStore.readWaterings(firstPlantId, unbounded, 20), Right(firstWateringHistory))
-      assertEquals(plantStore.readWaterings(secondPlantId, unbounded, 20), Right(secondWateringHistory))
+      assertEquals(plantStore.listActivePlants(), ListAttentionPlantsResult.Read(active))
+      assertEquals(plantStore.readWaterings(firstPlantId, unbounded, 20), ReadWateringsResult.Read(firstWateringHistory))
+      assertEquals(plantStore.readWaterings(secondPlantId, unbounded, 20), ReadWateringsResult.Read(secondWateringHistory))
       val bounded = plantStore.readWaterings(firstPlantId, WateringWindow(Some(date.plusSeconds(3)), Some(date.plusSeconds(5))), 20)
-      assertEquals(bounded, Right(Vector(date.plusSeconds(4), date.plusSeconds(3))))
+      assertEquals(bounded, ReadWateringsResult.Read(Vector(date.plusSeconds(4), date.plusSeconds(3))))
 
   test("should report malformed watering dates through the attention read"):
     Using.resource(storeResource): resource =>
@@ -76,7 +80,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
 
       assertEquals(logged, AddOperationResult.Logged(watering.id))
       actual match
-        case Left(reason) =>
+        case ReadWateringsResult.ReadFailed(reason) =>
           assertEquals(reason.getMessage, "invalid stored operation date: today")
         case other => fail(s"expected ReadFailed, got $other")
 
@@ -87,7 +91,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "archived", status = PlantStatus.Archived)
       execute(dataSource, "update plant set substrate = '[]' where id = ?", "archived")
 
-      assertEquals(plantStore.listActivePlants(), Right(Vector.empty))
+      assertEquals(plantStore.listActivePlants(), ListAttentionPlantsResult.Read(Vector.empty))
 
   test("stores periods by plant and rolls back a correction batch when an ID is not found"):
     Using.resource(storeResource): resource =>
@@ -97,19 +101,23 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       val plant    = PlantId("p1")
       val period   = DormancyPeriod(DormancyPeriodId("winter"), java.time.LocalDate.of(2026, 1, 1), maybeEndedAt = None)
       val closed   = period.copy(maybeEndedAt = Some(period.startedAt.plusDays(1)))
-      assertEquals(dormancy.insertPeriod(plant, period), Right(()))
-      assert(dormancy.insertPeriod(plant, period).isLeft)
-      assertEquals(dormancy.listPeriods(plant), Right(Vector(period)))
-      assertEquals(dormancy.listPeriods(PlantId("p2")), Right(Vector.empty))
+      assertEquals(dormancy.insertPeriod(plant, period), WriteDormancyResult.Written)
+      dormancy.insertPeriod(plant, period) match
+        case WriteDormancyResult.WriteFailed(_) => ()
+        case other                              => fail(s"expected WriteFailed, got $other")
+      assertEquals(dormancy.listPeriods(plant), ListDormancyPeriodsResult.Read(Vector(period)))
+      assertEquals(dormancy.listPeriods(PlantId("p2")), ListDormancyPeriodsResult.Read(Vector.empty))
       val wrongId = closed.copy(id = DormancyPeriodId("wrong"))
-      assert(dormancy.updatePeriods(plant, cats.data.NonEmptyList.of(closed, wrongId)).isLeft)
-      assertEquals(dormancy.listPeriods(plant), Right(Vector(period)))
-      assertEquals(dormancy.updatePeriods(plant, cats.data.NonEmptyList.one(closed)), Right(()))
-      assertEquals(dormancy.listPeriods(plant), Right(Vector(closed)))
+      dormancy.updatePeriods(plant, cats.data.NonEmptyList.of(closed, wrongId)) match
+        case WriteDormancyResult.WriteFailed(_) => ()
+        case other                              => fail(s"expected WriteFailed, got $other")
+      assertEquals(dormancy.listPeriods(plant), ListDormancyPeriodsResult.Read(Vector(period)))
+      assertEquals(dormancy.updatePeriods(plant, cats.data.NonEmptyList.one(closed)), WriteDormancyResult.Written)
+      assertEquals(dormancy.listPeriods(plant), ListDormancyPeriodsResult.Read(Vector(closed)))
       val otherPlant = PlantId("p2")
       val historical = closed.copy(id = DormancyPeriodId("previous-winter"))
-      assertEquals(dormancy.insertPeriod(otherPlant, historical), Right(()))
-      assertEquals(dormancy.listPeriods(otherPlant), Right(Vector(historical)))
+      assertEquals(dormancy.insertPeriod(otherPlant, historical), WriteDormancyResult.Written)
+      assertEquals(dormancy.listPeriods(otherPlant), ListDormancyPeriodsResult.Read(Vector(historical)))
 
   test("migrates existing periods to UTC dates without changing IDs or closing open periods"):
     Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
@@ -133,7 +141,16 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
         DormancyPeriod(DormancyPeriodId("open"), end, maybeEndedAt = None)
       )
       val migrated = SqliteDormancyStore.make(connection.transactor).listPeriods(plant)
-      assertEquals(migrated, Right(expected))
+      assertEquals(migrated, ListDormancyPeriodsResult.Read(expected))
+
+  test("should report a stored dormancy day outside the supported date range"):
+    Using.resource(storeResource): resource =>
+      val plant = PlantId("p1")
+      seedPlant(resource.dataSource, id = plant.value)
+      execute(resource.dataSource, "insert into dormancy_period values (?, ?, ?, null)", "winter", plant.value, Long.MaxValue.toString)
+      SqliteDormancyStore.make(resource.connection.transactor).listPeriods(plant) match
+        case ListDormancyPeriodsResult.ReadFailed(_: java.time.DateTimeException) => ()
+        case other                                                                => fail(s"expected failed date conversion, got $other")
 
   test("reports an incomplete backfill and unavailable tables"):
     Using.resource(storeResource): resource =>
@@ -142,16 +159,26 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       val dormancy = SqliteDormancyStore.make(resource.connection.transactor)
       seedPlant(source, id = plant.value)
       execute(source, "update plant set registered_at = null where id = ?", plant.value)
-      assertEquals(resource.plantStore.listActivePlants().left.map(_.getMessage), Left("missing plant registration timestamp"))
+      resource.plantStore.listActivePlants() match
+        case ListAttentionPlantsResult.ReadFailed(reason) => assertEquals(reason.getMessage, "missing plant registration timestamp")
+        case other                                        => fail(s"expected ReadFailed, got $other")
       execute(source, "drop table dormancy_period")
-      assert(dormancy.listPeriods(plant).isLeft)
+      dormancy.listPeriods(plant) match
+        case ListDormancyPeriodsResult.ReadFailed(_) => ()
+        case other                                   => fail(s"expected ReadFailed, got $other")
       val period = DormancyPeriod(DormancyPeriodId("winter"), java.time.LocalDate.of(2026, 1, 1), maybeEndedAt = None)
-      assert(dormancy.updatePeriods(plant, cats.data.NonEmptyList.one(period)).isLeft)
+      dormancy.updatePeriods(plant, cats.data.NonEmptyList.one(period)) match
+        case WriteDormancyResult.WriteFailed(_) => ()
+        case other                              => fail(s"expected WriteFailed, got $other")
       execute(source, "drop table operation")
-      assert(resource.plantStore.readWaterings(plant, unbounded, 20).isLeft)
+      resource.plantStore.readWaterings(plant, unbounded, 20) match
+        case ReadWateringsResult.ReadFailed(_) => ()
+        case other                             => fail(s"expected ReadFailed, got $other")
       execute(source, "drop table plant_photo")
       execute(source, "drop table plant")
-      assert(resource.plantStore.listActivePlants().isLeft)
+      resource.plantStore.listActivePlants() match
+        case ListAttentionPlantsResult.ReadFailed(_) => ()
+        case other                                   => fail(s"expected ReadFailed, got $other")
 
   test("startup requires both registration dates and watering flags to be backfilled"):
     Using.resource(storeResource): resource =>

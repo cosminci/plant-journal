@@ -1,10 +1,10 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
 import com.augustnagro.magnum.Transactor
 import gardening.domain.*
-import gardening.domain.substrate.{AddSubstrateComponentResult, DeleteSubstrateMixResult, GetSubstrateComponentResult, GetSubstrateComponentsResult, GetSubstrateMixesResult, SaveSubstrateMixResult, UpdateSubstrateComponentResult}
 import gardening.ports.SubstrateStore
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import org.flywaydb.core.Flyway

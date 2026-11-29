@@ -1,5 +1,9 @@
 package gardening.usecases
 
+import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
+import gardening.ports.PhotoStore.GetPhotosResult
+import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
+import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
@@ -113,7 +117,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should clean up and discard when finishing a landed add finds the plant now missing"):
     val refs = Refs()
 
-    buildRecovery(refs, listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)), addPhotoResult = AddPhotoResult.PlantMissing).reconcile()
+    buildRecovery(refs, listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)), addPhotoResult = InsertPhotoResult.PlantMissing).reconcile()
 
     assertEquals(refs.deletedContentIds.get(), Vector(photoId))
     assertEquals(refs.discardedKeys.get(), Vector(key))
@@ -125,7 +129,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     buildRecovery(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
-      addPhotoResult = AddPhotoResult.AddFailed(RuntimeException("store down"))
+      addPhotoResult = InsertPhotoResult.AddFailed(RuntimeException("store down"))
     ).reconcile()
 
     assertEquals(refs.deletedContentIds.get(), Vector(photoId))
@@ -137,7 +141,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     buildRecovery(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingRemove)),
-      removePhotoResult = RemovePhotoResult.Removed(photo)
+      removePhotoResult = DeletePhotoResult.Removed(photo)
     ).reconcile()
 
     assertEquals(refs.removedPhotoIds.get(), Vector(photoId))
@@ -150,7 +154,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     buildRecovery(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingRemove)),
-      removePhotoResult = RemovePhotoResult.PhotoMissing
+      removePhotoResult = DeletePhotoResult.PhotoMissing
     ).reconcile()
 
     assertEquals(refs.deletedContentIds.get(), Vector(photoId))
@@ -162,7 +166,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     buildRecovery(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingRemove)),
-      removePhotoResult = RemovePhotoResult.RemoveFailed(RuntimeException("store down"))
+      removePhotoResult = DeletePhotoResult.RemoveFailed(RuntimeException("store down"))
     ).reconcile()
 
     assertEquals(refs.deletedContentIds.get(), Vector.empty)
@@ -174,7 +178,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     buildRecovery(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingRemove)),
-      removePhotoResult = RemovePhotoResult.Removed(photo),
+      removePhotoResult = DeletePhotoResult.Removed(photo),
       deleteContentResult = PhotoWriteResult.WriteFailed(RuntimeException("disk full"))
     ).reconcile()
 
@@ -206,8 +210,8 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   private def buildRecovery(
       refs: Refs,
       listResult: PhotoJournalListResult,
-      addPhotoResult: AddPhotoResult = AddPhotoResult.Added(photo),
-      removePhotoResult: RemovePhotoResult = RemovePhotoResult.Removed(photo),
+      addPhotoResult: InsertPhotoResult = InsertPhotoResult.Added(photo),
+      removePhotoResult: DeletePhotoResult = DeletePhotoResult.Removed(photo),
       getOriginalResult: PhotoReadResult = PhotoReadResult.Read(photoContent),
       getThumbnailResult: PhotoReadResult = PhotoReadResult.Read(expectedThumbnail),
       deleteContentResult: PhotoWriteResult = PhotoWriteResult.Written,
@@ -215,8 +219,8 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
       discardResult: PhotoJournalWriteResult = PhotoJournalWriteResult.Recorded
   ) =
     val store = new PhotoStore:
-      override def addPhoto(photo: PlantPhoto): AddPhotoResult    = refs.addedPhotos.updateAndGet(_ :+ photo).pipe(_ => addPhotoResult)
-      override def removePhoto(photo: PhotoId): RemovePhotoResult =
+      override def addPhoto(photo: PlantPhoto): InsertPhotoResult = refs.addedPhotos.updateAndGet(_ :+ photo).pipe(_ => addPhotoResult)
+      override def removePhoto(photo: PhotoId): DeletePhotoResult =
         refs.removedPhotoIds.updateAndGet(_ :+ photo).pipe(_ => removePhotoResult)
       override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
         GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false))

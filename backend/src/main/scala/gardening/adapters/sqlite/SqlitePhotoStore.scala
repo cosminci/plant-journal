@@ -1,5 +1,7 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.PhotoStore.GetPhotosResult
+import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
@@ -17,28 +19,29 @@ object SqlitePhotoStore:
 
   private class LiveSqlitePhotoStore(transactor: Transactor) extends PhotoStore:
 
-    override def addPhoto(photo: PlantPhoto): AddPhotoResult =
+    override def addPhoto(photo: PlantPhoto): InsertPhotoResult =
       try
         transact(transactor):
           sql"""insert into plant_photo (id, plant_id, captured_at)
                 values (${photo.id.value.toString}, ${photo.plantId.value}, ${sqliteInstant.format(photo.capturedAt)})""".update.run()
-        AddPhotoResult.Added(photo)
+        InsertPhotoResult.Added(photo)
       catch
         case error: SqlException =>
           error.getCause match
-            case sqlite: SQLiteException if sqlite.getResultCode.equals(SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) => AddPhotoResult.PlantMissing
-            case _ => AddPhotoResult.AddFailed(error)
+            case sqlite: SQLiteException if sqlite.getResultCode.equals(SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) =>
+              InsertPhotoResult.PlantMissing
+            case _ => InsertPhotoResult.AddFailed(error)
 
-    override def removePhoto(photo: PhotoId): RemovePhotoResult =
+    override def removePhoto(photo: PhotoId): DeletePhotoResult =
       try
         transact(transactor):
           val query = sql"delete from plant_photo where id = ${photo.value.toString} returning id, plant_id, captured_at"
           query.query[PlantPhotoRow].run().headOption match
-            case None      => RemovePhotoResult.PhotoMissing
-            case Some(row) => RemovePhotoResult.Removed(trust(toPhoto(row)))
+            case None      => DeletePhotoResult.PhotoMissing
+            case Some(row) => DeletePhotoResult.Removed(trust(toPhoto(row)))
       catch
-        case error: SqlException       => RemovePhotoResult.RemoveFailed(error)
-        case error: DatabaseCorruption => RemovePhotoResult.RemoveFailed(error)
+        case error: SqlException       => DeletePhotoResult.RemoveFailed(error)
+        case error: DatabaseCorruption => DeletePhotoResult.RemoveFailed(error)
 
     override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
       try

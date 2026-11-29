@@ -1,8 +1,9 @@
 package gardening.usecases
 
+import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
 import cats.syntax.option.*
 import gardening.domain.*
-import gardening.domain.pesticide.*
 import gardening.ports.{PesticideStore, PesticideCatalogMetricsApi}
 import gardening.capabilities.{IdGenerator, TestImplicits}
 
@@ -28,8 +29,8 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(readResult, GetPesticidesResult.Read(Vector(pesticide)))
     assertEquals(addResult, AddPesticideResult.Added(pesticide))
-    assertEquals(editResult, PesticideUpdateResult.PesticideMissing)
-    assertEquals(archiveResult, PesticideUpdateResult.PesticideMissing)
+    assertEquals(editResult, ChangePesticideResult.PesticideMissing)
+    assertEquals(archiveResult, ChangePesticideResult.PesticideMissing)
     assertEquals(refs.added.get(), Vector(pesticide))
     assertEquals(refs.updated.get(), Vector.empty)
 
@@ -37,14 +38,14 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val refs       = Refs()
     val editResult = buildCatalog(refs, getResult = GetPesticideResult.Read(pesticide)).editPesticide(pesticideId, pesticideData)
 
-    assertEquals(editResult, PesticideUpdateResult.Updated(pesticide))
+    assertEquals(editResult, ChangePesticideResult.Updated(pesticide))
     assertEquals(refs.updated.get(), Vector(pesticide))
 
   test("should archive an active pesticide"):
     val refs          = Refs()
     val archiveResult = buildCatalog(refs, getResult = GetPesticideResult.Read(pesticide)).archivePesticide(pesticideId)
 
-    assertEquals(archiveResult, PesticideUpdateResult.Updated(archived))
+    assertEquals(archiveResult, ChangePesticideResult.Updated(archived))
     assertEquals(refs.updated.get(), Vector(archived))
 
   test("should reject editing or re-archiving an already-archived pesticide without writing"):
@@ -53,8 +54,8 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val editResult    = catalog.editPesticide(pesticideId, pesticideData)
     val archiveResult = catalog.archivePesticide(pesticideId)
 
-    assertEquals(editResult, PesticideUpdateResult.PesticideArchived)
-    assertEquals(archiveResult, PesticideUpdateResult.PesticideArchived)
+    assertEquals(editResult, ChangePesticideResult.PesticideArchived)
+    assertEquals(archiveResult, ChangePesticideResult.PesticideArchived)
     assertEquals(refs.updated.get(), Vector.empty)
 
   test("should preserve pesticide catalog failures"):
@@ -77,10 +78,10 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(readResult, GetPesticidesResult.ReadFailed(readFailure))
     assertEquals(addResult, AddPesticideResult.AddFailed(readFailure))
-    assertEquals(editResult, PesticideUpdateResult.UpdateFailed(readFailure))
-    assertEquals(archiveResult, PesticideUpdateResult.UpdateFailed(readFailure))
-    assertEquals(writeFailingEdit, PesticideUpdateResult.UpdateFailed(writeFailure))
-    assertEquals(writeFailingArchive, PesticideUpdateResult.UpdateFailed(writeFailure))
+    assertEquals(editResult, ChangePesticideResult.UpdateFailed(readFailure))
+    assertEquals(archiveResult, ChangePesticideResult.UpdateFailed(readFailure))
+    assertEquals(writeFailingEdit, ChangePesticideResult.UpdateFailed(writeFailure))
+    assertEquals(writeFailingArchive, ChangePesticideResult.UpdateFailed(writeFailure))
 
   test("should hydrate display names from the store at startup and surface read failures"):
     val refs    = Refs()

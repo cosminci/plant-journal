@@ -1,5 +1,7 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.PhotoStore.GetPhotosResult
+import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoStore
@@ -27,10 +29,10 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val readOnlyStore = SqlitePhotoStore.make(Transactor(dataSource, connectionConfig = makeReadOnly))
 
       readOnlyStore.addPhoto(PlantPhoto(photoId, PlantId("p1"), date)) match
-        case AddPhotoResult.AddFailed(_) => ()
-        case other                       => fail(s"expected AddFailed, got $other")
+        case InsertPhotoResult.AddFailed(_) => ()
+        case other                          => fail(s"expected AddFailed, got $other")
       readOnlyStore.removePhoto(photoId) match
-        case RemovePhotoResult.RemoveFailed(_) => ()
+        case DeletePhotoResult.RemoveFailed(_) => ()
         case other                             => fail(s"expected RemoveFailed, got $other")
 
   test("should return a read failure when the schema is unavailable"):
@@ -50,7 +52,7 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val addResult = photoStore.addPhoto(photo)
       val getResult = photoStore.getPhotos(PlantId("p1"), fullPhotoWindow)
 
-      assertEquals(addResult, AddPhotoResult.Added(photo))
+      assertEquals(addResult, InsertPhotoResult.Added(photo))
       assertEquals(getResult, GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
 
   test("should return PlantMissing when adding a photo for an unknown plant"):
@@ -58,7 +60,7 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val photoStore = resource.photoStore
       val photo      = PlantPhoto(photoId, PlantId("no-such-plant"), date)
 
-      assertEquals(photoStore.addPhoto(photo), AddPhotoResult.PlantMissing)
+      assertEquals(photoStore.addPhoto(photo), InsertPhotoResult.PlantMissing)
 
   test("should remove a photo and return the removed record"):
     Using.resource(storeResource): resource =>
@@ -71,13 +73,13 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val removed   = photoStore.removePhoto(photoId)
       val afterList = photoStore.getPhotos(PlantId("p1"), fullPhotoWindow)
 
-      assertEquals(added, AddPhotoResult.Added(photo))
-      assertEquals(removed, RemovePhotoResult.Removed(photo))
+      assertEquals(added, InsertPhotoResult.Added(photo))
+      assertEquals(removed, DeletePhotoResult.Removed(photo))
       assertEquals(afterList, GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
 
   test("should return PhotoMissing when removing an unknown photo"):
     Using.resource(storeResource): resource =>
-      assertEquals(resource.photoStore.removePhoto(photoId), RemovePhotoResult.PhotoMissing)
+      assertEquals(resource.photoStore.removePhoto(photoId), DeletePhotoResult.PhotoMissing)
 
   test("should page photos by captured_at descending with an id tie-breaker"):
     Using.resource(storeResource): resource =>
@@ -107,13 +109,13 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val added = photoStore.addPhoto(photo)
       execute(dataSource, "update plant_photo set captured_at = ? where id = ?", "not-an-instant", photoId.value.toString)
 
-      assertEquals(added, AddPhotoResult.Added(photo))
+      assertEquals(added, InsertPhotoResult.Added(photo))
       photoStore.getPhotos(PlantId("p1"), fullPhotoWindow) match
         case GetPhotosResult.ReadFailed(DatabaseCorruption(reason)) =>
           assertEquals(reason.getMessage, "invalid stored photo capturedAt: not-an-instant")
         case other => fail(s"expected ReadFailed(DatabaseCorruption), got $other")
       photoStore.removePhoto(photoId) match
-        case RemovePhotoResult.RemoveFailed(DatabaseCorruption(reason)) =>
+        case DeletePhotoResult.RemoveFailed(DatabaseCorruption(reason)) =>
           assertEquals(reason.getMessage, "invalid stored photo capturedAt: not-an-instant")
         case other => fail(s"expected RemoveFailed(DatabaseCorruption), got $other")
 

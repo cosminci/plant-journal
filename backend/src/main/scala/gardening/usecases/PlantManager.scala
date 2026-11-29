@@ -1,12 +1,15 @@
 package gardening.usecases
 
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
+import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
+import PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
 import cats.data.NonEmptyList
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.domain.substrate.GetSubstrateComponentsResult
 import gardening.ports.{DormancyStore, PlantStore, PlantManagerMetricsApi, SubstrateStore}
 import gardening.capabilities.{Clock, IdGenerator, PlantUpdateLock, Logger}
 import monocle.syntax.all.*
@@ -20,12 +23,42 @@ trait PlantManager:
   def createPlant(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult
   def getPlants(status: PlantStatus): GetPlantsResult
   def getArchivedCount: ArchivedCountResult
-  def editPlant(plant: PlantId, revise: PlantDetails => PlantDetails): EditPlantResult
+  def editPlant(plant: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): EditPlantResult
+  def archivePlant(plant: PlantId): ArchivePlantResult
   def warmDisplayNames(): Unit
   def getDormancyHistory(plant: PlantId): GetDormancyHistoryResult
   def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult
 
 object PlantManager:
+
+  enum ArchivePlantResult:
+    case Archived
+    case PlantMissing, PlantArchived
+    case ArchiveFailed(reason: Throwable)
+
+  enum CreatePlantResult:
+    case Created(plant: Plant)
+    case UnknownComponent
+    case CatalogReadFailed(reason: Throwable)
+    case CreateFailed(reason: Throwable)
+
+  enum EditPlantResult:
+    case Edited(plant: Plant)
+    case PlantMissing
+    case PlantArchived
+    case UnknownComponent
+    case CatalogReadFailed(reason: Throwable)
+    case EditFailed(reason: Throwable)
+
+  enum GetDormancyHistoryResult:
+    case Read(periods: Vector[DormancyPeriod])
+    case PlantMissing
+    case ReadFailed(reason: Throwable)
+
+  enum EditDormancyResult:
+    case Edited(periods: Vector[DormancyPeriod])
+    case PlantMissing, InvalidDates
+    case EditFailed(reason: Throwable)
 
   def make(using
       store: PlantStore^,
@@ -33,20 +66,22 @@ object PlantManager:
       substrateStore: SubstrateStore^,
       idGen: IdGenerator^,
       clock: Clock^,
-      lock: PlantUpdateLock^
+      lock: PlantUpdateLock^,
+      refreshAttention: () => Unit
   )(using
       log: Logger^,
       metrics: PlantManagerMetricsApi^
-  ): PlantManager^{store, dormancy, substrateStore, idGen, clock, lock, log, metrics} =
+  ): PlantManager^{store, dormancy, substrateStore, idGen, clock, lock, refreshAttention, log, metrics} =
     new LivePlantManager
 
-  private class LivePlantManager(using
+  final private class LivePlantManager(using
       store: PlantStore^,
       dormancy: DormancyStore^,
       substrateStore: SubstrateStore^,
       idGen: IdGenerator^,
       clock: Clock^,
-      lock: PlantUpdateLock^
+      lock: PlantUpdateLock^,
+      refreshAttention: () => Unit
   )(using log: Logger^, metrics: PlantManagerMetricsApi^) extends PlantManager:
 
     override def createPlant(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
@@ -86,19 +121,29 @@ object PlantManager:
         case GetPlantResult.RecordMissing      => GetDormancyHistoryResult.PlantMissing
         case GetPlantResult.ReadFailed(reason) => failedDormancyRead(reason)
         case _: GetPlantResult.Read            =>
-          dormancy.listPeriods(plant).fold(failedDormancyRead, GetDormancyHistoryResult.Read.apply)
+          dormancy.listPeriods(plant) match
+            case ListDormancyPeriodsResult.Read(periods)      => GetDormancyHistoryResult.Read(periods)
+            case ListDormancyPeriodsResult.ReadFailed(reason) => failedDormancyRead(reason)
 
     private def failedDormancyRead(reason: Throwable): GetDormancyHistoryResult =
       log.error("read dormancy", reason)
       GetDormancyHistoryResult.ReadFailed(reason)
 
-    override def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult = lock.exclusively:
-      store.getPlant(plant) match
-        case GetPlantResult.RecordMissing                                                => EditDormancyResult.PlantMissing
-        case GetPlantResult.ReadFailed(reason)                                           => failedDormancyEdit(reason)
-        case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => EditDormancyResult.InvalidDates
-        case GetPlantResult.Read(found)                                                  =>
-          dormancy.listPeriods(plant).fold(failedDormancyEdit, periods => changeDormancy(found, periods, edit))
+    override def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult =
+      val result = lock.exclusively:
+        store.getPlant(plant) match
+          case GetPlantResult.RecordMissing                                                => EditDormancyResult.PlantMissing
+          case GetPlantResult.ReadFailed(reason)                                           => failedDormancyEdit(reason)
+          case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => EditDormancyResult.InvalidDates
+          case GetPlantResult.Read(found)                                                  =>
+            dormancy.listPeriods(plant) match
+              case ListDormancyPeriodsResult.Read(periods)      => changeDormancy(found, periods, edit)
+              case ListDormancyPeriodsResult.ReadFailed(reason) => failedDormancyEdit(reason)
+      result.tap:
+        case _: EditDormancyResult.Edited =>
+          log.info(s"dormancy edited ${plant.value}")
+          refreshAttention()
+        case _ => ()
 
     private def failedDormancyEdit(reason: Throwable): EditDormancyResult =
       log.error("edit dormancy", reason)
@@ -112,7 +157,7 @@ object PlantManager:
           val maybeEarliest = periods.lastOption.fold(registered.some)(_.maybeEndedAt)
           if maybeEarliest.exists(from => !today.isBefore(from)) then
             val period = DormancyPeriod(DormancyPeriodId(idGen.nextId()), today, maybeEndedAt = None)
-            savedDormancy(plant.id, periods :+ period, dormancy.insertPeriod(plant.id, period))
+            savedDormancy(dormancy.insertPeriod(plant.id, period), periods :+ period)
           else EditDormancyResult.InvalidDates
         case DormancyEdit.End =>
           periods.lastOption.filter(_.maybeEndedAt.isEmpty) match
@@ -135,7 +180,7 @@ object PlantManager:
       val changes = updates.toList.map(period => period.id -> period).toMap
       val revised = periods.map(period => changes.getOrElse(period.id, period))
       if changes.size === updates.length && validDormancy(revised, registered, today) then
-        savedDormancy(plant.id, revised, dormancy.updatePeriods(plant.id, updates))
+        savedDormancy(dormancy.updatePeriods(plant.id, updates), revised)
       else EditDormancyResult.InvalidDates
 
     private def validDormancy(periods: Vector[DormancyPeriod], registeredAt: LocalDate, now: LocalDate): Boolean =
@@ -145,20 +190,36 @@ object PlantManager:
         !period.startedAt.isAfter(now) &&
         period.maybeEndedAt.forall(end => !end.isBefore(period.startedAt) && !end.isAfter(now))
 
-    private def savedDormancy(plant: PlantId, periods: Vector[DormancyPeriod], savedResult: Either[Throwable, Unit]): EditDormancyResult =
-      savedResult match
-        case Left(error) => failedDormancyEdit(error)
-        case Right(_)    =>
-          log.info(s"dormancy edited ${plant.value}")
-          EditDormancyResult.Edited(periods)
+    private def savedDormancy(result: WriteDormancyResult, periods: Vector[DormancyPeriod]) = result match
+      case WriteDormancyResult.Written             => EditDormancyResult.Edited(periods)
+      case WriteDormancyResult.WriteFailed(reason) => failedDormancyEdit(reason)
 
     private def displayName(plant: Plant) =
       plant.id -> plant.details.maybeNickname.map(_.value).getOrElse(plant.details.species.value)
 
-    override def editPlant(plant: PlantId, revise: PlantDetails => PlantDetails): EditPlantResult = lock.exclusively:
+    override def archivePlant(plant: PlantId): ArchivePlantResult =
+      val result = lock.exclusively:
+        store.getPlant(plant) match
+          case GetPlantResult.RecordMissing                                                => ArchivePlantResult.PlantMissing
+          case GetPlantResult.ReadFailed(reason)                                           => ArchivePlantResult.ArchiveFailed(reason)
+          case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => ArchivePlantResult.PlantArchived
+          case GetPlantResult.Read(found)                                                  =>
+            val archived = found.focus(_.details.status).replace(PlantStatus.Archived)
+            store.updatePlant(archived) match
+              case UpdatePlantResult.Updated              => ArchivePlantResult.Archived
+              case UpdatePlantResult.UpdateFailed(reason) => ArchivePlantResult.ArchiveFailed(reason)
+      result.tap:
+        case ArchivePlantResult.Archived =>
+          log.info(s"plant archived ${plant.value}")
+          refreshAttention()
+        case ArchivePlantResult.ArchiveFailed(reason) => log.error("archive plant", reason)
+        case _                                        => ()
+
+    override def editPlant(plant: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate)
+        : EditPlantResult = lock.exclusively:
       val editResult =
         for
-          edited <- readAndRevise(plant, revise)
+          edited <- readAndRevise(plant, _.copy(species, maybeNickname, location, substrate))
           _      <- rejectUnknownSubstrate(edited.details.substrate)
           saved  <- persistEdit(edited)
         yield saved

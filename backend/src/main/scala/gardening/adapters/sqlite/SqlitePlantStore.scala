@@ -1,5 +1,7 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
 import cats.syntax.either.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
@@ -104,7 +106,8 @@ object SqlitePlantStore:
         val rows = connect(transactor):
           sql"select id, registered_at from plant where status = 'Active' order by rowid".query[AttentionPlantRow].run()
         rows.traverse(row => registration(row.maybeRegisteredAt).map(AttentionPlant(PlantId(row.id), _)))
-      catch case error: SqlException => error.asLeft
+          .fold(ListAttentionPlantsResult.ReadFailed.apply, ListAttentionPlantsResult.Read.apply)
+      catch case error: SqlException => ListAttentionPlantsResult.ReadFailed(error)
 
     override def readWaterings(plant: PlantId, window: WateringWindow, limit: WateringSampleSize): ReadWateringsResult =
       try
@@ -115,8 +118,8 @@ object SqlitePlantStore:
           sql"""select date from operation where plant_id = ${plant.value} and is_watering = 1
                 and date >= coalesce($maybeFrom, '') and date < coalesce($maybeUntil, '~')
                 order by date desc, id desc limit $size""".query[String].run()
-        dates.traverse(parseTimestamp)
-      catch case error: SqlException => error.asLeft
+        dates.traverse(parseTimestamp).fold(ReadWateringsResult.ReadFailed.apply, ReadWateringsResult.Read.apply)
+      catch case error: SqlException => ReadWateringsResult.ReadFailed(error)
 
     private def registration(maybeValue: Option[String]) =
       maybeValue.toRight(IllegalStateException("missing plant registration timestamp")).flatMap(parseTimestamp)

@@ -1,13 +1,14 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, OperationCompensationResult, EditOperationResult}
 import cats.syntax.either.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.ports.OperationStore
-import gardening.domain.operations.AddOperationResult.*
-import gardening.domain.operations.EditOperationResult.*
+import gardening.ports.OperationStore.AddOperationResult.*
+import gardening.ports.OperationStore.EditOperationResult.*
 import io.circe.{Codec, Decoder, DecodingFailure, Encoder}
 import io.circe.parser.decode
 import io.circe.syntax.*

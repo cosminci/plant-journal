@@ -20,32 +20,32 @@ export type PesticideInfo = Brand<string, "PesticideInfo">;
 export type SubstrateMixName = Brand<string, "SubstrateMixName">;
 export type SubstrateMixNotes = Brand<string, "SubstrateMixNotes">;
 
-const text = <Name extends string>(value: unknown): Brand<string, Name> => {
+const parseText = <Name extends string>(value: unknown): Brand<string, Name> => {
   if (typeof value !== "string") throw new RangeError("invalid text");
   return value as Brand<string, Name>;
 };
 
-const nonBlank = <Name extends string>(value: unknown): Brand<string, Name> => {
-  const validated = text<Name>(value);
+const parseNonBlank = <Name extends string>(value: unknown): Brand<string, Name> => {
+  const validated = parseText<Name>(value);
   if (!/[\u0021-\uFFFF]/.test(validated)) throw new RangeError("invalid text");
   return validated;
 };
 
-const uuid = <Name extends string>(value: string): Brand<string, Name> => {
+const parseUuid = <Name extends string>(value: string): Brand<string, Name> => {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value))
     throw new RangeError("invalid UUID");
   return value as Brand<string, Name>;
 };
 
-export const plantId = (value: unknown): PlantId => nonBlank(value);
-export const operationId = (value: string): OperationId => nonBlank(value);
-export const dormancyPeriodId = (value: string): DormancyPeriodId => text(value);
-export const species = (value: string): Species => nonBlank(value);
-export const nickname = (value: string): Nickname => nonBlank(value);
-export const location = (value: string): Location => nonBlank(value);
-export const note = (value: string): Note => text(value);
+export const parsePlantId = (value: unknown): PlantId => parseNonBlank(value);
+export const parseOperationId = (value: string): OperationId => parseNonBlank(value);
+export const parseDormancyPeriodId = (value: string): DormancyPeriodId => parseText(value);
+export const parseSpecies = (value: string): Species => parseNonBlank(value);
+export const parseNickname = (value: string): Nickname => parseNonBlank(value);
+export const parseLocation = (value: string): Location => parseNonBlank(value);
+export const parseNote = (value: string): Note => parseText(value);
 
-export const instant = (value: unknown): Instant => {
+export const parseInstant = (value: unknown): Instant => {
   if (
     typeof value !== "string" ||
     !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
@@ -54,12 +54,12 @@ export const instant = (value: unknown): Instant => {
     !Number.isFinite(Date.parse(value))
   )
     throw new RangeError("invalid instant");
-  calendarDate(value.slice(0, 10));
+  parseCalendarDate(value.slice(0, 10));
   return value as Instant;
 };
 
 export type CalendarDate = Brand<string, "CalendarDate">;
-export const calendarDate = (value: string): CalendarDate => {
+export const parseCalendarDate = (value: string): CalendarDate => {
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
     new Date(`${value}T00:00:00Z`).toJSON() !== `${value}T00:00:00.000Z`
@@ -67,36 +67,38 @@ export const calendarDate = (value: string): CalendarDate => {
     throw new RangeError("invalid calendar date");
   return value as CalendarDate;
 };
-export const milliseconds = (value: unknown): Milliseconds => {
+export const parseMilliseconds = (value: unknown): Milliseconds => {
   if (typeof value !== "string" || !/^[0-9]+$/.test(value))
     throw new RangeError("invalid milliseconds");
   return BigInt(value) as Milliseconds;
 };
-export const percentage = (value: number): Percentage => {
+export const parsePercentage = (value: number): Percentage => {
   if (!Number.isInteger(value) || value < 1 || value > 100)
     throw new RangeError("invalid percentage");
   return value as Percentage;
 };
-export const substrateComponentId = (value: string): SubstrateComponentId => uuid(value);
-export const pesticideId = (value: string): PesticideId => uuid(value);
-export const substrateMixId = (value: string): SubstrateMixId => uuid(value);
-export const substrateComponentName = (value: string): SubstrateComponentName => text(value);
-export const substrateComponentInfo = (value: string): SubstrateComponentInfo => text(value);
-export const pesticideName = (value: string): PesticideName => text(value);
-export const pesticideInfo = (value: string): PesticideInfo => text(value);
-export const substrateMixName = (value: string): SubstrateMixName => text(value);
-export const substrateMixNotes = (value: string): SubstrateMixNotes => text(value);
+export const parseSubstrateComponentId = (value: string): SubstrateComponentId => parseUuid(value);
+export const parsePesticideId = (value: string): PesticideId => parseUuid(value);
+export const parseSubstrateMixId = (value: string): SubstrateMixId => parseUuid(value);
+export const parseSubstrateComponentName = (value: string): SubstrateComponentName =>
+  parseText(value);
+export const parseSubstrateComponentInfo = (value: string): SubstrateComponentInfo =>
+  parseText(value);
+export const parsePesticideName = (value: string): PesticideName => parseText(value);
+export const parsePesticideInfo = (value: string): PesticideInfo => parseText(value);
+export const parseSubstrateMixName = (value: string): SubstrateMixName => parseText(value);
+export const parseSubstrateMixNotes = (value: string): SubstrateMixNotes => parseText(value);
 
 export type NonNegativeInt = Brand<number, "NonNegativeInt">;
 export type PositiveInt = Brand<number, "PositiveInt">;
 
-export const nonNegativeInt = (value: unknown): NonNegativeInt => {
+export const parseNonNegativeInt = (value: unknown): NonNegativeInt => {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
     throw new RangeError("invalid non-negative integer");
   return value as NonNegativeInt;
 };
 
-export const positiveInt = (value: number): PositiveInt => {
+export const parsePositiveInt = (value: number): PositiveInt => {
   if (!Number.isSafeInteger(value) || value < 1) throw new RangeError("invalid positive integer");
   return value as PositiveInt;
 };
@@ -129,7 +131,7 @@ export interface SubstratePart {
 }
 
 export type Substrate = Brand<readonly [SubstratePart, ...SubstratePart[]], "Substrate">;
-export const substrate = (parts: readonly SubstratePart[]): Substrate => {
+export const makeSubstrate = (parts: readonly SubstratePart[]): Substrate => {
   const [first, ...rest] = parts;
   if (first === undefined) throw new RangeError("empty substrate");
   if (new Set(parts.map((part) => part.component)).size !== parts.length)
@@ -384,7 +386,7 @@ export type AddSubstrateMixResult =
   | { readonly kind: "addFailed"; readonly reason: Error };
 
 export type PhotoId = Brand<string, "PhotoId">;
-export const photoId = (value: string): PhotoId => uuid(value);
+export const parsePhotoId = (value: string): PhotoId => parseUuid(value);
 
 export interface PlantPhoto {
   readonly id: PhotoId;

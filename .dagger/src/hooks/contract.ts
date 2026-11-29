@@ -1,10 +1,10 @@
 import type { Container, Directory } from "@dagger.io/dagger";
 import { NODE_IMAGE } from "../buildEnv";
-import { backendWork } from "./backend";
-import { nodeContainer } from "./cache";
+import { prepareBackendWorkspace } from "./backend";
+import { buildNodeContainer } from "./cache";
 
-export function contractDrift(source: Directory): Container {
-  const regeneratedOpenApi = backendWork(source, "contract")
+export function buildContractDriftCheck(source: Directory): Container {
+  const regeneratedOpenApi = prepareBackendWorkspace(source, "contract")
     .withExec([
       "sbt",
       "-batch",
@@ -13,7 +13,7 @@ export function contractDrift(source: Directory): Container {
     ])
     .file("/out/openapi.yaml");
 
-  return nodeContainer(NODE_IMAGE)
+  return buildNodeContainer(NODE_IMAGE)
     .withDirectory("/app/contract", source.directory("contract"))
     .withFile("/tmp/openapi.yaml", regeneratedOpenApi)
     .withWorkdir("/app/contract")

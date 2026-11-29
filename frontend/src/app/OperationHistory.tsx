@@ -3,7 +3,7 @@ import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
 import { recentOperationCount } from "../usecases/JournalLoader";
 import * as Labels from "./JournalLabels";
-import { editOperationControlId } from "./ControlIds";
+import { buildEditOperationControlId } from "./ControlIds";
 import { OperationCell } from "./OperationCell";
 import { useCardsView } from "./useCardsView";
 
@@ -27,7 +27,7 @@ type HistoryState =
   | { readonly kind: "failed" }
   | { readonly kind: "loaded"; readonly page: Journal.OperationPage };
 
-const historyPageSize = Journal.positiveInt(10);
+const historyPageSize = Journal.parsePositiveInt(10);
 
 export const OperationHistory: Component<OperationHistoryProps> = (props) => {
   const [expanded, setExpanded] = createSignal(false);
@@ -53,7 +53,7 @@ export const OperationHistory: Component<OperationHistoryProps> = (props) => {
     setState({ kind: "loading" });
     const outcome = await props
       .getOperations({
-        offset: Journal.nonNegativeInt(recentOperationCount + (page - 1) * historyPageSize),
+        offset: Journal.parseNonNegativeInt(recentOperationCount + (page - 1) * historyPageSize),
         size: historyPageSize,
       })
       .then(
@@ -224,11 +224,13 @@ export const OperationHistory: Component<OperationHistoryProps> = (props) => {
                                 <td class="operation-history__edit-cell">
                                   <button
                                     id={
-                                      cardsView() ? undefined : editOperationControlId(operation.id)
+                                      cardsView()
+                                        ? undefined
+                                        : buildEditOperationControlId(operation.id)
                                     }
                                     class="inline-icon-action inline-icon-action--edit"
                                     type="button"
-                                    aria-label={Labels.operationEditLabel(
+                                    aria-label={Labels.formatOperationEditLabel(
                                       operation,
                                       index() + 1,
                                       "historical",
@@ -245,12 +247,12 @@ export const OperationHistory: Component<OperationHistoryProps> = (props) => {
                                 </td>
                                 <td>
                                   <span class="operation__kind">
-                                    {Labels.operationKindLabel(operation.details)}
+                                    {Labels.formatOperationKind(operation.details)}
                                   </span>
                                 </td>
                                 <td>
                                   <For
-                                    each={Labels.operationDetailRows(
+                                    each={Labels.buildOperationDetailRows(
                                       operation.details,
                                       props.substrateComponents,
                                       props.pesticides,

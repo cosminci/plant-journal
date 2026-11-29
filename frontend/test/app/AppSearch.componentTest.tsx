@@ -2,20 +2,28 @@ import { render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "../../src/app/App";
-import { instant } from "../../src/domain/Journal";
+import { parseInstant } from "../../src/domain/Journal";
 import * as Journal from "../../src/domain/Journal";
 import * as JournalFixtures from "./JournalTestSupport";
 
 const bothPlantsAttention: Journal.AttentionProjection = {
-  measuredAt: instant("2026-01-01T00:00:00Z"),
+  measuredAt: parseInstant("2026-01-01T00:00:00Z"),
   plants: [
     {
-      plant: JournalFixtures.ficus().id,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
+      plant: JournalFixtures.buildFicus().id,
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
     },
     {
-      plant: JournalFixtures.monstera().id,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
+      plant: JournalFixtures.buildMonstera().id,
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
     },
   ],
 };
@@ -38,8 +46,8 @@ describe("searching the journal", () => {
     const journal = JournalFixtures.buildJournal({
       attentionProjection: bothPlantsAttention,
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
 
@@ -68,8 +76,8 @@ describe("searching the journal", () => {
     const journal = JournalFixtures.buildJournal({
       attentionProjection: bothPlantsAttention,
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
 
@@ -89,8 +97,8 @@ describe("searching the journal", () => {
     const journal = JournalFixtures.buildJournal({
       attentionProjection: bothPlantsAttention,
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
 
@@ -106,18 +114,18 @@ describe("searching the journal", () => {
   it("should filter the cemetery view live by species, nickname, or location", async () => {
     const user = userEvent.setup();
     const archivedFicus = {
-      ...JournalFixtures.ficus(),
-      details: { ...JournalFixtures.ficus().details, status: "archived" as const },
+      ...JournalFixtures.buildFicus(),
+      details: { ...JournalFixtures.buildFicus().details, status: "archived" as const },
     };
     const archivedMonstera = {
-      ...JournalFixtures.monstera(),
-      details: { ...JournalFixtures.monstera().details, status: "archived" as const },
+      ...JournalFixtures.buildMonstera(),
+      details: { ...JournalFixtures.buildMonstera().details, status: "archived" as const },
     };
     const base = JournalFixtures.buildJournal({
-      attentionProjection: { measuredAt: instant("2026-01-01T00:00:00Z"), plants: [] },
+      attentionProjection: { measuredAt: parseInstant("2026-01-01T00:00:00Z"), plants: [] },
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
     const journal = {
@@ -128,7 +136,7 @@ describe("searching the journal", () => {
           plants: status === "archived" ? [archivedFicus, archivedMonstera] : [],
         }),
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(2) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(2) }),
     };
 
     renderJournal(journal);
@@ -152,14 +160,14 @@ describe("searching the journal", () => {
   it("should clear the search query when switching between garden and cemetery", async () => {
     const user = userEvent.setup();
     const archivedPlant = {
-      ...JournalFixtures.monstera(),
-      details: { ...JournalFixtures.monstera().details, status: "archived" as const },
+      ...JournalFixtures.buildMonstera(),
+      details: { ...JournalFixtures.buildMonstera().details, status: "archived" as const },
     };
     const base = JournalFixtures.buildJournal({
-      attentionProjection: { measuredAt: instant("2026-01-01T00:00:00Z"), plants: [] },
+      attentionProjection: { measuredAt: parseInstant("2026-01-01T00:00:00Z"), plants: [] },
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
     const journal = {
@@ -167,10 +175,10 @@ describe("searching the journal", () => {
       getPlants: (status?: string) =>
         Promise.resolve({
           kind: "read" as const,
-          plants: status === "archived" ? [archivedPlant] : [JournalFixtures.ficus()],
+          plants: status === "archived" ? [archivedPlant] : [JournalFixtures.buildFicus()],
         }),
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(1) }),
     };
 
     renderJournal(journal);

@@ -55,12 +55,12 @@ object AttentionApi:
       attention: PlantAttentionMonitor,
       heartbeats: ConnectionHeartbeats
   ): List[ServerEndpoint[OxStreams & WebSockets, Identity]] =
-    // tapir-sttp-stub-server can't run an OxStreams endpoint's logic, so this dispatch isn't seam-tested; `attentionFeed` is exercised directly.
+    // tapir-sttp-stub-server can't run an OxStreams endpoint's logic, so this dispatch isn't seam-tested; `buildAttentionFeed` is exercised directly.
     // $COVERAGE-OFF$
-    List(httpServerEndpoint, attentionFeedEndpoint.handleSuccess(_ => attentionFeed(attention, feedPollInterval, heartbeats)))
+    List(httpServerEndpoint, attentionFeedEndpoint.handleSuccess(_ => buildAttentionFeed(attention, feedPollInterval, heartbeats)))
     // $COVERAGE-ON$
 
-  private[http] def attentionFeed(
+  private[http] def buildAttentionFeed(
       monitor: PlantAttentionMonitor,
       pollInterval: FiniteDuration,
       heartbeats: ConnectionHeartbeats

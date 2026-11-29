@@ -40,7 +40,7 @@ object OperationApi:
   private val invalidInput            = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
     case `invalidReferences` | `invalidCareActions` => true
 
-  private def validationError(reason: InvalidOperationReferences) = reason match
+  private def toValidationError(reason: InvalidOperationReferences) = reason match
     case InvalidOperationReferences.InvalidCareActions                                                              => invalidCareActions
     case _: InvalidOperationReferences.UnknownPesticides | _: InvalidOperationReferences.UnknownSubstrateComponents => invalidReferences
   private val plantReadErrors = oneOf[ApiError](
@@ -111,14 +111,14 @@ object OperationApi:
           case LogOperationResult.Logged(id)                => LoggedOperation(id.value).asRight
           case LogOperationResult.PlantMissing              => plantMissing.asLeft
           case LogOperationResult.PlantArchived             => plantArchived.asLeft
-          case LogOperationResult.InvalidReferences(reason) => validationError(reason).asLeft
+          case LogOperationResult.InvalidReferences(reason) => toValidationError(reason).asLeft
           case _: LogOperationResult.LoggingFailed          => ApiError("operation could not be logged").asLeft,
       editOperationEndpoint.handle: (operationId, details) =>
         operations.editOperation(OperationId(operationId), details) match
           case EditOperationResult.Edited(edited)            => edited.asRight
           case EditOperationResult.OperationMissing          => operationMissing.asLeft
           case EditOperationResult.OperationTypeMismatch     => operationTypeMismatch.asLeft
-          case EditOperationResult.InvalidReferences(reason) => validationError(reason).asLeft
+          case EditOperationResult.InvalidReferences(reason) => toValidationError(reason).asLeft
           case _: EditOperationResult.EditFailed             => editFailed.asLeft,
       deleteOperationEndpoint.handle: operationId =>
         operations.deleteOperation(OperationId(operationId)) match

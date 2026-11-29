@@ -9,19 +9,25 @@ import type {
   OperationWindow,
   PlantId,
 } from "../../src/domain/Journal";
-import { instant, operationId } from "../../src/domain/Journal";
-import { buildJournal, care, ficus, noopPhotoClient, operationsPage } from "./JournalTestSupport";
+import { parseInstant, parseOperationId } from "../../src/domain/Journal";
+import {
+  buildJournal,
+  buildCareOperation,
+  buildFicus,
+  noopPhotoClient,
+  buildOperationsReadResult,
+} from "./JournalTestSupport";
 
 Vitest.afterEach(() => Reflect.deleteProperty(document, "startViewTransition"));
 
 const unavailableFicusAttention: AttentionProjection = {
-  measuredAt: instant("2026-01-01T00:00:00Z"),
+  measuredAt: parseInstant("2026-01-01T00:00:00Z"),
   plants: [
     {
-      plant: ficus().id,
+      plant: buildFicus().id,
       watering: {
         kind: "unavailable" as const,
-        sampleCount: Journal.nonNegativeInt(0),
+        sampleCount: Journal.parseNonNegativeInt(0),
         maybeElapsed: null,
       },
     },
@@ -42,8 +48,8 @@ Vitest.describe("animating operation changes", () => {
     });
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [operationsPage()] },
-      logOperationResult: { kind: "logged", id: operationId("new") },
+      getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
+      logOperationResult: { kind: "logged", id: parseOperationId("new") },
     });
     let operationReads = 0;
     const journal = {
@@ -71,7 +77,9 @@ Vitest.describe("animating operation changes", () => {
     });
     await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
     finishRefresh(
-      operationsPage([care({ id: "new", date: "2026-05-05T00:00:00Z", moisture: "wet" })]),
+      buildOperationsReadResult([
+        buildCareOperation({ id: "new", date: "2026-05-05T00:00:00Z", moisture: "wet" }),
+      ]),
     );
 
     await Testing.screen.findByText("5th of May");
@@ -98,8 +106,8 @@ Vitest.describe("animating operation changes", () => {
     });
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [operationsPage()] },
-      logOperationResult: { kind: "logged", id: operationId("new") },
+      getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
+      logOperationResult: { kind: "logged", id: parseOperationId("new") },
     });
     const journal = {
       ...base,

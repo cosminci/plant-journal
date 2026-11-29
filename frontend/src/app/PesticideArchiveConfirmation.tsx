@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
-import { archivePesticideControlId } from "./ControlIds";
+import { buildArchivePesticideControlId } from "./ControlIds";
 
 interface PesticideArchiveConfirmationProps {
   readonly pesticide: Journal.Pesticide;
@@ -27,7 +27,7 @@ export const PesticideArchiveConfirmation: Component<PesticideArchiveConfirmatio
     completed={props.completed}
     returnFocus={{
       kind: "restoreOnCancelOnly",
-      returnFocusId: archivePesticideControlId(props.pesticide.id),
+      returnFocusId: buildArchivePesticideControlId(props.pesticide.id),
     }}
     onConfirm={props.onConfirm}
     onCancel={props.onCancel}

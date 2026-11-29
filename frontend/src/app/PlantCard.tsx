@@ -2,7 +2,7 @@ import { For, Match, Show, Switch, createMemo } from "solid-js";
 import type { Component, JSX } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { InfoControl } from "./InfoControl";
-import { formatLocalDate, formatSubstrate, plantDisplayName } from "./JournalLabels";
+import { formatLocalDate, formatSubstrate, resolvePlantDisplayName } from "./JournalLabels";
 import * as Controls from "./ControlIds";
 import { OperationCell } from "./OperationCell";
 import { OperationHistory, type OperationHistoryChange } from "./OperationHistory";
@@ -78,12 +78,12 @@ const formatEvaluationAge = (measuredAt: Journal.Instant) => {
   return `${String(minutesAgo)} ${minutesAgo === 1 ? "minute" : "minutes"} ago`;
 };
 
-const wateringPresentation = (
+const buildWateringPresentation = (
   watering: Journal.WateringAttention,
   measuredAt: Journal.Instant,
 ): WateringPresentation => {
   const evaluationAge = formatEvaluationAge(measuredAt);
-  const details = (averageInterval: string) => (
+  const renderDetails = (averageInterval: string) => (
     <dl class="watering-attention__details">
       <div>
         <dt>Watering operations</dt>
@@ -113,19 +113,19 @@ const wateringPresentation = (
       return {
         label: "Watering current",
         delta: `in ${formatDuration(watering.averageInterval - watering.elapsed)}`,
-        details: details(formatAverageInterval(watering.averageInterval)),
+        details: renderDetails(formatAverageInterval(watering.averageInterval)),
       };
     case "overdue":
       return {
         label: "Watering overdue",
         delta: `late ${formatDuration(watering.elapsed - watering.averageInterval)}`,
-        details: details(formatAverageInterval(watering.averageInterval)),
+        details: renderDetails(formatAverageInterval(watering.averageInterval)),
       };
     case "redAlert":
       return {
         label: "Watering red alert",
         delta: `late ${formatDuration(watering.elapsed - watering.averageInterval)}`,
-        details: details(formatAverageInterval(watering.averageInterval)),
+        details: renderDetails(formatAverageInterval(watering.averageInterval)),
       };
   }
 };
@@ -136,7 +136,9 @@ const WateringStatus: Component<{
   plantName: string;
   plant: Journal.PlantId;
 }> = (props) => {
-  const presentation = createMemo(() => wateringPresentation(props.watering, props.measuredAt));
+  const presentation = createMemo(() =>
+    buildWateringPresentation(props.watering, props.measuredAt),
+  );
   const detailsId = () => `watering-attention-${props.plant}`;
 
   return (
@@ -153,7 +155,7 @@ const WateringStatus: Component<{
 };
 
 export const PlantCard: Component<PlantCardProps> = (props) => {
-  const name = () => plantDisplayName(props.plant);
+  const name = () => resolvePlantDisplayName(props.plant);
   const cardsView = useCardsView();
   // Operations arrive newest-first. The stacked cards view reads top-to-bottom,
   // so it keeps that order (newest on top); the desktop row reads left-to-right
@@ -245,7 +247,7 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
             </div>
             <div class="plant-card__actions">
               <button
-                id={Controls.plantPhotosControlId(props.plant.id)}
+                id={Controls.buildPlantPhotosControlId(props.plant.id)}
                 class="inline-icon-action inline-icon-action--photos"
                 type="button"
                 aria-label={`Photos for ${name()}`}
@@ -271,7 +273,7 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
               <Show when={props.kind !== "cemetery" && props}>
                 {(entry) => (
                   <button
-                    id={Controls.editPlantControlId(props.plant.id)}
+                    id={Controls.buildEditPlantControlId(props.plant.id)}
                     class="inline-icon-action inline-icon-action--edit"
                     type="button"
                     aria-label={`Edit ${name()}`}
@@ -317,7 +319,7 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
         <Show when={props.kind !== "cemetery" && props}>
           {(entry) => (
             <button
-              id={Controls.logOperationControlId(props.plant.id)}
+              id={Controls.buildLogOperationControlId(props.plant.id)}
               class="add-operation"
               type="button"
               aria-label={`Log operation for ${name()}`}

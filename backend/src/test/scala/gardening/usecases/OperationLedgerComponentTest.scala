@@ -45,17 +45,14 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
 
   private val substrate = substrateOf(SubstratePart(perliteId, share = 100))
 
-  private val plant = Plant(
-    id = PlantId(buildUuid(1).toString),
-    details = PlantDetails(
-      species = Species("Ficus lyrata"),
-      maybeNickname = Nickname("Fern").some,
-      location = Location("Balcony"),
-      substrate = substrate,
-      status = PlantStatus.Active
-    ),
-    registeredAt = Instant.EPOCH
+  private val plantDetails = PlantDetails(
+    species = Species("Ficus lyrata"),
+    maybeNickname = Nickname("Fern").some,
+    location = Location("Balcony"),
+    substrate = substrate,
+    status = PlantStatus.Active
   )
+  private val plant = Plant(id = PlantId(buildUuid(1).toString), details = plantDetails, registeredAt = Instant.EPOCH)
 
   private val care = OperationDetails.Care(
     actions = Set(ActionType.Watered),
@@ -338,7 +335,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val _ = sameDate.logOperation(plant.id, date.plusNanos(1), repot)
     val _ = first.logOperation(plant.id, date, repot)
 
-    assertEquals(refs.addedSubstrates.get(), Vector(None, None, Some(substrate), Some(substrate), Some(substrate)))
+    assertEquals(refs.addedSubstrates.get(), Vector(None, None, substrate.some, substrate.some, substrate.some))
 
   test("should return missing when the operation vanishes before deletion"):
     val ledger = buildLedger(removeOperationResult = RemoveOperationResult.OperationMissing)
@@ -359,7 +356,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(latest.editOperation(existingRepot.id, repot), edited)
     val _ = older.editOperation(existingRepot.id, repot)
     val _ = notRecorded.editOperation(existingRepot.id, repot)
-    assertEquals(refs.updatedSubstrates.get(), Vector(Some(substrate), None, None))
+    assertEquals(refs.updatedSubstrates.get(), Vector(substrate.some, None, None))
 
   test("should not write a repot when reading the latest repot fails"):
     val cause  = RuntimeException("store down")

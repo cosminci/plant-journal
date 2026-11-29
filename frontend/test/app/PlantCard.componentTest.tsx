@@ -4,38 +4,38 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlantCard } from "../../src/app/PlantCard";
 import {
-  instant,
-  milliseconds,
-  substrateComponentName,
-  pesticideId,
-  substrateComponentId,
+  parseInstant,
+  parseMilliseconds,
+  parseSubstrateComponentName,
+  parsePesticideId,
+  parseSubstrateComponentId,
 } from "../../src/domain/Journal";
-import { care, ficus } from "./JournalTestSupport";
+import { buildCareOperation, buildFicus } from "./JournalTestSupport";
 
-const ficusPlant = ficus();
-const attentionMeasuredAt = instant("2026-01-01T00:00:00Z");
+const ficusPlant = buildFicus();
+const attentionMeasuredAt = parseInstant("2026-01-01T00:00:00Z");
 const currentWatering = {
   kind: "current" as const,
-  sampleCount: Journal.nonNegativeInt(5),
-  averageInterval: milliseconds("187200000"),
-  elapsed: milliseconds("144000000"),
+  sampleCount: Journal.parseNonNegativeInt(5),
+  averageInterval: parseMilliseconds("187200000"),
+  elapsed: parseMilliseconds("144000000"),
 };
 const unknownWatering = {
   kind: "unavailable" as const,
-  sampleCount: Journal.nonNegativeInt(4),
+  sampleCount: Journal.parseNonNegativeInt(4),
   maybeElapsed: null,
 };
 const redAlertWatering = {
   kind: "redAlert" as const,
-  sampleCount: Journal.nonNegativeInt(5),
-  averageInterval: milliseconds("3600000"),
-  elapsed: milliseconds("176400000"),
+  sampleCount: Journal.parseNonNegativeInt(5),
+  averageInterval: parseMilliseconds("3600000"),
+  elapsed: parseMilliseconds("176400000"),
 };
 const overdueWatering = {
   kind: "overdue" as const,
-  sampleCount: Journal.nonNegativeInt(5),
-  averageInterval: milliseconds("86400000"),
-  elapsed: milliseconds("90000000"),
+  sampleCount: Journal.parseNonNegativeInt(5),
+  averageInterval: parseMilliseconds("86400000"),
+  elapsed: parseMilliseconds("90000000"),
 };
 const emptyCardProps = {
   plant: ficusPlant,
@@ -87,7 +87,7 @@ describe("plant cards", () => {
 
   it("should distinguish edit controls for same-day care operations", async () => {
     const user = userEvent.setup();
-    const componentId = substrateComponentId("00000000-0000-4000-8000-000000000003");
+    const componentId = parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
     const onEdit = vi.fn();
     render(() => (
       <PlantCard
@@ -96,15 +96,15 @@ describe("plant cards", () => {
         measuredAt={attentionMeasuredAt}
         operationPage={{
           operations: [
-            care({ id: "o2", date: "2026-03-03T12:00:00Z", moisture: "wet" }),
-            care({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" }),
+            buildCareOperation({ id: "o2", date: "2026-03-03T12:00:00Z", moisture: "wet" }),
+            buildCareOperation({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" }),
           ],
           hasNextPage: false,
         }}
         substrateComponents={[
           {
             id: componentId,
-            data: { name: substrateComponentName("Perlite"), maybeInfo: null },
+            data: { name: parseSubstrateComponentName("Perlite"), maybeInfo: null },
             status: "active",
           },
         ]}
@@ -154,7 +154,7 @@ describe("plant cards", () => {
         watering={currentWatering}
         operationPage={{
           operations: days.map((day) =>
-            care({
+            buildCareOperation({
               id: `o${String(day)}`,
               date: `2026-03-${String(day).padStart(2, "0")}T08:00:00Z`,
               moisture: "wet",
@@ -198,7 +198,9 @@ describe("plant cards", () => {
       <PlantCard
         {...props}
         operationPage={{
-          operations: [care({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" })],
+          operations: [
+            buildCareOperation({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" }),
+          ],
           hasNextPage: false,
         }}
       />
@@ -212,7 +214,9 @@ describe("plant cards", () => {
       <PlantCard
         {...props}
         operationPage={{
-          operations: [care({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" })],
+          operations: [
+            buildCareOperation({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" }),
+          ],
           hasNextPage: true,
         }}
       />
@@ -223,8 +227,8 @@ describe("plant cards", () => {
   it("should show recorded cemetery dates without an add-operation control", () => {
     const dates = {
       kind: "recorded" as const,
-      first: instant("2026-02-04T10:00:00Z"),
-      last: instant("2026-04-03T18:00:00Z"),
+      first: parseInstant("2026-02-04T10:00:00Z"),
+      last: parseInstant("2026-04-03T18:00:00Z"),
     };
 
     render(() => <PlantCard {...archivedCardProps} dates={dates} />);
@@ -244,7 +248,7 @@ describe("plant cards", () => {
   });
 
   it("should show the same recorded start and end date for a single operation", () => {
-    const recordedDate = instant("2026-02-01T10:00:00Z");
+    const recordedDate = parseInstant("2026-02-01T10:00:00Z");
     const dates = { kind: "recorded" as const, first: recordedDate, last: recordedDate };
 
     render(() => <PlantCard {...archivedCardProps} dates={dates} />);
@@ -343,14 +347,14 @@ describe("plant cards", () => {
   });
 
   it("should render an unrecognized persisted pesticide", () => {
-    const expectedPesticideId = pesticideId("10000000-0000-4000-8001-000000000099");
+    const expectedPesticideId = parsePesticideId("10000000-0000-4000-8001-000000000099");
     render(() => (
       <PlantCard
         {...emptyCardProps}
         watering={currentWatering}
         operationPage={{
           operations: [
-            care({
+            buildCareOperation({
               id: "pesticide",
               date: "2026-03-03T08:00:00Z",
               moisture: "dry",

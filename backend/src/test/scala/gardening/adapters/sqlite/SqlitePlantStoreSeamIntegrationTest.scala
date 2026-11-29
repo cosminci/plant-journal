@@ -35,7 +35,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
   private val care = OperationDetails.Care(Set(ActionType.Watered, ActionType.Fertilized), Set.empty, MoistureLevel.Wet, Note("a little dry").some)
 
   test("should persist a new active plant without operations"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val plantStore     = resource.plantStore
       val operationStore = resource.operationStore
       val created        = Plant(PlantId("new"), defaultPlantDetails, Instant.EPOCH)
@@ -49,7 +49,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       assertEquals(operations, GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)))
 
   test("should return a plant with its persisted substrate"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val plantStore = resource.plantStore
       seedPlant(dataSource, id = "p1", maybeNickname = "Fig".some, substrate = List(perliteId -> 100))
@@ -63,7 +63,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       assertEquals(missing, GetPlantResult.RecordMissing)
 
   test("should list plants by status without decoding records in the other view"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val plantStore = resource.plantStore
       seedPlant(dataSource, id = "active")
@@ -88,14 +88,14 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
         case other => fail(s"expected ReadFailed, got $other")
 
   test("should count zero archived plants in an empty store"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val plantStore = resource.plantStore
       val result     = plantStore.getArchivedCount
 
       assertEquals(result, ArchivedCountResult.Counted(0L))
 
   test("should count archived plants without decoding their details"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       seedPlant(dataSource, id = "active")
       seedPlant(dataSource, id = "archived", status = PlantStatus.Archived)
@@ -109,7 +109,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       assertEquals(plantResult, GetPlantsResult.Read(Vector(Plant(PlantId("active"), defaultPlantDetails, Instant.EPOCH))))
 
   test("should persist an active plant's archived status and retain readable operation history"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       seedPlant(dataSource, id = "p1")
       val plantId        = PlantId("p1")
@@ -137,7 +137,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       assertEquals(plantStore.getPlant(plantId), GetPlantResult.Read(archivedPlant))
 
   test("should report corrupt stored plant details as a read failure"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val plantStore = resource.plantStore
       seedPlant(dataSource, id = "duplicate-components", substrate = List(perliteId -> 60, perliteId -> 60))
@@ -150,13 +150,13 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
         case other => fail(s"expected ReadFailed, got $other")
 
   test("should update every editable plant detail"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       seedPlant(dataSource, id = "p1")
-      val updatedSubstrate = lecaSubstrate
-      val updatedNickname  = Nickname("Monty").some
-      val updatedDetails   =
-        PlantDetails(Species("Monstera deliciosa"), updatedNickname, Location("Living room"), updatedSubstrate, PlantStatus.Active)
+      val updatedSubstrate     = lecaSubstrate
+      val maybeUpdatedNickname = Nickname("Monty").some
+      val updatedDetails       =
+        PlantDetails(Species("Monstera deliciosa"), maybeUpdatedNickname, Location("Living room"), updatedSubstrate, PlantStatus.Active)
       val updatedPlant = Plant(PlantId("p1"), updatedDetails, Instant.EPOCH)
 
       val plantStore = resource.plantStore
@@ -169,7 +169,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       assertEquals(activeList, GetPlantsResult.Read(Vector(updatedPlant)))
 
   test("should preserve archived status when editing details and reject stale active updates"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       seedPlant(dataSource, id = "p1", status = PlantStatus.Archived)
       val activePlant   = Plant(PlantId("p1"), defaultPlantDetails, Instant.EPOCH)
@@ -185,11 +185,11 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       assertEquals(stored, GetPlantResult.Read(archivedPlant))
 
   test("should report a missing plant when updating an unknown id"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       assertEquals(resource.plantStore.updatePlant(Plant(PlantId("missing"), defaultPlantDetails, Instant.EPOCH)), UpdatePlantResult.PlantMissing)
 
   test("should report a write failure for plants when the database is read-only"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       seedPlant(dataSource, id = "p1")
       val readOnlyStore = SqlitePlantStore.make(Transactor(dataSource, connectionConfig = makeReadOnly))
@@ -225,7 +225,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
   ) extends AutoCloseable:
     override def close(): Unit = connection.close()
 
-  private def storeResource =
+  private def openStoreResource =
     val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, SqlitePlantStore.make(connection.transactor), SqliteOperationStore.make(connection.transactor))

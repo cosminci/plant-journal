@@ -6,40 +6,40 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OperationForm } from "../../src/app/OperationForm";
 import { initialSubstrateParts } from "../../src/app/SubstrateFields";
 import * as Journal from "../../src/domain/Journal";
-import { care, repot } from "./JournalTestSupport";
+import { buildCareOperation, buildRepotOperation } from "./JournalTestSupport";
 
-const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
-const pineBarkId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000004");
+const perliteId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
+const pineBarkId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004");
 const substrateComponents: readonly Journal.SubstrateComponent[] = [
   {
     id: perliteId,
     data: {
-      name: Journal.substrateComponentName("Perlite"),
-      maybeInfo: Journal.substrateComponentInfo("Improves drainage.\nUse up to 30%."),
+      name: Journal.parseSubstrateComponentName("Perlite"),
+      maybeInfo: Journal.parseSubstrateComponentInfo("Improves drainage.\nUse up to 30%."),
     },
     status: "active",
   },
   {
     id: pineBarkId,
-    data: { name: Journal.substrateComponentName("Pine bark"), maybeInfo: null },
+    data: { name: Journal.parseSubstrateComponentName("Pine bark"), maybeInfo: null },
     status: "active",
   },
 ];
-const neemId = Journal.pesticideId("00000000-0000-4000-8001-000000000003");
-const soapId = Journal.pesticideId("00000000-0000-4000-8001-000000000004");
+const neemId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
+const soapId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000004");
 const neem: Journal.Pesticide = {
   id: neemId,
   data: {
-    name: Journal.pesticideName("Neem oil"),
+    name: Journal.parsePesticideName("Neem oil"),
     type: "insecticide",
-    maybeInfo: Journal.pesticideInfo("Dilute before use.\nApply weekly."),
+    maybeInfo: Journal.parsePesticideInfo("Dilute before use.\nApply weekly."),
   },
   status: "active",
 };
 const soap: Journal.Pesticide = {
   id: soapId,
   data: {
-    name: Journal.pesticideName("Insecticidal soap"),
+    name: Journal.parsePesticideName("Insecticidal soap"),
     type: "insecticide",
     maybeInfo: null,
   },
@@ -98,8 +98,8 @@ describe("OperationForm", () => {
     await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
 
     const expectedDates = [
-      Journal.instant(new Date(2026, 8, 23, 14, 35).toISOString()),
-      Journal.instant(new Date(2026, 7, 14, 10, 7).toISOString()),
+      Journal.parseInstant(new Date(2026, 8, 23, 14, 35).toISOString()),
+      Journal.parseInstant(new Date(2026, 7, 14, 10, 7).toISOString()),
     ];
     expect(submitted).toEqual(expectedDates);
   });
@@ -147,7 +147,9 @@ describe("OperationForm", () => {
     let cancelled = false;
     Testing.render(() => (
       <Form
-        initial={care({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" }).details}
+        initial={
+          buildCareOperation({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" }).details
+        }
         substrateComponents={substrateComponents}
         pesticides={pesticides}
         onAddSubstrateComponent={() => undefined}
@@ -197,7 +199,7 @@ describe("OperationForm", () => {
     const submitted: Journal.OperationDetails[] = [];
     Testing.render(() => (
       <Form
-        initial={repot("o1", "2026-01-01T00:00:00Z").details}
+        initial={buildRepotOperation("o1", "2026-01-01T00:00:00Z").details}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
         onAddSubstrateComponent={() => undefined}
@@ -264,9 +266,9 @@ describe("OperationForm", () => {
     expect(submitted).toEqual([
       {
         kind: "repot",
-        substrate: Journal.substrate([
-          { component: perliteId, share: Journal.percentage(80) },
-          { component: pineBarkId, share: Journal.percentage(1) },
+        substrate: Journal.makeSubstrate([
+          { component: perliteId, share: Journal.parsePercentage(80) },
+          { component: pineBarkId, share: Journal.parsePercentage(1) },
         ]),
         maybeNote: null,
       },
@@ -277,7 +279,7 @@ describe("OperationForm", () => {
     const user = userEvent.setup();
     Testing.render(() => (
       <Form
-        initial={repot("o1", "2026-01-01T00:00:00Z").details}
+        initial={buildRepotOperation("o1", "2026-01-01T00:00:00Z").details}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
         onAddSubstrateComponent={() => undefined}
@@ -537,7 +539,9 @@ describe("OperationForm", () => {
     let deletions = 0;
     Testing.render(() => (
       <Form
-        initial={care({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" }).details}
+        initial={
+          buildCareOperation({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" }).details
+        }
         substrateComponents={substrateComponents}
         pesticides={pesticides}
         onAddSubstrateComponent={() => undefined}

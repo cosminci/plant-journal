@@ -2,7 +2,7 @@ import type { components, paths } from "@contract";
 import createClient from "openapi-fetch";
 import * as Journal from "../../domain/Journal";
 import type { PlantPhotoClient } from "../../domain/PlantPhoto";
-import { coerceToError, httpFailure } from "./HttpError";
+import { coerceToError, buildHttpError } from "./HttpError";
 
 const photosPath = "/plants/{plantId}/photos";
 type PhotosPath = paths[typeof photosPath];
@@ -31,7 +31,7 @@ export const makeHttpPlantPhotoClient = (
           },
         });
         return data === undefined
-          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
+          ? { kind: "readFailed", reason: buildHttpError(response.status, error) }
           : {
               kind: "read",
               page: {
@@ -48,7 +48,7 @@ export const makeHttpPlantPhotoClient = (
       try {
         const { data, error, response } = await client.POST(photosPath, {
           params: { path: { plantId: plant } },
-          body: { file, idempotencyKey: randomIdempotencyKey() },
+          body: { file, idempotencyKey: generateIdempotencyKey() },
           bodySerializer: ({ file: upload, idempotencyKey }) => {
             const form = new FormData();
             form.append("file", upload);
@@ -60,7 +60,7 @@ export const makeHttpPlantPhotoClient = (
         if (response.status === 404) return { kind: "plantMissing" };
         if (response.status === 413) return { kind: "tooLarge" };
         if (response.status === 415) return { kind: "unsupportedMediaType" };
-        return { kind: "addFailed", reason: httpFailure(response.status, error) };
+        return { kind: "addFailed", reason: buildHttpError(response.status, error) };
       } catch (error) {
         return { kind: "addFailed", reason: requestFailure(error) };
       }
@@ -73,7 +73,7 @@ export const makeHttpPlantPhotoClient = (
         });
         if (response.status === 204) return { kind: "removed" };
         if (response.status === 404) return { kind: "photoMissing" };
-        return { kind: "removeFailed", reason: httpFailure(response.status, error) };
+        return { kind: "removeFailed", reason: buildHttpError(response.status, error) };
       } catch (error) {
         return { kind: "removeFailed", reason: requestFailure(error) };
       }
@@ -82,8 +82,8 @@ export const makeHttpPlantPhotoClient = (
 };
 
 const toPlantPhoto = (value: components["schemas"]["PhotoItem"]): Journal.PlantPhoto => ({
-  id: Journal.photoId(value.id),
-  capturedAt: Journal.instant(value.capturedAt),
+  id: Journal.parsePhotoId(value.id),
+  capturedAt: Journal.parseInstant(value.capturedAt),
 });
 
 const requestFailure = (error: unknown): Error => coerceToError(error, "photo request failed");
@@ -91,7 +91,7 @@ const requestFailure = (error: unknown): Error => coerceToError(error, "photo re
 // crypto.randomUUID() is restricted to secure contexts (HTTPS or localhost); this app is also used
 // over plain HTTP on the local network, so the idempotency key is built from getRandomValues, which
 // carries no such restriction, instead.
-const randomIdempotencyKey = (): string => {
+const generateIdempotencyKey = (): string => {
   const bytes = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte, index) => {
     if (index === 6) return (byte & 0x0f) | 0x40;
     if (index === 8) return (byte & 0x3f) | 0x80;

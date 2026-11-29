@@ -1,7 +1,7 @@
 import * as Dagger from "@dagger.io/dagger";
 import * as BuildEnv from "../buildEnv";
-import { backendStage } from "./backend";
-import { frontendBuild } from "./frontend";
+import { stageBackend } from "./backend";
+import { buildFrontend } from "./frontend";
 
 export interface ImageInfo {
   readonly version: string;
@@ -9,14 +9,17 @@ export interface ImageInfo {
   readonly created: string;
 }
 
-export async function imageInfo(gitContext: Dagger.Directory, version: string): Promise<ImageInfo> {
+export async function collectImageInfo(
+  gitContext: Dagger.Directory,
+  version: string,
+): Promise<ImageInfo> {
   const revision = (await gitContext.file("revision").contents()).trim();
   return { version, revision, created: new Date().toISOString() };
 }
 
-export function runtimeImage(source: Dagger.Directory, info: ImageInfo): Dagger.Container {
-  const app = backendStage(source);
-  const staticAssets = frontendBuild(source);
+export function buildRuntimeImage(source: Dagger.Directory, info: ImageInfo): Dagger.Container {
+  const app = stageBackend(source);
+  const staticAssets = buildFrontend(source);
   return Dagger.dag
     .container({ platform: BuildEnv.TARGET_PLATFORM })
     .from(BuildEnv.RUNTIME_IMAGE)

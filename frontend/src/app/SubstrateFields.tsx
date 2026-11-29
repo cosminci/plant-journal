@@ -2,7 +2,7 @@ import { For, Index, Show } from "solid-js";
 import type { Component } from "solid-js";
 import type { SubstrateComponent, SubstrateComponentId } from "../domain/Journal";
 import { InfoControl } from "./InfoControl";
-import { substrateComponentLabel } from "./JournalLabels";
+import { resolveSubstrateComponentLabel } from "./JournalLabels";
 import * as Controls from "./ControlIds";
 
 export interface SubstratePartInput {
@@ -95,14 +95,14 @@ export const SubstrateFields: Component<SubstrateFieldsProps> = (props) => {
                 >
                   {(component) => (
                     <option value={component.id}>
-                      {substrateComponentLabel(component.id, props.components)}
+                      {resolveSubstrateComponentLabel(component.id, props.components)}
                     </option>
                   )}
                 </For>
               </select>
               <Show when={selectedComponent(part().component)}>
                 {(component) => {
-                  const editControlId = Controls.editSubstrateComponentControlId(
+                  const editControlId = Controls.buildEditSubstrateComponentControlId(
                     index,
                     component().id,
                   );
@@ -145,7 +145,7 @@ export const SubstrateFields: Component<SubstrateFieldsProps> = (props) => {
               class="icon-action"
               type="button"
               aria-label={`Remove component ${String(index + 1)}`}
-              title={`Remove ${substrateComponentLabel(part().component, props.components)}`}
+              title={`Remove ${resolveSubstrateComponentLabel(part().component, props.components)}`}
               disabled={lastPart()}
               aria-describedby={lastPart() ? "substrate-keep-one-part" : undefined}
               onClick={() => {

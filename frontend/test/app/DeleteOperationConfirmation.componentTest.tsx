@@ -1,13 +1,13 @@
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { DeleteOperationConfirmation } from "../../src/app/DeleteOperationConfirmation";
-import { repot } from "./JournalTestSupport";
+import { buildRepotOperation } from "./JournalTestSupport";
 
 describe("delete operation confirmation", () => {
   it("should label the dialog and buttons for deleting the named operation", () => {
     render(() => (
       <DeleteOperationConfirmation
-        operation={repot("o1", "2026-03-03T00:00:00Z")}
+        operation={buildRepotOperation("o1", "2026-03-03T00:00:00Z")}
         completed={false}
         onConfirm={() => Promise.resolve(undefined)}
         onCancel={() => undefined}
@@ -26,7 +26,7 @@ describe("delete operation confirmation", () => {
     const opener = document.createElement("button");
     opener.id = "delete-operation-o1";
     document.body.appendChild(opener);
-    const operation = repot("o1", "2026-03-03T00:00:00Z");
+    const operation = buildRepotOperation("o1", "2026-03-03T00:00:00Z");
 
     const cancelled = render(() => (
       <DeleteOperationConfirmation

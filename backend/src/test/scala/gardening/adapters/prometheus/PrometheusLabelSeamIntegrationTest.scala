@@ -25,7 +25,7 @@ class PrometheusLabelSeamIntegrationTest extends FunSuite:
       val registry = new PrometheusRegistry
       PrometheusOperationLedgerMetrics.make(registry, _ => ()).incrementAction(action)
 
-      assertEquals(samples(registry, "gardening_journal_operations"), Vector(Labels.of("action", label) -> 1.0))
+      assertEquals(scrapeMetricSamples(registry, "gardening_journal_operations"), Vector(Labels.of("action", label) -> 1.0))
 
   List(
     MoistureLevel.Wet           -> "wet",
@@ -38,14 +38,14 @@ class PrometheusLabelSeamIntegrationTest extends FunSuite:
       val registry = new PrometheusRegistry
       PrometheusOperationLedgerMetrics.make(registry, _ => ()).incrementMoisture(moisture)
 
-      assertEquals(samples(registry, "gardening_journal_moisture_readings"), Vector(Labels.of("level", label) -> 1.0))
+      assertEquals(scrapeMetricSamples(registry, "gardening_journal_moisture_readings"), Vector(Labels.of("level", label) -> 1.0))
 
   List(PlantStatus.Active -> "active", PlantStatus.Archived -> "archived").foreach: (status, label) =>
     test(s"should publish plant status $status as $label"):
       val registry = new PrometheusRegistry
       PrometheusPlantManagerMetrics.make(registry).setPlantsCount(status, count = 3)
 
-      assertEquals(samples(registry, "gardening_journal_plants"), Vector(Labels.of("status", label) -> 3.0))
+      assertEquals(scrapeMetricSamples(registry, "gardening_journal_plants"), Vector(Labels.of("status", label) -> 3.0))
 
   test("should scrape the current attention connection count"):
     val registry    = new PrometheusRegistry
@@ -53,21 +53,21 @@ class PrometheusLabelSeamIntegrationTest extends FunSuite:
     PrometheusAttentionFeedMetrics.register(registry, () => connections.get())
     connections.set(2)
 
-    assertEquals(samples(registry, "gardening_attention_feed_connections"), Vector(Labels.EMPTY -> 2.0))
+    assertEquals(scrapeMetricSamples(registry, "gardening_attention_feed_connections"), Vector(Labels.EMPTY -> 2.0))
 
   test("should publish each plant's watering urgency ratio"):
     val registry = new PrometheusRegistry
     val plant    = PlantId(buildUuid(1).toString)
     PrometheusPlantAttentionMonitorMetrics.make(registry).setWateringUrgencyRatio(plant, ratio = 1.25)
 
-    assertEquals(samples(registry, "gardening_attention_urgency_ratio"), Vector(Labels.of("plant", plant.value) -> 1.25))
+    assertEquals(scrapeMetricSamples(registry, "gardening_attention_urgency_ratio"), Vector(Labels.of("plant", plant.value) -> 1.25))
 
   test("should publish each plant's watering cadence in fractional seconds"):
     val registry = new PrometheusRegistry
     val plant    = PlantId(buildUuid(1).toString)
     PrometheusPlantAttentionMonitorMetrics.make(registry).setWateringCadence(plant, 1500.millis)
 
-    assertEquals(samples(registry, "gardening_attention_watering_cadence_seconds"), Vector(Labels.of("plant", plant.value) -> 1.5))
+    assertEquals(scrapeMetricSamples(registry, "gardening_attention_watering_cadence_seconds"), Vector(Labels.of("plant", plant.value) -> 1.5))
 
   test("should publish the current display name for each substrate component"):
     val registry  = new PrometheusRegistry
@@ -77,7 +77,7 @@ class PrometheusLabelSeamIntegrationTest extends FunSuite:
     metrics.setComponentDisplayNames(Vector(component -> "Perlite"))
 
     val expected = Vector(Labels.of("component", component.value.toString, "name", "Perlite") -> 1.0)
-    assertEquals(samples(registry, "gardening_journal_substrate_component_info"), expected)
+    assertEquals(scrapeMetricSamples(registry, "gardening_journal_substrate_component_info"), expected)
 
   test("should publish the current display name for each pesticide"):
     val registry  = new PrometheusRegistry
@@ -87,9 +87,9 @@ class PrometheusLabelSeamIntegrationTest extends FunSuite:
     metrics.setPesticideDisplayNames(Vector(pesticide -> "Neem oil"))
 
     val expected = Vector(Labels.of("pesticide", pesticide.value.toString, "name", "Neem oil") -> 1.0)
-    assertEquals(samples(registry, "gardening_journal_pesticide_info"), expected)
+    assertEquals(scrapeMetricSamples(registry, "gardening_journal_pesticide_info"), expected)
 
-  private def samples(registry: PrometheusRegistry, name: String): Vector[(Labels, Double)] =
+  private def scrapeMetricSamples(registry: PrometheusRegistry, name: String): Vector[(Labels, Double)] =
     registry.scrape().iterator().asScala.filter(_.getMetadata.getName.equals(name)).flatMap:
       case snapshot: CounterSnapshot => snapshot.getDataPoints.asScala.map(point => point.getLabels -> point.getValue)
       case snapshot: GaugeSnapshot   => snapshot.getDataPoints.asScala.map(point => point.getLabels -> point.getValue)

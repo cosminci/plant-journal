@@ -20,16 +20,14 @@ import scala.concurrent.duration.*
 
 class AttentionApiSeamIntegrationTest extends munit.FunSuite:
 
-  private val date       = Instant.parse("2026-01-01T00:00:00Z")
-  private val projection = AttentionProjection(
-    measuredAt = date,
-    plants = Vector(
-      PlantAttention(PlantId("unknown"), WateringAttention.Unavailable(sampleCount = 4, maybeElapsed = 12.hours.some)),
-      PlantAttention(PlantId("p1"), WateringAttention.RedAlert(sampleCount = 5, averageInterval = 24.hours, elapsed = 49.hours)),
-      PlantAttention(PlantId("current"), WateringAttention.Current(sampleCount = 5, averageInterval = 24.hours, elapsed = 12.hours)),
-      PlantAttention(PlantId("zero-average"), WateringAttention.Overdue(sampleCount = 5, averageInterval = 0.millis, elapsed = 1.milli))
-    )
+  private val date           = Instant.parse("2026-01-01T00:00:00Z")
+  private val plantAttention = Vector(
+    PlantAttention(PlantId("unknown"), WateringAttention.Unavailable(sampleCount = 4, maybeElapsed = 12.hours.some)),
+    PlantAttention(PlantId("p1"), WateringAttention.RedAlert(sampleCount = 5, averageInterval = 24.hours, elapsed = 49.hours)),
+    PlantAttention(PlantId("current"), WateringAttention.Current(sampleCount = 5, averageInterval = 24.hours, elapsed = 12.hours)),
+    PlantAttention(PlantId("zero-average"), WateringAttention.Overdue(sampleCount = 5, averageInterval = 0.millis, elapsed = 1.milli))
   )
+  private val projection = AttentionProjection(measuredAt = date, plants = plantAttention)
 
   test("should expose the attention projection with its existing wire shape"):
     val server = buildServer(buildAttention(Refs(), Vector(projection)))
@@ -58,7 +56,7 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
          |    }
          |  ]
          |}""".stripMargin
-    assertEquals(response.code -> jsonBody(response), StatusCode.Ok -> json(expected))
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.Ok -> parseJson(expected))
 
   test("should expose the HTTP and websocket feed endpoints for the composition root to wire up"):
     val attention = buildAttention(Refs(), Vector(projection))
@@ -79,7 +77,7 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
     val pollInterval = 1.milli
     val pushed       = supervised:
       val stillConnected = Flow.tick(1.hour, "still connected")
-      AttentionApi.attentionFeed(attention, pollInterval, heartbeats)(stillConnected).take(2).runToList()
+      AttentionApi.buildAttentionFeed(attention, pollInterval, heartbeats)(stillConnected).take(2).runToList()
 
     val expectedPushed = List(initial, changed)
     assertEquals(pushed, expectedPushed)
@@ -91,8 +89,8 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
 
     val (firstConnectionPushed, secondConnectionPushed) = supervised:
       val tick   = Flow.tick(1.hour, "connected")
-      val first  = AttentionApi.attentionFeed(buildAttention(Refs(), Vector(projection)), pollInterval, heartbeats)(tick).take(1).runToList()
-      val second = AttentionApi.attentionFeed(buildAttention(Refs(), Vector(projection)), pollInterval, heartbeats)(tick).take(1).runToList()
+      val first  = AttentionApi.buildAttentionFeed(buildAttention(Refs(), Vector(projection)), pollInterval, heartbeats)(tick).take(1).runToList()
+      val second = AttentionApi.buildAttentionFeed(buildAttention(Refs(), Vector(projection)), pollInterval, heartbeats)(tick).take(1).runToList()
       (first, second)
 
     assertEquals(firstConnectionPushed, List(projection))
@@ -114,5 +112,5 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
 
   private def buildHeartbeats = ConnectionHeartbeats.make(staleness = 5.seconds)(using () => date)
 
-  private def jsonBody(response: Response[Either[String, String]]) = parse(response.body.merge).fold(error => fail(error.message), identity)
-  private def json(value: String)                                  = parse(value).fold(error => fail(error.message), identity)
+  private def decodeJsonBody(response: Response[Either[String, String]]) = parse(response.body.merge).fold(error => fail(error.message), identity)
+  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)

@@ -6,43 +6,43 @@ export const makeWsPlantAttentionFeed = (
 ): PlantAttentionFeed => ({
   subscribe(listener) {
     let stopped = false;
-    let socket: WebSocket | undefined;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let maybeSocket: WebSocket | undefined;
+    let maybeRetryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const reconnect = () => {
+    const scheduleReconnect = () => {
       if (stopped) return;
       listener({ kind: "connectionState", state: "disconnected" });
-      retryTimer = setTimeout(connect, 5_000);
+      maybeRetryTimer = setTimeout(connect, 5_000);
     };
 
     const connect = () => {
-      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const socketProtocol = location.protocol === "https:" ? "wss:" : "ws:";
       listener({ kind: "connectionState", state: "connecting" });
       try {
-        socket = wsFactory(`${proto}//${location.host}/attention/feed`);
+        maybeSocket = wsFactory(`${socketProtocol}//${location.host}/attention/feed`);
       } catch {
-        reconnect();
+        scheduleReconnect();
         return;
       }
 
-      socket.onopen = () => {
+      maybeSocket.onopen = () => {
         if (stopped) return;
         listener({ kind: "connectionState", state: "connected" });
       };
 
-      socket.onmessage = ({ data }) => {
+      maybeSocket.onmessage = ({ data: frame }) => {
         if (stopped) return;
-        listener(decodeFrame(data));
+        listener(decodeFrame(frame));
       };
 
-      socket.onclose = reconnect;
+      maybeSocket.onclose = scheduleReconnect;
     };
 
     connect();
     return () => {
       stopped = true;
-      clearTimeout(retryTimer);
-      socket?.close();
+      clearTimeout(maybeRetryTimer);
+      maybeSocket?.close();
     };
   },
 });
@@ -55,7 +55,7 @@ const decodeFrame = (data: unknown): FeedEvent => {
     return {
       kind: "projection",
       projection: {
-        measuredAt: Journal.instant(measuredAt),
+        measuredAt: Journal.parseInstant(measuredAt),
         plants: plants.map(toAttentionSample),
       },
     };
@@ -71,18 +71,18 @@ const readObject = (value: unknown): Record<string, unknown> => {
 
 const toAttentionSample = (value: unknown): Journal.AttentionSample => {
   const { plantId, watering } = readObject(value);
-  return { plant: Journal.plantId(plantId), watering: toWateringAttention(watering) };
+  return { plant: Journal.parsePlantId(plantId), watering: toWateringAttention(watering) };
 };
 
 const toWateringAttention = (value: unknown): Journal.WateringAttention => {
   const { kind, sampleCount, elapsedMillis, averageIntervalMillis } = readObject(value);
-  const count = Journal.nonNegativeInt(sampleCount);
+  const count = Journal.parseNonNegativeInt(sampleCount);
   switch (kind) {
     case "unavailable":
       return {
         kind,
         sampleCount: count,
-        maybeElapsed: elapsedMillis === null ? null : Journal.milliseconds(elapsedMillis),
+        maybeElapsed: elapsedMillis === null ? null : Journal.parseMilliseconds(elapsedMillis),
       };
     case "current":
     case "overdue":
@@ -90,8 +90,8 @@ const toWateringAttention = (value: unknown): Journal.WateringAttention => {
       return {
         kind,
         sampleCount: count,
-        averageInterval: Journal.milliseconds(averageIntervalMillis),
-        elapsed: Journal.milliseconds(elapsedMillis),
+        averageInterval: Journal.parseMilliseconds(averageIntervalMillis),
+        elapsed: Journal.parseMilliseconds(elapsedMillis),
       };
     default:
       throw new TypeError("invalid watering attention");

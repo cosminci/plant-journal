@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import * as Vitest from "vitest";
 import { makeHttpPlantPhotoClient } from "../../../src/adapters/http/HttpPlantPhotoClient";
 import * as Journal from "../../../src/domain/Journal";
-import { jsonResponse, respondingWith } from "./HttpTestSupport";
+import { buildJsonResponse, stubHttpResponses } from "./HttpTestSupport";
 
-const plantId = Journal.plantId("p1");
-const photoId1 = Journal.photoId("00000000-0000-4000-8000-000000000031");
+const plantId = Journal.parsePlantId("p1");
+const photoId1 = Journal.parsePhotoId("00000000-0000-4000-8000-000000000031");
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe("HttpPlantPhotoClient", () => {
@@ -20,9 +20,9 @@ describe("HttpPlantPhotoClient", () => {
   it("should read a page of plant photos", async () => {
     const requests: Request[] = [];
     const client = makeHttpPlantPhotoClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse({
+          buildJsonResponse({
             photos: [
               { id: "00000000-0000-4000-8000-000000000031", capturedAt: "2026-05-15T10:00:00Z" },
               { id: "00000000-0000-4000-8000-000000000032", capturedAt: "2026-05-14T08:30:00Z" },
@@ -35,18 +35,18 @@ describe("HttpPlantPhotoClient", () => {
     );
 
     const result = await client.getPhotos(plantId, {
-      offset: Journal.nonNegativeInt(0),
-      size: Journal.positiveInt(12),
+      offset: Journal.parseNonNegativeInt(0),
+      size: Journal.parsePositiveInt(12),
     });
 
     const expectedPhotos = [
       {
-        id: Journal.photoId("00000000-0000-4000-8000-000000000031"),
-        capturedAt: Journal.instant("2026-05-15T10:00:00Z"),
+        id: Journal.parsePhotoId("00000000-0000-4000-8000-000000000031"),
+        capturedAt: Journal.parseInstant("2026-05-15T10:00:00Z"),
       },
       {
-        id: Journal.photoId("00000000-0000-4000-8000-000000000032"),
-        capturedAt: Journal.instant("2026-05-14T08:30:00Z"),
+        id: Journal.parsePhotoId("00000000-0000-4000-8000-000000000032"),
+        capturedAt: Journal.parseInstant("2026-05-14T08:30:00Z"),
       },
     ];
     expect(result).toEqual({
@@ -60,17 +60,17 @@ describe("HttpPlantPhotoClient", () => {
   it("should translate HTTP and network failures for getPhotos into explicit domain failures", async () => {
     const reason = new Error("offline");
     const httpFailure = makeHttpPlantPhotoClient(
-      respondingWith([jsonResponse({ message: "server error" }, 500)]),
+      stubHttpResponses([buildJsonResponse({ message: "server error" }, 500)]),
     );
-    const networkFailure = makeHttpPlantPhotoClient(respondingWith([reason]));
+    const networkFailure = makeHttpPlantPhotoClient(stubHttpResponses([reason]));
 
     const httpResult = await httpFailure.getPhotos(plantId, {
-      offset: Journal.nonNegativeInt(0),
-      size: Journal.positiveInt(12),
+      offset: Journal.parseNonNegativeInt(0),
+      size: Journal.parsePositiveInt(12),
     });
     const networkResult = await networkFailure.getPhotos(plantId, {
-      offset: Journal.nonNegativeInt(0),
-      size: Journal.positiveInt(12),
+      offset: Journal.parseNonNegativeInt(0),
+      size: Journal.parsePositiveInt(12),
     });
 
     expect(httpResult).toEqual({
@@ -87,7 +87,10 @@ describe("HttpPlantPhotoClient", () => {
       capturedAt: "2026-09-26T12:00:00Z",
     };
     const client = makeHttpPlantPhotoClient(
-      respondingWith([jsonResponse(wirePhoto, 201), jsonResponse(wirePhoto, 201)], requests),
+      stubHttpResponses(
+        [buildJsonResponse(wirePhoto, 201), buildJsonResponse(wirePhoto, 201)],
+        requests,
+      ),
     );
     const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
 
@@ -97,8 +100,8 @@ describe("HttpPlantPhotoClient", () => {
     expect(result).toEqual({
       kind: "added",
       photo: {
-        id: Journal.photoId("00000000-0000-4000-8000-000000000033"),
-        capturedAt: Journal.instant("2026-09-26T12:00:00Z"),
+        id: Journal.parsePhotoId("00000000-0000-4000-8000-000000000033"),
+        capturedAt: Journal.parseInstant("2026-09-26T12:00:00Z"),
       },
     });
     const [request, secondRequest] = requests;
@@ -122,8 +125,10 @@ describe("HttpPlantPhotoClient", () => {
       randomUUID: undefined,
     });
     const requests: Request[] = [];
-    const photo = { id: photoId1, capturedAt: Journal.instant("2026-09-26T12:00:00Z") };
-    const client = makeHttpPlantPhotoClient(respondingWith([jsonResponse(photo, 201)], requests));
+    const photo = { id: photoId1, capturedAt: Journal.parseInstant("2026-09-26T12:00:00Z") };
+    const client = makeHttpPlantPhotoClient(
+      stubHttpResponses([buildJsonResponse(photo, 201)], requests),
+    );
     const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
 
     const result = await client.addPhoto(plantId, file);
@@ -137,14 +142,14 @@ describe("HttpPlantPhotoClient", () => {
   it("should translate photo upload failures into explicit domain results", async () => {
     const reason = new Error("offline");
     const client = makeHttpPlantPhotoClient(
-      respondingWith([
-        jsonResponse({ message: "plant not found" }, 404),
-        jsonResponse({ message: "too large" }, 413),
-        jsonResponse({ message: "unsupported media type" }, 415),
-        jsonResponse({ message: "server error" }, 500),
+      stubHttpResponses([
+        buildJsonResponse({ message: "plant not found" }, 404),
+        buildJsonResponse({ message: "too large" }, 413),
+        buildJsonResponse({ message: "unsupported media type" }, 415),
+        buildJsonResponse({ message: "server error" }, 500),
       ]),
     );
-    const networkClient = makeHttpPlantPhotoClient(respondingWith([reason]));
+    const networkClient = makeHttpPlantPhotoClient(stubHttpResponses([reason]));
     const file = new File(["data"], "p.jpg", { type: "image/jpeg" });
 
     const plantMissing = await client.addPhoto(plantId, file);
@@ -167,16 +172,16 @@ describe("HttpPlantPhotoClient", () => {
     const requests: Request[] = [];
     const reason = new Error("offline");
     const client = makeHttpPlantPhotoClient(
-      respondingWith(
+      stubHttpResponses(
         [
           new Response(null, { status: 204 }),
-          jsonResponse({ message: "photo not found" }, 404),
-          jsonResponse({ message: "server error" }, 500),
+          buildJsonResponse({ message: "photo not found" }, 404),
+          buildJsonResponse({ message: "server error" }, 500),
         ],
         requests,
       ),
     );
-    const offlineClient = makeHttpPlantPhotoClient(respondingWith([reason]));
+    const offlineClient = makeHttpPlantPhotoClient(stubHttpResponses([reason]));
 
     const removed = await client.removePhoto(photoId1);
     const missing = await client.removePhoto(photoId1);

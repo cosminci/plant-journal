@@ -24,7 +24,7 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
   private val photoId         = PhotoId(buildUuid(21))
 
   test("should report a write failure when the database is read-only"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       seedPlant(dataSource, id = "p1")
       val readOnlyStore = SqlitePhotoStore.make(Transactor(dataSource, connectionConfig = makeReadOnly))
@@ -44,7 +44,7 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
         case other                         => fail(s"expected ReadFailed, got $other")
 
   test("should add a photo for a plant and retrieve it"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val photoStore = resource.photoStore
       seedPlant(dataSource, id = "p1")
@@ -57,14 +57,14 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       assertEquals(getResult, GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
 
   test("should return PlantMissing when adding a photo for an unknown plant"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val photoStore = resource.photoStore
       val photo      = PlantPhoto(photoId, PlantId("no-such-plant"), date)
 
       assertEquals(photoStore.addPhoto(photo), InsertPhotoResult.PlantMissing)
 
   test("should remove a photo and return the removed record"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val photoStore = resource.photoStore
       seedPlant(dataSource, id = "p1")
@@ -79,11 +79,11 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       assertEquals(afterList, GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
 
   test("should return PhotoMissing when removing an unknown photo"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       assertEquals(resource.photoStore.removePhoto(photoId), DeletePhotoResult.PhotoMissing)
 
   test("should page photos by captured_at descending with an id tie-breaker"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val photoStore = resource.photoStore
       seedPlant(dataSource, id = "p1")
@@ -101,7 +101,7 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       assertEquals(secondPage, GetPhotosResult.Read(PhotoPage(Vector(earliest), hasNextPage = false)))
 
   test("should report corrupt stored photo data as a read failure"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val photoStore = resource.photoStore
       seedPlant(dataSource, id = "p1")
@@ -121,7 +121,7 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
         case other => fail(s"expected RemoveFailed(DatabaseCorruption), got $other")
 
   test("should report a corrupt stored photo id as a read failure"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       val photoStore = resource.photoStore
       seedPlant(dataSource, id = "p1")
@@ -135,14 +135,14 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
         case other => fail(s"expected ReadFailed(DatabaseCorruption), got $other")
 
   test("should return an empty photo list for an unknown plant"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val result = resource.photoStore.getPhotos(PlantId("missing"), fullPhotoWindow)
       assertEquals(result, GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
 
   final private case class StoreResource(connection: SqliteConnection, dataSource: DataSource, photoStore: PhotoStore) extends AutoCloseable:
     override def close(): Unit = connection.close()
 
-  private def storeResource =
+  private def openStoreResource =
     val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, SqlitePhotoStore.make(connection.transactor))

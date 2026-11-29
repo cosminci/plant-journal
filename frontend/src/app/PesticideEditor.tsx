@@ -33,9 +33,9 @@ export const PesticideEditor: Component<PesticideEditorProps> = (props) => {
     }
     const trimmedInfo = info().trim();
     const data = {
-      name: Journal.pesticideName(trimmedName),
+      name: Journal.parsePesticideName(trimmedName),
       type: type(),
-      maybeInfo: trimmedInfo === "" ? null : Journal.pesticideInfo(trimmedInfo),
+      maybeInfo: trimmedInfo === "" ? null : Journal.parsePesticideInfo(trimmedInfo),
     };
     setSubmitting(true);
     try {

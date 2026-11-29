@@ -1,7 +1,7 @@
 import type * as Journal from "../domain/Journal";
 import type { OperationClient } from "../domain/Operation";
 import type { PlantClient } from "../domain/Plant";
-import { portOutcome } from "./PortOutcome";
+import { runPortRequest } from "./PortOutcome";
 
 export type OperationTarget =
   | { readonly kind: "log"; readonly plant: Journal.PlantId }
@@ -34,24 +34,24 @@ export const createJournalCommands = (
   return {
     archivePlant: (id: Journal.PlantId, beforeReload: () => void) =>
       refreshAfter(
-        portOutcome(() => ports.plants.archivePlant(id), "archiveFailed"),
+        runPortRequest(() => ports.plants.archivePlant(id), "archiveFailed"),
         "archived",
         beforeReload,
       ),
     createPlant: (details: Journal.NewPlantDetails, beforeReload: () => void) =>
       refreshAfter(
-        portOutcome(() => ports.plants.createPlant(details), "createFailed"),
+        runPortRequest(() => ports.plants.createPlant(details), "createFailed"),
         "created",
         beforeReload,
       ),
     editPlant: (id: Journal.PlantId, details: Journal.NewPlantDetails, beforeReload: () => void) =>
       refreshAfter(
-        portOutcome(() => ports.plants.editPlant(id, details), "editFailed"),
+        runPortRequest(() => ports.plants.editPlant(id, details), "editFailed"),
         "edited",
         beforeReload,
       ),
     editDormancy: (id: Journal.PlantId, edit: Journal.DormancyEdit) =>
-      portOutcome(() => ports.plants.editDormancy(id, edit), "editFailed"),
+      runPortRequest(() => ports.plants.editDormancy(id, edit), "editFailed"),
     saveOperation: (
       target: OperationTarget,
       details: Journal.OperationDetails,
@@ -60,7 +60,7 @@ export const createJournalCommands = (
     ) =>
       target.kind === "log"
         ? refreshAfter(
-            portOutcome(
+            runPortRequest(
               () => ports.operations.logOperation(target.plant, date, details),
               "loggingFailed",
             ),
@@ -69,7 +69,7 @@ export const createJournalCommands = (
             () => reloadView(true),
           )
         : refreshAfter(
-            portOutcome(
+            runPortRequest(
               () => ports.operations.editOperation(target.operation.id, details),
               "editFailed",
             ),
@@ -79,7 +79,7 @@ export const createJournalCommands = (
           ),
     deleteOperation: (id: Journal.OperationId, beforeReload: () => void) =>
       refreshAfter(
-        portOutcome(() => ports.operations.deleteOperation(id), "deleteFailed"),
+        runPortRequest(() => ports.operations.deleteOperation(id), "deleteFailed"),
         "deleted",
         beforeReload,
         () => reloadView(false),

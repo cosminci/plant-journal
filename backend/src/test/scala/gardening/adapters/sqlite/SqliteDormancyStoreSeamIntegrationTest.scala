@@ -1,6 +1,7 @@
 package gardening.adapters.sqlite
 
 import cats.data.NonEmptyList
+import cats.syntax.option.*
 import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.execute
 import gardening.domain.PlantId
@@ -20,7 +21,7 @@ class SqliteDormancyStoreSeamIntegrationTest extends FunSuite:
   private val plant      = PlantId(buildUuid(1).toString)
   private val otherPlant = PlantId(buildUuid(2).toString)
   private val open       = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), LocalDate.of(2026, 1, 1), maybeEndedAt = None)
-  private val closed     = open.copy(maybeEndedAt = Some(open.startedAt.plusDays(1)))
+  private val closed     = open.copy(maybeEndedAt = open.startedAt.plusDays(1).some)
 
   test("should list only the requested plant's dormancy periods"):
     withStore: (_, store) =>
@@ -103,7 +104,7 @@ class SqliteDormancyStoreSeamIntegrationTest extends FunSuite:
       val _ = Flyway.configure().dataSource(source).load().migrate()
 
       val end      = LocalDate.of(2025, 12, 31)
-      val expected = Vector(DormancyPeriod(closedId, end.minusDays(1), Some(end)), open.copy(startedAt = end))
+      val expected = Vector(DormancyPeriod(closedId, end.minusDays(1), end.some), open.copy(startedAt = end))
       assertEquals(SqliteDormancyStore.make(connection.transactor).listPeriods(plant), ListDormancyPeriodsResult.Read(expected))
 
   private def withStore(test: (DataSource, DormancyStore) => Unit): Unit =

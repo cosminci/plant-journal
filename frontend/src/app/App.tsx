@@ -53,7 +53,7 @@ interface Editor<T> {
   readonly error?: string;
 }
 
-const editorError =
+const setMatchingEditorError =
   <T,>(target: T, error: string) =>
   (current: Editor<T> | undefined): Editor<T> | undefined =>
     current?.target === target ? { target, error } : current;
@@ -72,7 +72,7 @@ const operationSaveErrors = {
   string
 >;
 
-const viewFromUrl = (): PlantView =>
+const readViewFromUrl = (): PlantView =>
   new URLSearchParams(window.location.search).get("view") === "cemetery" ? "cemetery" : "garden";
 
 export const App: Component<AppProps> = (props) => {
@@ -82,7 +82,7 @@ export const App: Component<AppProps> = (props) => {
     [],
   );
   const [cemeteryCount, setCemeteryCount] = createSignal(0);
-  const [selected, setSelected] = createSignal<PlantView>(viewFromUrl());
+  const [selected, setSelected] = createSignal<PlantView>(readViewFromUrl());
   const [searchQuery, setSearchQuery] = createSignal("");
   const [ready, setReady] = createSignal(false);
   const archive = createConfirmation<Journal.Plant>();
@@ -229,7 +229,7 @@ export const App: Component<AppProps> = (props) => {
       setCreationReloadFailed(false);
     });
     if (result.kind !== "created") {
-      setPlantEditor(editorError<PlantTarget>(target, plantSaveErrors[result.kind]));
+      setPlantEditor(setMatchingEditorError<PlantTarget>(target, plantSaveErrors[result.kind]));
       return;
     }
     if (view() === "failed") setCreationReloadFailed(true);
@@ -245,10 +245,10 @@ export const App: Component<AppProps> = (props) => {
       setPlantEditor(undefined);
     });
     if (result.kind !== "edited") {
-      setPlantEditor(editorError<PlantTarget>(target, plantSaveErrors[result.kind]));
+      setPlantEditor(setMatchingEditorError<PlantTarget>(target, plantSaveErrors[result.kind]));
       return;
     }
-    document.getElementById(Controls.editPlantControlId(target.plant.id))?.focus();
+    document.getElementById(Controls.buildEditPlantControlId(target.plant.id))?.focus();
   };
 
   const saveOperation = async (
@@ -260,12 +260,12 @@ export const App: Component<AppProps> = (props) => {
       if (untrack(formTarget) === target) setOperationEditor(undefined);
     });
     if (result.kind !== "logged" && result.kind !== "edited") {
-      setOperationEditor(editorError(target, operationSaveErrors[result.kind]));
+      setOperationEditor(setMatchingEditorError(target, operationSaveErrors[result.kind]));
       return;
     }
     setOperationChange(result.kind === "edited" ? result : { kind: "logged" });
     if (formTarget() === undefined)
-      document.getElementById(Controls.operationControlId(target))?.focus();
+      document.getElementById(Controls.resolveOperationControlId(target))?.focus();
   };
 
   const confirmDelete = async (operation: Journal.Operation) => {
@@ -278,7 +278,7 @@ export const App: Component<AppProps> = (props) => {
       return "This is the plant's current repot and cannot be deleted.";
     if (result.kind === "deleteFailed") return "The operation could not be deleted.";
     setOperationChange({ kind: "deleted" });
-    document.getElementById(Controls.logOperationControlId(operation.plant))?.focus();
+    document.getElementById(Controls.buildLogOperationControlId(operation.plant))?.focus();
     return undefined;
   };
 
@@ -317,7 +317,7 @@ export const App: Component<AppProps> = (props) => {
 
   onMount(() => {
     const navigate = () => {
-      selectView(viewFromUrl(), false);
+      selectView(readViewFromUrl(), false);
     };
     window.addEventListener("popstate", navigate);
     onCleanup(() => {
@@ -389,12 +389,12 @@ export const App: Component<AppProps> = (props) => {
             completed={plantSheetCompleted()}
             dormancy={(() => {
               if (target.kind !== "edit") return undefined;
-              const entry = gardenHistories().find(
+              const maybeGardenHistory = gardenHistories().find(
                 (history) => history.plant.id === target.plant.id,
               );
               return (
-                entry && {
-                  periods: entry.periods,
+                maybeGardenHistory && {
+                  periods: maybeGardenHistory.periods,
                   onSave: (edit: Journal.DormancyEdit) => saveDormancy(target.plant.id, edit),
                 }
               );
@@ -402,7 +402,7 @@ export const App: Component<AppProps> = (props) => {
             archive={
               target.kind === "edit"
                 ? {
-                    id: Controls.archivePlantControlId(target.plant.id),
+                    id: Controls.buildArchivePlantControlId(target.plant.id),
                     request: () => {
                       archive.request(target.plant);
                     },
@@ -450,7 +450,7 @@ export const App: Component<AppProps> = (props) => {
             onDelete={
               target.kind === "edit"
                 ? {
-                    controlId: Controls.deleteOperationControlId(target.operation.id),
+                    controlId: Controls.buildDeleteOperationControlId(target.operation.id),
                     onClick: () => {
                       deleteOperation.request(target.operation);
                     },

@@ -3,17 +3,17 @@ import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { SubstrateComponentEditor } from "../../src/app/SubstrateComponentEditor";
 import {
-  substrateComponentInfo,
-  substrateComponentName,
-  substrateComponentId,
+  parseSubstrateComponentInfo,
+  parseSubstrateComponentName,
+  parseSubstrateComponentId,
 } from "../../src/domain/Journal";
 
-const perliteId = substrateComponentId("00000000-0000-4000-8000-000000000003");
+const perliteId = parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
 const perlite = {
   id: perliteId,
   data: {
-    name: substrateComponentName("Perlite"),
-    maybeInfo: substrateComponentInfo("Improves drainage.\nUse up to 30%."),
+    name: parseSubstrateComponentName("Perlite"),
+    maybeInfo: parseSubstrateComponentInfo("Improves drainage.\nUse up to 30%."),
   },
   status: "active" as const,
 };
@@ -58,8 +58,8 @@ Vitest.describe("SubstrateComponentEditor", () => {
       Vitest.expect(onClose).toHaveBeenCalledOnce();
     });
     Vitest.expect(onAdd).toHaveBeenLastCalledWith({
-      name: substrateComponentName("Pumice"),
-      maybeInfo: substrateComponentInfo("Lightweight.\nRinse first."),
+      name: parseSubstrateComponentName("Pumice"),
+      maybeInfo: parseSubstrateComponentInfo("Lightweight.\nRinse first."),
     });
   });
 
@@ -106,8 +106,8 @@ Vitest.describe("SubstrateComponentEditor", () => {
         Vitest.expect(onClose).toHaveBeenCalledOnce();
       });
       Vitest.expect(onEdit).toHaveBeenLastCalledWith(perliteId, {
-        name: substrateComponentName("Fine perlite"),
-        maybeInfo: substrateComponentInfo("Small grain."),
+        name: parseSubstrateComponentName("Fine perlite"),
+        maybeInfo: parseSubstrateComponentInfo("Small grain."),
       });
     },
   );

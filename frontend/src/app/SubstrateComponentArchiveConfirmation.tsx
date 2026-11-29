@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
-import { archiveSubstrateComponentControlId } from "./ControlIds";
+import { buildArchiveSubstrateComponentControlId } from "./ControlIds";
 
 interface SubstrateComponentArchiveConfirmationProps {
   readonly component: Journal.SubstrateComponent;
@@ -27,7 +27,7 @@ export const SubstrateComponentArchiveConfirmation: Component<
     completed={props.completed}
     returnFocus={{
       kind: "restoreOnCancelOnly",
-      returnFocusId: archiveSubstrateComponentControlId(props.component.id),
+      returnFocusId: buildArchiveSubstrateComponentControlId(props.component.id),
     }}
     onConfirm={props.onConfirm}
     onCancel={props.onCancel}

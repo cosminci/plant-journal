@@ -2,7 +2,7 @@ import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
 import * as Labels from "./JournalLabels";
-import { deleteOperationControlId } from "./ControlIds";
+import { buildDeleteOperationControlId } from "./ControlIds";
 
 interface DeleteOperationConfirmationProps {
   readonly operation: Journal.Operation;
@@ -13,7 +13,7 @@ interface DeleteOperationConfirmationProps {
 
 export const DeleteOperationConfirmation: Component<DeleteOperationConfirmationProps> = (props) => {
   const label = () =>
-    `Delete this ${Labels.operationKindLabel(props.operation.details)} operation from ${Labels.formatLocalDate(props.operation.date)}`;
+    `Delete this ${Labels.formatOperationKind(props.operation.details)} operation from ${Labels.formatLocalDate(props.operation.date)}`;
   return (
     <ConfirmationDialog
       ariaLabel={label()}
@@ -29,7 +29,7 @@ export const DeleteOperationConfirmation: Component<DeleteOperationConfirmationP
       completed={props.completed}
       returnFocus={{
         kind: "restoreOnCancelOnly",
-        returnFocusId: deleteOperationControlId(props.operation.id),
+        returnFocusId: buildDeleteOperationControlId(props.operation.id),
       }}
       onConfirm={props.onConfirm}
       onCancel={props.onCancel}

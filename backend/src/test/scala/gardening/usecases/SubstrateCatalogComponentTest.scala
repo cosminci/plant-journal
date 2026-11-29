@@ -19,11 +19,11 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
   private val component     = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
   private val archived      = component.copy(status = SubstrateComponentStatus.Archived)
 
-  private val mixId     = buildUuid(41)
-  private val substrate = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
-  private val mixName   = SubstrateMixName("Cactus mix")
-  private val mixNotes  = SubstrateMixNotes("Free-draining").some
-  private val mix       = SubstrateMix(mixId, mixName, mixNotes, substrate)
+  private val mixId         = buildUuid(41)
+  private val substrate     = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
+  private val mixName       = SubstrateMixName("Cactus mix")
+  private val maybeMixNotes = SubstrateMixNotes("Free-draining").some
+  private val mix           = SubstrateMix(mixId, mixName, maybeMixNotes, substrate)
 
   test("should assign identifiers, list components, and reject an edit or archive of a missing one"):
     val refs    = Refs()
@@ -99,7 +99,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val catalog = buildCatalog(refs, nextId = () => mixId)
 
-    val addResult = catalog.addSubstrateMix(mixName, mixNotes, substrate)
+    val addResult = catalog.addSubstrateMix(mixName, maybeMixNotes, substrate)
 
     assertEquals(addResult, AddSubstrateMixResult.Added(mix))
     assertEquals(refs.addedMixes.get(), Vector(mix))
@@ -126,7 +126,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
       buildCatalog(mixReadResult = GetSubstrateMixesResult.ReadFailed(failure), mixDeleteResult = DeleteSubstrateMixResult.DeleteFailed(failure))
 
     val readResult   = catalog.getSubstrateMixes
-    val addResult    = catalog.addSubstrateMix(mixName, mixNotes, substrate)
+    val addResult    = catalog.addSubstrateMix(mixName, maybeMixNotes, substrate)
     val deleteResult = catalog.deleteSubstrateMix(mixId)
 
     assertEquals(readResult, GetSubstrateMixesResult.ReadFailed(failure))
@@ -137,7 +137,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val failure = RuntimeException("storage unavailable")
     val catalog = buildCatalog(mixAddResult = SaveSubstrateMixResult.SaveFailed(failure))
 
-    val addResult = catalog.addSubstrateMix(mixName, mixNotes, substrate)
+    val addResult = catalog.addSubstrateMix(mixName, maybeMixNotes, substrate)
 
     assertEquals(addResult, AddSubstrateMixResult.AddFailed(failure))
 
@@ -165,7 +165,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
       displayNameWrites: AtomicReference[Vector[Vector[(SubstrateComponentId, String)]]] = AtomicReference(Vector.empty)
   )
 
-  private def recordingMetrics(refs: Refs): SubstrateCatalogMetricsApi = new SubstrateCatalogMetricsApi:
+  private def buildRecordingMetrics(refs: Refs): SubstrateCatalogMetricsApi = new SubstrateCatalogMetricsApi:
     def setComponentDisplayNames(components: Vector[(SubstrateComponentId, String)]): Unit =
       refs.displayNameWrites.updateAndGet(_ :+ components): Unit
 
@@ -192,4 +192,4 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
         refs.addedMixes.updateAndGet(_ :+ value).pipe(_ => mixAddResult)
       override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
         refs.deletedMixes.updateAndGet(_ :+ id).pipe(_ => mixDeleteResult)
-    SubstrateCatalog.make(using store, () => nextId())(using log, recordingMetrics(refs))
+    SubstrateCatalog.make(using store, () => nextId())(using log, buildRecordingMetrics(refs))

@@ -4,7 +4,7 @@ import type * as Journal from "../domain/Journal";
 import {
   type CemeteryHistory,
   type GardenHistory,
-  openDormancyPeriod,
+  findOpenDormancyPeriod,
 } from "../usecases/JournalLoader";
 import type { OperationHistoryChange } from "./OperationHistory";
 import { PlantCard } from "./PlantCard";
@@ -52,7 +52,7 @@ export const JournalList: Component<JournalListProps> = (props) => (
               {(entry) => (
                 <PlantCard
                   plant={entry().plant}
-                  dormantSince={openDormancyPeriod(entry().periods)?.startedAt}
+                  dormantSince={findOpenDormancyPeriod(entry().periods)?.startedAt}
                   watering={
                     props.attentionProjection?.plants.find((s) => s.plant === entry().plant.id)
                       ?.watering

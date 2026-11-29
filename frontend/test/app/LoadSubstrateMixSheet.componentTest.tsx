@@ -3,28 +3,28 @@ import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { LoadSubstrateMixSheet } from "../../src/app/LoadSubstrateMixSheet";
 import * as Journal from "../../src/domain/Journal";
-import { deleteSubstrateMixControlId } from "../../src/app/ControlIds";
+import { buildDeleteSubstrateMixControlId } from "../../src/app/ControlIds";
 
-const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
-const pumiceId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000005");
+const perliteId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
+const pumiceId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000005");
 const perlite: Journal.SubstrateComponent = {
   id: perliteId,
-  data: { name: Journal.substrateComponentName("Perlite"), maybeInfo: null },
+  data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
   status: "active",
 };
 
 const availableMix: Journal.SubstrateMix = {
-  id: Journal.substrateMixId("00000000-0000-4000-8000-000000000009"),
-  name: Journal.substrateMixName("Standard mix"),
-  maybeNotes: Journal.substrateMixNotes("Works well for aroids"),
-  substrate: Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]),
+  id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000009"),
+  name: Journal.parseSubstrateMixName("Standard mix"),
+  maybeNotes: Journal.parseSubstrateMixNotes("Works well for aroids"),
+  substrate: Journal.makeSubstrate([{ component: perliteId, share: Journal.parsePercentage(100) }]),
 };
 
 const unavailableMix: Journal.SubstrateMix = {
-  id: Journal.substrateMixId("00000000-0000-4000-8000-000000000010"),
-  name: Journal.substrateMixName("Discontinued mix"),
+  id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000010"),
+  name: Journal.parseSubstrateMixName("Discontinued mix"),
   maybeNotes: null,
-  substrate: Journal.substrate([{ component: pumiceId, share: Journal.percentage(100) }]),
+  substrate: Journal.makeSubstrate([{ component: pumiceId, share: Journal.parsePercentage(100) }]),
 };
 
 Vitest.describe("LoadSubstrateMixSheet", () => {
@@ -100,7 +100,7 @@ Vitest.describe("LoadSubstrateMixSheet", () => {
     await user.click(Testing.screen.getByRole("button", { name: `Delete ${availableMix.name}` }));
     Vitest.expect(onRequestDelete).toHaveBeenCalledWith(availableMix);
     Vitest.expect(
-      document.getElementById(deleteSubstrateMixControlId(availableMix.id)),
+      document.getElementById(buildDeleteSubstrateMixControlId(availableMix.id)),
     ).toBeInTheDocument();
 
     await user.click(Testing.screen.getByRole("button", { name: "Collapse load mix editor" }));

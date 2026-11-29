@@ -90,10 +90,10 @@ object SqliteSubstrateStore:
     private def toMix(row: MixRow) =
       for
         id        <- Try(UUID.fromString(row.id)).toEither.leftMap(_ => RuntimeException(s"invalid substrate mix id: ${row.id}"))
-        substrate <- decode[Substrate](row.substrate).leftMap(invalidSubstrate)
+        substrate <- decode[Substrate](row.substrate).leftMap(buildInvalidSubstrateError)
       yield SubstrateMix(id, SubstrateMixName(row.name), row.maybeNotes.map(SubstrateMixNotes.apply), substrate)
 
-    private def invalidSubstrate(reason: io.circe.Error) =
+    private def buildInvalidSubstrateError(reason: io.circe.Error) =
       RuntimeException(s"invalid stored substrate mix substrate: ${reason.getMessage}", reason)
 
   private case class ComponentRow(id: String, name: String, maybeInfo: Option[String], status: String) derives DbCodec

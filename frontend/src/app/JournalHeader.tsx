@@ -16,7 +16,7 @@ interface JournalHeaderProps {
   readonly onSearchQuery: (query: string) => void;
 }
 
-const connectionStateLabel = (state: FeedConnectionState) => {
+const formatConnectionState = (state: FeedConnectionState) => {
   switch (state) {
     case "connecting":
       return "Backend connecting";
@@ -27,7 +27,7 @@ const connectionStateLabel = (state: FeedConnectionState) => {
   }
 };
 
-const updateAge = (lastUpdateAt: number | undefined, now: number) => {
+const formatUpdateAge = (lastUpdateAt: number | undefined, now: number) => {
   if (lastUpdateAt === undefined) return "Awaiting first update";
   const seconds = Math.max(0, Math.floor((now - lastUpdateAt) / 1000));
   if (seconds <= 5) return "Just updated";
@@ -49,13 +49,13 @@ export const JournalHeader: Component<JournalHeaderProps> = (props) => {
         <h1>Plant Journal</h1>
         <span
           role="status"
-          aria-label={connectionStateLabel(props.connectionState)}
+          aria-label={formatConnectionState(props.connectionState)}
           class="backend-status"
         >
           <span aria-hidden="true" class={`feed-status feed-status--${props.connectionState}`} />
           <span aria-hidden="true" class="backend-status__text">
             <span>Backend</span>
-            <span class="backend-status__age">{updateAge(props.lastUpdateAt, now())}</span>
+            <span class="backend-status__age">{formatUpdateAge(props.lastUpdateAt, now())}</span>
           </span>
         </span>
       </div>

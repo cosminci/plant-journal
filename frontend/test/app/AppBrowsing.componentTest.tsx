@@ -4,12 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../../src/app/App";
 import { makeHttpSubstrateClient } from "../../src/adapters/http/HttpSubstrateClient";
 import {
-  instant,
-  milliseconds,
-  nickname,
-  pesticideName,
-  pesticideId,
-  plantId,
+  parseInstant,
+  parseMilliseconds,
+  parseNickname,
+  parsePesticideName,
+  parsePesticideId,
+  parsePlantId,
 } from "../../src/domain/Journal";
 import * as Journal from "../../src/domain/Journal";
 import type { FeedEvent } from "../../src/domain/PlantAttention";
@@ -22,16 +22,20 @@ import type {
   NewPlantDetails,
 } from "../../src/domain/Journal";
 import * as JournalFixtures from "./JournalTestSupport";
-import { jsonResponse, respondingWith } from "../adapters/http/HttpTestSupport";
+import { buildJsonResponse, stubHttpResponses } from "../adapters/http/HttpTestSupport";
 
 const { render, screen, waitFor, within } = Testing;
 
 const unavailableFicusAttention: Journal.AttentionProjection = {
-  measuredAt: instant("2026-01-01T00:00:00Z"),
+  measuredAt: parseInstant("2026-01-01T00:00:00Z"),
   plants: [
     {
-      plant: JournalFixtures.ficus().id,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
+      plant: JournalFixtures.buildFicus().id,
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
     },
   ],
 };
@@ -57,10 +61,10 @@ describe("browsing the journal", () => {
         status: "active",
       },
     ];
-    const substrates = makeHttpSubstrateClient(respondingWith([jsonResponse(catalog)]));
+    const substrates = makeHttpSubstrateClient(stubHttpResponses([buildJsonResponse(catalog)]));
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
 
     renderJournal({
@@ -75,7 +79,7 @@ describe("browsing the journal", () => {
   it("reports a garden load failure when dormancy history cannot be read", async () => {
     const journal = {
       ...JournalFixtures.buildJournal({
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       }),
       getDormancy: () =>
         Promise.resolve({ kind: "readFailed" as const, reason: new Error("offline") }),
@@ -93,7 +97,7 @@ describe("browsing the journal", () => {
       const user = userEvent.setup();
       const base = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
       let resolveOperations!: (result: GetOperationsResult) => void;
       const operationRead = new Promise<GetOperationsResult>((resolve) => {
@@ -113,8 +117,8 @@ describe("browsing the journal", () => {
             kind: "edited" as const,
             periods: [
               {
-                id: Journal.dormancyPeriodId("winter"),
-                startedAt: Journal.calendarDate("2026-03-01"),
+                id: Journal.parseDormancyPeriodId("winter"),
+                startedAt: Journal.parseCalendarDate("2026-03-01"),
                 endedAt: null,
               },
             ],
@@ -138,7 +142,7 @@ describe("browsing the journal", () => {
         within(screen.getByRole("alertdialog")).getByRole("button", { name: "Start dormancy" }),
       );
       await dormancy.findByRole("button", { name: "End dormancy" });
-      resolveOperations(JournalFixtures.operationsPage());
+      resolveOperations(JournalFixtures.buildOperationsReadResult());
       await user.click(dormancy.getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(editor().getByRole("button", { name: "Dormancy" })).toHaveFocus());
       await user.click(editor().getByRole("button", { name: "Collapse plant editor" }));
@@ -151,22 +155,22 @@ describe("browsing the journal", () => {
     const journal = {
       ...JournalFixtures.buildJournal({
         getPlantsResults: [
-          { kind: "read", plants: [JournalFixtures.ficus(), JournalFixtures.monstera()] },
+          { kind: "read", plants: [JournalFixtures.buildFicus(), JournalFixtures.buildMonstera()] },
         ],
         getOperationsByPlantId: {
-          p1: [JournalFixtures.operationsPage()],
-          p2: [JournalFixtures.operationsPage()],
+          p1: [JournalFixtures.buildOperationsReadResult()],
+          p2: [JournalFixtures.buildOperationsReadResult()],
         },
       }),
       getDormancy: (id: PlantId): Promise<Journal.GetDormancyResult> =>
         Promise.resolve({
           kind: "read",
           periods:
-            id === JournalFixtures.ficus().id
+            id === JournalFixtures.buildFicus().id
               ? [
                   {
-                    id: Journal.dormancyPeriodId("winter"),
-                    startedAt: Journal.calendarDate("2026-03-01"),
+                    id: Journal.parseDormancyPeriodId("winter"),
+                    startedAt: Journal.parseCalendarDate("2026-03-01"),
                     endedAt: null,
                   },
                 ]
@@ -184,8 +188,8 @@ describe("browsing the journal", () => {
   it("uses saved dormancy immediately and keeps an invalid correction in the editor", async () => {
     const user = userEvent.setup();
     const period = {
-      id: Journal.dormancyPeriodId("winter"),
-      startedAt: Journal.calendarDate("2026-03-01"),
+      id: Journal.parseDormancyPeriodId("winter"),
+      startedAt: Journal.parseCalendarDate("2026-03-01"),
       endedAt: null,
     };
     const journal = {
@@ -195,21 +199,21 @@ describe("browsing the journal", () => {
           plants: [
             ...unavailableFicusAttention.plants,
             {
-              plant: JournalFixtures.monstera().id,
+              plant: JournalFixtures.buildMonstera().id,
               watering: {
                 kind: "unavailable",
-                sampleCount: Journal.nonNegativeInt(0),
+                sampleCount: Journal.parseNonNegativeInt(0),
                 maybeElapsed: null,
               },
             },
           ],
         },
         getPlantsResults: [
-          { kind: "read", plants: [JournalFixtures.ficus(), JournalFixtures.monstera()] },
+          { kind: "read", plants: [JournalFixtures.buildFicus(), JournalFixtures.buildMonstera()] },
         ],
         getOperationsByPlantId: {
-          p1: [JournalFixtures.operationsPage()],
-          p2: [JournalFixtures.operationsPage()],
+          p1: [JournalFixtures.buildOperationsReadResult()],
+          p2: [JournalFixtures.buildOperationsReadResult()],
         },
       }),
       editDormancy: vi.fn(
@@ -220,7 +224,7 @@ describe("browsing the journal", () => {
             case "end":
               return Promise.resolve({
                 kind: "edited",
-                periods: [{ ...period, endedAt: Journal.calendarDate("2026-11-28") }],
+                periods: [{ ...period, endedAt: Journal.parseCalendarDate("2026-11-28") }],
               });
             case "correctDates":
               return Promise.resolve({ kind: "invalid" });
@@ -344,19 +348,19 @@ describe("browsing the journal", () => {
   it("shows only the latest ten periods, newest end first, and saves changed dates together", async () => {
     const user = userEvent.setup();
     const ongoing = {
-      id: Journal.dormancyPeriodId("ongoing"),
-      startedAt: Journal.calendarDate("2025-12-01"),
+      id: Journal.parseDormancyPeriodId("ongoing"),
+      startedAt: Journal.parseCalendarDate("2025-12-01"),
       endedAt: null,
     };
     const periods = Array.from({ length: 11 }, (_, i) => ({
-      id: Journal.dormancyPeriodId(`period-${String(i)}`),
-      startedAt: Journal.calendarDate(`2025-${String(i + 1).padStart(2, "0")}-01`),
-      endedAt: Journal.calendarDate(`2025-${String(i + 1).padStart(2, "0")}-02`),
+      id: Journal.parseDormancyPeriodId(`period-${String(i)}`),
+      startedAt: Journal.parseCalendarDate(`2025-${String(i + 1).padStart(2, "0")}-01`),
+      endedAt: Journal.parseCalendarDate(`2025-${String(i + 1).padStart(2, "0")}-02`),
     }));
     const journal = {
       ...JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       }),
       getDormancy: () => Promise.resolve({ kind: "read" as const, periods: [...periods, ongoing] }),
       editDormancy: vi.fn(() =>
@@ -395,7 +399,7 @@ describe("browsing the journal", () => {
     await user.type(newestStart, "2025-10-31");
     await user.clear(oldestEnd);
     await user.type(oldestEnd, "2025-03-03");
-    const closed = { ...ongoing, endedAt: Journal.calendarDate("2025-12-02") };
+    const closed = { ...ongoing, endedAt: Journal.parseCalendarDate("2025-12-02") };
     journal.editDormancy.mockResolvedValueOnce({ kind: "edited", periods: [...periods, closed] });
     await user.click(history.getByRole("button", { name: "End dormancy" }));
     await user.click(
@@ -409,8 +413,8 @@ describe("browsing the journal", () => {
         closed,
         {
           ...ongoing,
-          id: Journal.dormancyPeriodId("new"),
-          startedAt: Journal.calendarDate("2026-01-01"),
+          id: Journal.parseDormancyPeriodId("new"),
+          startedAt: Journal.parseCalendarDate("2026-01-01"),
         },
       ],
     });
@@ -435,10 +439,10 @@ describe("browsing the journal", () => {
 
   it("should show each plant with its three most recent operations, oldest first", async () => {
     const user = userEvent.setup();
-    const neemId = pesticideId("00000000-0000-4000-8001-000000000003");
+    const neemId = parsePesticideId("00000000-0000-4000-8001-000000000003");
     const pesticides = new Set([neemId]);
     const actions = new Set(["watered", "pesticide"] as const);
-    const treated = JournalFixtures.care({
+    const treated = JournalFixtures.buildCareOperation({
       id: "o4",
       date: "2026-04-04T22:30:00Z",
       moisture: "wet",
@@ -446,18 +450,18 @@ describe("browsing the journal", () => {
       actions,
       pesticides,
     });
-    const moderateCare = JournalFixtures.care({
+    const moderateCare = JournalFixtures.buildCareOperation({
       id: "o2",
       date: "2026-02-02T00:00:00Z",
       moisture: "moderatePlus",
       actions: new Set(),
     });
-    const repot = JournalFixtures.repot("o3", "2026-03-03T00:00:00Z");
+    const repot = JournalFixtures.buildRepotOperation("o3", "2026-03-03T00:00:00Z");
     const pesticideCatalog = [
       {
         id: neemId,
         data: {
-          name: pesticideName("Neem oil"),
+          name: parsePesticideName("Neem oil"),
           type: "insecticide" as const,
           maybeInfo: null,
         },
@@ -469,30 +473,34 @@ describe("browsing the journal", () => {
       window: OperationWindow;
     }[] = [];
     const monsteraUnavailableAttention: AttentionSample = {
-      plant: JournalFixtures.monstera().id,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
+      plant: JournalFixtures.buildMonstera().id,
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
     };
     const ficusRedAlertAttention: AttentionSample = {
-      plant: JournalFixtures.ficus().id,
+      plant: JournalFixtures.buildFicus().id,
       watering: {
         kind: "redAlert",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: milliseconds("86400000"),
-        elapsed: milliseconds("176400000"),
+        sampleCount: Journal.parseNonNegativeInt(5),
+        averageInterval: parseMilliseconds("86400000"),
+        elapsed: parseMilliseconds("176400000"),
       },
     };
     const browsingAttention: Journal.AttentionProjection = {
-      measuredAt: instant("2026-01-01T00:00:00Z"),
+      measuredAt: parseInstant("2026-01-01T00:00:00Z"),
       plants: [monsteraUnavailableAttention, ficusRedAlertAttention],
     };
     const journal = JournalFixtures.buildJournal({
       attentionProjection: browsingAttention,
       getPlantsResults: [
-        { kind: "read", plants: [JournalFixtures.monstera(), JournalFixtures.ficus()] },
+        { kind: "read", plants: [JournalFixtures.buildMonstera(), JournalFixtures.buildFicus()] },
       ],
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage([treated, repot, moderateCare], true)],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult([treated, repot, moderateCare], true)],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
       getPesticidesResult: { kind: "read", entries: pesticideCatalog },
       operationWindows,
@@ -541,53 +549,57 @@ describe("browsing the journal", () => {
 
   it("should render backend attention in presentation order", async () => {
     const unknownPlant = {
-      ...JournalFixtures.ficus(),
-      id: plantId("unknown"),
+      ...JournalFixtures.buildFicus(),
+      id: parsePlantId("unknown"),
       details: {
-        ...JournalFixtures.ficus().details,
-        maybeNickname: nickname("Unknown"),
+        ...JournalFixtures.buildFicus().details,
+        maybeNickname: parseNickname("Unknown"),
       },
     };
     const unknownUnavailableAttention: AttentionSample = {
       plant: unknownPlant.id,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
     };
     const urgentPlant = {
-      ...JournalFixtures.ficus(),
-      id: plantId("urgent"),
+      ...JournalFixtures.buildFicus(),
+      id: parsePlantId("urgent"),
       details: {
-        ...JournalFixtures.ficus().details,
-        maybeNickname: nickname("Urgent"),
+        ...JournalFixtures.buildFicus().details,
+        maybeNickname: parseNickname("Urgent"),
       },
     };
     const urgentRedAlertAttention: AttentionSample = {
       plant: urgentPlant.id,
       watering: {
         kind: "redAlert",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: milliseconds("0"),
-        elapsed: milliseconds("1"),
+        sampleCount: Journal.parseNonNegativeInt(5),
+        averageInterval: parseMilliseconds("0"),
+        elapsed: parseMilliseconds("1"),
       },
     };
     const recentlyWateredPlant = {
-      ...JournalFixtures.ficus(),
-      id: plantId("current"),
+      ...JournalFixtures.buildFicus(),
+      id: parsePlantId("current"),
       details: {
-        ...JournalFixtures.ficus().details,
-        maybeNickname: nickname("Current"),
+        ...JournalFixtures.buildFicus().details,
+        maybeNickname: parseNickname("Current"),
       },
     };
     const recentlyWateredCurrentAttention: AttentionSample = {
       plant: recentlyWateredPlant.id,
       watering: {
         kind: "current",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: milliseconds("10"),
-        elapsed: milliseconds("1"),
+        sampleCount: Journal.parseNonNegativeInt(5),
+        averageInterval: parseMilliseconds("10"),
+        elapsed: parseMilliseconds("1"),
       },
     };
     const browsingAttention: Journal.AttentionProjection = {
-      measuredAt: instant("2026-01-01T00:00:00Z"),
+      measuredAt: parseInstant("2026-01-01T00:00:00Z"),
       plants: [
         recentlyWateredCurrentAttention,
         urgentRedAlertAttention,
@@ -602,7 +614,7 @@ describe("browsing the journal", () => {
       getOperationsByPlantId: Object.fromEntries(
         [unknownPlant, urgentPlant, recentlyWateredPlant].map(({ id }) => [
           id,
-          [JournalFixtures.operationsPage()],
+          [JournalFixtures.buildOperationsReadResult()],
         ]),
       ),
     });
@@ -618,25 +630,25 @@ describe("browsing the journal", () => {
   });
 
   it("should reorder cards when a pushed attention projection changes urgency", async () => {
-    const ficusId = JournalFixtures.ficus().id;
-    const monsteraId = JournalFixtures.monstera().id;
+    const ficusId = JournalFixtures.buildFicus().id;
+    const monsteraId = JournalFixtures.buildMonstera().id;
     const initialAttention: Journal.AttentionProjection = {
-      measuredAt: instant("2026-01-01T00:00:00Z"),
+      measuredAt: parseInstant("2026-01-01T00:00:00Z"),
       plants: [
         {
           plant: ficusId,
           watering: {
             kind: "current",
-            sampleCount: Journal.nonNegativeInt(5),
-            averageInterval: milliseconds("86400000"),
-            elapsed: milliseconds("43200000"),
+            sampleCount: Journal.parseNonNegativeInt(5),
+            averageInterval: parseMilliseconds("86400000"),
+            elapsed: parseMilliseconds("43200000"),
           },
         },
         {
           plant: monsteraId,
           watering: {
             kind: "unavailable",
-            sampleCount: Journal.nonNegativeInt(0),
+            sampleCount: Journal.parseNonNegativeInt(0),
             maybeElapsed: null,
           },
         },
@@ -645,11 +657,11 @@ describe("browsing the journal", () => {
     const journal = JournalFixtures.buildJournal({
       attentionProjection: initialAttention,
       getPlantsResults: [
-        { kind: "read", plants: [JournalFixtures.ficus(), JournalFixtures.monstera()] },
+        { kind: "read", plants: [JournalFixtures.buildFicus(), JournalFixtures.buildMonstera()] },
       ],
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
     renderJournal(journal);
@@ -660,24 +672,24 @@ describe("browsing the journal", () => {
     ]);
 
     journal.pushAttention({
-      measuredAt: instant("2026-01-02T00:00:00Z"),
+      measuredAt: parseInstant("2026-01-02T00:00:00Z"),
       plants: [
         {
           plant: ficusId,
           watering: {
             kind: "redAlert",
-            sampleCount: Journal.nonNegativeInt(5),
-            averageInterval: milliseconds("86400000"),
-            elapsed: milliseconds("172800000"),
+            sampleCount: Journal.parseNonNegativeInt(5),
+            averageInterval: parseMilliseconds("86400000"),
+            elapsed: parseMilliseconds("172800000"),
           },
         },
         {
           plant: monsteraId,
           watering: {
             kind: "current",
-            sampleCount: Journal.nonNegativeInt(5),
-            averageInterval: milliseconds("86400000"),
-            elapsed: milliseconds("43200000"),
+            sampleCount: Journal.parseNonNegativeInt(5),
+            averageInterval: parseMilliseconds("86400000"),
+            elapsed: parseMilliseconds("43200000"),
           },
         },
       ],
@@ -694,7 +706,7 @@ describe("browsing the journal", () => {
   it("should identify a journal containing one active plant", async () => {
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
 
     renderJournal(journal);
@@ -713,7 +725,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
 
     renderJournal(journal);
@@ -736,7 +748,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
 
     renderJournal(journal);
@@ -752,7 +764,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     renderJournal(journal);
     const cemetery = await screen.findByRole("button", { name: /Cemetery.*0 plants/ });
@@ -773,7 +785,7 @@ describe("browsing the journal", () => {
     window.history.replaceState(null, "", "/?from=bookmark#journal");
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const mounted = renderJournal(journal);
     await screen.findByRole("region", { name: "Garden" });
@@ -806,7 +818,7 @@ describe("browsing the journal", () => {
     window.history.replaceState(null, "", "/?view=cemetery");
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const journal = {
       ...base,
@@ -825,27 +837,35 @@ describe("browsing the journal", () => {
   it("should load archived plants only when the cemetery is opened", async () => {
     const user = userEvent.setup();
     const archivedPlant = {
-      ...JournalFixtures.monstera(),
-      details: { ...JournalFixtures.monstera().details, status: "archived" as const },
+      ...JournalFixtures.buildMonstera(),
+      details: { ...JournalFixtures.buildMonstera().details, status: "archived" as const },
     };
     const firstOperation = {
-      ...JournalFixtures.care({ id: "first", date: "2026-02-04T10:00:00Z", moisture: "dry" }),
+      ...JournalFixtures.buildCareOperation({
+        id: "first",
+        date: "2026-02-04T10:00:00Z",
+        moisture: "dry",
+      }),
       plant: archivedPlant.id,
     };
     const latestOperation = {
-      ...JournalFixtures.care({ id: "last", date: "2026-04-03T18:00:00Z", moisture: "wet" }),
+      ...JournalFixtures.buildCareOperation({
+        id: "last",
+        date: "2026-04-03T18:00:00Z",
+        moisture: "wet",
+      }),
       plant: archivedPlant.id,
     };
     const base = JournalFixtures.buildJournalWithCemetery(
-      [JournalFixtures.ficus()],
+      [JournalFixtures.buildFicus()],
       [archivedPlant],
       {
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: {
-          p1: [JournalFixtures.operationsPage()],
+          p1: [JournalFixtures.buildOperationsReadResult()],
           p2: [
-            JournalFixtures.operationsPage([latestOperation], true),
-            JournalFixtures.operationsPage([firstOperation]),
+            JournalFixtures.buildOperationsReadResult([latestOperation], true),
+            JournalFixtures.buildOperationsReadResult([firstOperation]),
           ],
         },
       },
@@ -868,7 +888,7 @@ describe("browsing the journal", () => {
         return base.getPlants(status);
       },
       getArchivedCount: vi.fn(() =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(2) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(2) }),
       ),
       getOperationDates,
     };
@@ -900,17 +920,17 @@ describe("browsing the journal", () => {
   it("should refresh the cemetery list when returning from the garden", async () => {
     const user = userEvent.setup();
     const archivedPlant = {
-      ...JournalFixtures.monstera(),
-      details: { ...JournalFixtures.monstera().details, status: "archived" as const },
+      ...JournalFixtures.buildMonstera(),
+      details: { ...JournalFixtures.buildMonstera().details, status: "archived" as const },
     };
     const base = JournalFixtures.buildJournalWithCemetery(
-      [JournalFixtures.ficus()],
+      [JournalFixtures.buildFicus()],
       [archivedPlant],
       {
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: {
-          p1: [JournalFixtures.operationsPage()],
-          p2: [JournalFixtures.operationsPage()],
+          p1: [JournalFixtures.buildOperationsReadResult()],
+          p2: [JournalFixtures.buildOperationsReadResult()],
         },
       },
     );
@@ -918,7 +938,7 @@ describe("browsing the journal", () => {
     const journal = {
       ...base,
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(1) }),
       getPlants: (status?: "active" | "archived") => {
         statuses.push(status);
         return base.getPlants(status);
@@ -943,8 +963,8 @@ describe("browsing the journal", () => {
   it("should fail an archived date read instead of showing a partial cemetery", async () => {
     const user = userEvent.setup();
     const archivedPlant = {
-      ...JournalFixtures.monstera(),
-      details: { ...JournalFixtures.monstera().details, status: "archived" as const },
+      ...JournalFixtures.buildMonstera(),
+      details: { ...JournalFixtures.buildMonstera().details, status: "archived" as const },
     };
     const getOperationDates = vi.fn(() =>
       Promise.resolve({
@@ -953,15 +973,15 @@ describe("browsing the journal", () => {
       }),
     );
     const journal = {
-      ...JournalFixtures.buildJournalWithCemetery([JournalFixtures.ficus()], [archivedPlant], {
+      ...JournalFixtures.buildJournalWithCemetery([JournalFixtures.buildFicus()], [archivedPlant], {
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: {
-          p1: [JournalFixtures.operationsPage()],
-          p2: [JournalFixtures.operationsPage()],
+          p1: [JournalFixtures.buildOperationsReadResult()],
+          p2: [JournalFixtures.buildOperationsReadResult()],
         },
       }),
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(1) }),
       getOperationDates,
     };
     renderJournal(journal);
@@ -984,7 +1004,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const journal = {
       ...base,
@@ -1011,7 +1031,7 @@ describe("browsing the journal", () => {
     });
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const journal = {
       ...base,
@@ -1035,8 +1055,8 @@ describe("browsing the journal", () => {
   it("should ignore obsolete cemetery list and history responses after returning to the garden", async () => {
     const user = userEvent.setup();
     const archivedPlant = {
-      ...JournalFixtures.monstera(),
-      details: { ...JournalFixtures.monstera().details, status: "archived" as const },
+      ...JournalFixtures.buildMonstera(),
+      details: { ...JournalFixtures.buildMonstera().details, status: "archived" as const },
     };
     let finishList: (result: GetPlantsResult) => void = () => undefined;
     const pendingList = new Promise<GetPlantsResult>((resolve) => {
@@ -1048,7 +1068,7 @@ describe("browsing the journal", () => {
     });
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const getOperationDates = vi.fn(() =>
       Promise.resolve({ kind: "read" as const, dates: { kind: "empty" as const } }),
@@ -1078,7 +1098,7 @@ describe("browsing the journal", () => {
       expect(getOperationDates).toHaveBeenCalledOnce();
     });
     await user.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
-    finishHistory(JournalFixtures.operationsPage());
+    finishHistory(JournalFixtures.buildOperationsReadResult());
     await pendingHistory;
     await Promise.resolve();
 
@@ -1090,7 +1110,7 @@ describe("browsing the journal", () => {
     const journal = {
       ...JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       }),
       getArchivedCount: () =>
         Promise.resolve({
@@ -1106,13 +1126,13 @@ describe("browsing the journal", () => {
   });
 
   it("should show a pending indicator for an active plant not in the received attention projection", async () => {
-    const missing = JournalFixtures.monstera();
+    const missing = JournalFixtures.buildMonstera();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.ficus(), missing] }],
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus(), missing] }],
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
 
@@ -1130,7 +1150,7 @@ describe("browsing the journal", () => {
   it("should show the attention feed connection state indicator", async () => {
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
 
     renderJournal(journal);
@@ -1146,16 +1166,16 @@ describe("browsing the journal", () => {
 
   it("should create a plant from the cemetery without logging care or measuring attention", async () => {
     const user = userEvent.setup();
-    const added = JournalFixtures.monstera();
+    const added = JournalFixtures.buildMonstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getPlantsResults: [
-        { kind: "read", plants: [JournalFixtures.ficus()] },
-        { kind: "read", plants: [JournalFixtures.ficus(), added] },
+        { kind: "read", plants: [JournalFixtures.buildFicus()] },
+        { kind: "read", plants: [JournalFixtures.buildFicus(), added] },
       ],
       getOperationsByPlantId: {
-        p1: [JournalFixtures.operationsPage()],
-        p2: [JournalFixtures.operationsPage()],
+        p1: [JournalFixtures.buildOperationsReadResult()],
+        p2: [JournalFixtures.buildOperationsReadResult()],
       },
     });
     const createPlant = vi
@@ -1205,14 +1225,14 @@ describe("browsing the journal", () => {
 
   it("should keep invalid and failed plant creation editable without duplicating a saved plant", async () => {
     const user = userEvent.setup();
-    const added = JournalFixtures.monstera();
+    const added = JournalFixtures.buildMonstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getPlantsResults: [
-        { kind: "read", plants: [JournalFixtures.ficus()] },
+        { kind: "read", plants: [JournalFixtures.buildFicus()] },
         { kind: "readFailed", reason: new Error("offline") },
       ],
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const createPlant = vi
       .fn()
@@ -1250,7 +1270,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const journal = {
       ...base,
@@ -1287,7 +1307,7 @@ describe("browsing the journal", () => {
       const user = userEvent.setup();
       const base = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+        getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
       const createPlant = vi.fn((details: NewPlantDetails) => base.createPlant(details));
       const editPlant = vi.fn((id: PlantId, details: NewPlantDetails) =>
@@ -1311,19 +1331,19 @@ describe("browsing the journal", () => {
   it("should show saved substrate mixes in the plant editor and collapse it on Escape", async () => {
     const user = userEvent.setup();
     const existingMix: Journal.SubstrateMix = {
-      id: Journal.substrateMixId("00000000-0000-4000-8000-000000000013"),
-      name: Journal.substrateMixName("Bark mix"),
+      id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000013"),
+      name: Journal.parseSubstrateMixName("Bark mix"),
       maybeNotes: null,
-      substrate: Journal.substrate([
+      substrate: Journal.makeSubstrate([
         {
-          component: Journal.substrateComponentId("00000000-0000-4000-8000-000000000004"),
-          share: Journal.percentage(100),
+          component: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004"),
+          share: Journal.parsePercentage(100),
         },
       ]),
     };
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       getSubstrateMixesResult: { kind: "read", entries: [existingMix] },
     });
     renderJournal(journal);
@@ -1347,7 +1367,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const editPlant = vi
       .fn<(_id: PlantId, _details: NewPlantDetails) => Promise<Journal.EditPlantResult>>()
@@ -1368,7 +1388,7 @@ describe("browsing the journal", () => {
       expect(screen.queryByRole("dialog", { name: "Plant editor" })).toBeNull();
     });
     expect(editPlant).toHaveBeenCalledOnce();
-    expect(editPlant.mock.calls[0]?.[0]).toEqual(JournalFixtures.ficus().id);
+    expect(editPlant.mock.calls[0]?.[0]).toEqual(JournalFixtures.buildFicus().id);
     expect(editPlant.mock.calls[0]?.[1]).toMatchObject({ location: "Living room" });
     expect(screen.getByRole("button", { name: "Edit Fern" })).toHaveFocus();
   });
@@ -1377,7 +1397,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     let gardenReads = 0;
     const journal = {
@@ -1419,7 +1439,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const journal = {
       ...base,
@@ -1438,10 +1458,10 @@ describe("browsing the journal", () => {
 
   it("should fail the journal load when current plants cannot be read or pushed attention is unmatched", async () => {
     const unrelatedSample = {
-      plant: JournalFixtures.monstera().id,
+      plant: JournalFixtures.buildMonstera().id,
       watering: {
         kind: "unavailable" as const,
-        sampleCount: Journal.nonNegativeInt(0),
+        sampleCount: Journal.parseNonNegativeInt(0),
         maybeElapsed: null,
       },
     };
@@ -1450,8 +1470,12 @@ describe("browsing the journal", () => {
       plants: [...unavailableFicusAttention.plants, unrelatedSample],
     };
     const ficusSample: Journal.AttentionSample = {
-      plant: JournalFixtures.ficus().id,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
+      plant: JournalFixtures.buildFicus().id,
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
     };
     const duplicateAttention: Journal.AttentionProjection = {
       ...unavailableFicusAttention,
@@ -1463,11 +1487,11 @@ describe("browsing the journal", () => {
         attentionProjection: unavailableFicusAttention,
       },
       {
-        plants: { kind: "read" as const, plants: [JournalFixtures.ficus()] },
+        plants: { kind: "read" as const, plants: [JournalFixtures.buildFicus()] },
         attentionProjection: mismatchedAttention,
       },
       {
-        plants: { kind: "read" as const, plants: [JournalFixtures.ficus()] },
+        plants: { kind: "read" as const, plants: [JournalFixtures.buildFicus()] },
         attentionProjection: duplicateAttention,
       },
     ];
@@ -1488,7 +1512,7 @@ describe("browsing the journal", () => {
   it("should stop displaying stale attention until the next valid projection", async () => {
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     let send: (event: FeedEvent) => void = () => {
       throw new Error("feed not subscribed");
@@ -1514,16 +1538,16 @@ describe("browsing the journal", () => {
   });
 
   it("should fail when a pushed projection contains a plant outside the active set", async () => {
-    const ficusPlant = JournalFixtures.ficus();
-    const monsteraPlant = JournalFixtures.monstera();
+    const ficusPlant = JournalFixtures.buildFicus();
+    const monsteraPlant = JournalFixtures.buildMonstera();
     const ficusOnlyProjection: Journal.AttentionProjection = {
-      measuredAt: Journal.instant("2026-01-01T00:00:00Z"),
+      measuredAt: Journal.parseInstant("2026-01-01T00:00:00Z"),
       plants: [
         {
           plant: ficusPlant.id,
           watering: {
             kind: "unavailable" as const,
-            sampleCount: Journal.nonNegativeInt(0),
+            sampleCount: Journal.parseNonNegativeInt(0),
             maybeElapsed: null,
           },
         },
@@ -1531,20 +1555,20 @@ describe("browsing the journal", () => {
     };
     const journal = JournalFixtures.buildJournal({
       attentionProjection: ficusOnlyProjection,
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
 
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
 
     journal.pushAttention({
-      measuredAt: Journal.instant("2026-01-02T00:00:00Z"),
+      measuredAt: Journal.parseInstant("2026-01-02T00:00:00Z"),
       plants: [
         {
           plant: ficusPlant.id,
           watering: {
             kind: "unavailable" as const,
-            sampleCount: Journal.nonNegativeInt(0),
+            sampleCount: Journal.parseNonNegativeInt(0),
             maybeElapsed: null,
           },
         },
@@ -1552,7 +1576,7 @@ describe("browsing the journal", () => {
           plant: monsteraPlant.id,
           watering: {
             kind: "unavailable" as const,
-            sampleCount: Journal.nonNegativeInt(0),
+            sampleCount: Journal.parseNonNegativeInt(0),
             maybeElapsed: null,
           },
         },
@@ -1564,19 +1588,19 @@ describe("browsing the journal", () => {
 
   it("should remove archived plant ids from the recently-archived set when a projection omits them", async () => {
     const user = userEvent.setup();
-    const ficusPlant = JournalFixtures.ficus();
+    const ficusPlant = JournalFixtures.buildFicus();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getPlantsResults: [
         { kind: "read", plants: [ficusPlant] },
         { kind: "read", plants: [] },
       ],
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     const journal = {
       ...base,
       getArchivedCount: () =>
-        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
+        Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(1) }),
       archivePlant: () => Promise.resolve({ kind: "archived" as const }),
     };
 
@@ -1595,7 +1619,7 @@ describe("browsing the journal", () => {
     );
     await screen.findByRole("button", { name: /Garden.*0 plants/ });
 
-    journal.pushAttention({ measuredAt: Journal.instant("2026-01-02T00:00:00Z"), plants: [] });
+    journal.pushAttention({ measuredAt: Journal.parseInstant("2026-01-02T00:00:00Z"), plants: [] });
 
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -1651,11 +1675,11 @@ describe("browsing the journal", () => {
 
   it("should report a saved plant whose garden reload rejects", async () => {
     const user = userEvent.setup();
-    const added = JournalFixtures.monstera();
+    const added = JournalFixtures.buildMonstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.ficus()] }],
-      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
+      getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
     let gardenReads = 0;
     const journal = {

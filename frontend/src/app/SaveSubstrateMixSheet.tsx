@@ -27,8 +27,8 @@ export const SaveSubstrateMixSheet: Component<SaveSubstrateMixSheetProps> = (pro
     setSubmitting(true);
     try {
       const result = await props.onSave(
-        Journal.substrateMixName(trimmedName),
-        trimmedNotes === "" ? null : Journal.substrateMixNotes(trimmedNotes),
+        Journal.parseSubstrateMixName(trimmedName),
+        trimmedNotes === "" ? null : Journal.parseSubstrateMixNotes(trimmedNotes),
       );
       if (result.kind === "added") {
         props.onClose();

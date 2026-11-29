@@ -105,7 +105,7 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
       displayNameWrites: AtomicReference[Vector[Vector[(PesticideId, String)]]] = AtomicReference(Vector.empty)
   )
 
-  private def recordingMetrics(refs: Refs): PesticideCatalogMetricsApi = new PesticideCatalogMetricsApi:
+  private def buildRecordingMetrics(refs: Refs): PesticideCatalogMetricsApi = new PesticideCatalogMetricsApi:
     def setPesticideDisplayNames(pesticides: Vector[(PesticideId, String)]): Unit =
       refs.displayNameWrites.updateAndGet(_ :+ pesticides): Unit
 
@@ -124,4 +124,4 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
         refs.added.updateAndGet(_ :+ value).pipe(_ => addResult)
       override def updatePesticide(value: Pesticide): UpdatePesticideResult =
         refs.updated.updateAndGet(_ :+ value).pipe(_ => updateResult)
-    PesticideCatalog.make(using store, () => nextId())(using log, recordingMetrics(refs))
+    PesticideCatalog.make(using store, () => nextId())(using log, buildRecordingMetrics(refs))

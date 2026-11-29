@@ -3,7 +3,7 @@ import * as Testing from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { App } from "../../src/app/App";
-import { instant, operationId } from "../../src/domain/Journal";
+import { parseInstant, parseOperationId } from "../../src/domain/Journal";
 import type {
   AttentionProjection,
   GetOperationsResult,
@@ -14,21 +14,21 @@ import type {
 } from "../../src/domain/Journal";
 import {
   buildJournal,
-  care,
-  ficus,
+  buildCareOperation,
+  buildFicus,
   noopPhotoClient,
-  operationsPage,
-  repot,
+  buildOperationsReadResult,
+  buildRepotOperation,
 } from "./JournalTestSupport";
 
 const unavailableFicusAttention: AttentionProjection = {
-  measuredAt: instant("2026-01-01T00:00:00Z"),
+  measuredAt: parseInstant("2026-01-01T00:00:00Z"),
   plants: [
     {
-      plant: ficus().id,
+      plant: buildFicus().id,
       watering: {
         kind: "unavailable" as const,
-        sampleCount: Journal.nonNegativeInt(0),
+        sampleCount: Journal.parseNonNegativeInt(0),
         maybeElapsed: null,
       },
     },
@@ -45,7 +45,7 @@ Vitest.describe("operation failures", () => {
         makeJournal: () =>
           buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage()] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             logOperationResult: {
               kind: "loggingFailed" as const,
               reason: new Error("private details"),
@@ -56,7 +56,7 @@ Vitest.describe("operation failures", () => {
         makeJournal: () => ({
           ...buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage()] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
           }),
           logOperation: () => Promise.reject(new Error("private details")),
         }),
@@ -93,7 +93,7 @@ Vitest.describe("operation failures", () => {
       const user = userEvent.setup();
       const journal = buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [operationsPage()] },
+        getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
         logOperationResult: { kind: "plantArchived" },
       });
       Testing.render(() => (
@@ -125,8 +125,8 @@ Vitest.describe("operation failures", () => {
     const user = userEvent.setup();
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [operationsPage()] },
-      logOperationResult: { kind: "logged", id: operationId("new") },
+      getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
+      logOperationResult: { kind: "logged", id: parseOperationId("new") },
     });
     let plantReads = 0;
     const journal = {
@@ -158,7 +158,7 @@ Vitest.describe("operation failures", () => {
 
   Vitest.it("should report an edit failure without showing its reason", async () => {
     const user = userEvent.setup();
-    const existing = repot("o1", "2026-03-03T00:00:00Z");
+    const existing = buildRepotOperation("o1", "2026-03-03T00:00:00Z");
     const cases = [
       {
         result: { kind: "operationMissing" as const },
@@ -176,7 +176,7 @@ Vitest.describe("operation failures", () => {
     for (const { result, message } of cases) {
       const journal = buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [operationsPage([existing])] },
+        getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
         editOperationResult: result,
       });
       const view = Testing.render(() => (
@@ -208,11 +208,11 @@ Vitest.describe("operation failures", () => {
 
   Vitest.it("should report when the journal cannot refresh after editing", async () => {
     const user = userEvent.setup();
-    const existing = repot("o1", "2026-03-03T00:00:00Z");
+    const existing = buildRepotOperation("o1", "2026-03-03T00:00:00Z");
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: {
-        p1: [operationsPage([existing]), operationsPage([existing])],
+        p1: [buildOperationsReadResult([existing]), buildOperationsReadResult([existing])],
       },
       editOperationResult: { kind: "edited", operation: existing },
     });
@@ -255,10 +255,10 @@ Vitest.describe("operation failures", () => {
       const pendingGarden = new Promise<GetPlantsResult>((_resolve, reject) => {
         rejectGarden = reject;
       });
-      const existing = repot("o1", "2026-03-03T00:00:00Z");
+      const existing = buildRepotOperation("o1", "2026-03-03T00:00:00Z");
       const base = buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [operationsPage([existing])] },
+        getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
         editOperationResult: { kind: "edited", operation: existing },
       });
       let gardenReads = 0;
@@ -306,7 +306,11 @@ Vitest.describe("operation failures", () => {
 
   Vitest.it("should report a delete failure without showing its reason", async () => {
     const user = userEvent.setup();
-    const existing = care({ id: "o1", date: "2026-03-03T00:00:00Z", moisture: "wet" });
+    const existing = buildCareOperation({
+      id: "o1",
+      date: "2026-03-03T00:00:00Z",
+      moisture: "wet",
+    });
     const openDeleteConfirmation = async () => {
       await user.click(
         Testing.screen.getByRole("button", {
@@ -322,7 +326,7 @@ Vitest.describe("operation failures", () => {
         makeJournal: () =>
           buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage([existing])] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
             deleteOperationResult: { kind: "operationMissing" as const },
           }),
         message: "This operation no longer exists.",
@@ -331,7 +335,7 @@ Vitest.describe("operation failures", () => {
         makeJournal: () =>
           buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage([existing])] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
             deleteOperationResult: { kind: "cannotDeleteLatestRepot" as const },
           }),
         message: "This is the plant's current repot and cannot be deleted.",
@@ -340,7 +344,7 @@ Vitest.describe("operation failures", () => {
         makeJournal: () =>
           buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage([existing])] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
             deleteOperationResult: {
               kind: "deleteFailed" as const,
               reason: new Error("private details"),
@@ -352,7 +356,7 @@ Vitest.describe("operation failures", () => {
         makeJournal: () => ({
           ...buildJournal({
             attentionProjection: unavailableFicusAttention,
-            getOperationsByPlantId: { p1: [operationsPage([existing])] },
+            getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
           }),
           deleteOperation: () => Promise.reject(new Error("private details")),
         }),
@@ -388,10 +392,14 @@ Vitest.describe("operation failures", () => {
 
   Vitest.it("should report when the journal cannot refresh after deleting", async () => {
     const user = userEvent.setup();
-    const existing = care({ id: "o1", date: "2026-03-03T00:00:00Z", moisture: "wet" });
+    const existing = buildCareOperation({
+      id: "o1",
+      date: "2026-03-03T00:00:00Z",
+      moisture: "wet",
+    });
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [operationsPage([existing])] },
+      getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
       deleteOperationResult: { kind: "deleted" },
     });
     let gardenReads = 0;
@@ -446,7 +454,7 @@ Vitest.describe("operation failures", () => {
       });
       const base = buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [operationsPage()] },
+        getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
       });
       let gardenReads = 0;
       let operationReads = 0;
@@ -460,7 +468,8 @@ Vitest.describe("operation failures", () => {
               : base.getPlants(),
         getOperations: (id: PlantId, window: OperationWindow) =>
           operationReads++ === 1 ? pendingOperations : base.getOperations(id, window),
-        logOperation: () => Promise.resolve({ kind: "logged" as const, id: operationId("new") }),
+        logOperation: () =>
+          Promise.resolve({ kind: "logged" as const, id: parseOperationId("new") }),
       };
       Testing.render(() => (
         <App
@@ -480,7 +489,7 @@ Vitest.describe("operation failures", () => {
         Vitest.expect(gardenReads).toBe(2);
       });
       await user.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
-      finishPlants({ kind: "read", plants: [ficus()] });
+      finishPlants({ kind: "read", plants: [buildFicus()] });
       await pendingPlants;
       await user.click(Testing.screen.getByRole("button", { name: /Garden.*1 plant/ }));
       await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
@@ -489,7 +498,7 @@ Vitest.describe("operation failures", () => {
         Vitest.expect(operationReads).toBe(2);
       });
       await user.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
-      finishOperations(operationsPage());
+      finishOperations(buildOperationsReadResult());
       await pendingOperations;
       await Promise.resolve();
 
@@ -511,7 +520,7 @@ Vitest.describe("operation failures", () => {
     });
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getOperationsByPlantId: { p1: [operationsPage()] },
+      getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
     });
     let plantReads = 0;
     const journal = {
@@ -540,7 +549,7 @@ Vitest.describe("operation failures", () => {
     await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
     finishSaving(
       saved
-        ? { kind: "logged", id: operationId("new") }
+        ? { kind: "logged", id: parseOperationId("new") }
         : { kind: "loggingFailed", reason: new Error("offline") },
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -565,8 +574,8 @@ Vitest.describe("operation failures", () => {
       });
       const base = buildJournal({
         attentionProjection: unavailableFicusAttention,
-        getOperationsByPlantId: { p1: [operationsPage()] },
-        logOperationResult: { kind: "logged", id: operationId("new") },
+        getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
+        logOperationResult: { kind: "logged", id: parseOperationId("new") },
       });
       let gardenReads = 0;
       const journal = {

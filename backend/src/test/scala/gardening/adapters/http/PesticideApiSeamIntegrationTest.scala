@@ -140,7 +140,7 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
   private def put(path: String, body: String, server: TestServer) =
     basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  private def jsonBody(response: Response[Either[String, String]]) = json(response.body.merge)
-  private def json(value: String)                                  = parse(value).fold(error => fail(error.message), identity)
+  private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
+  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)
   private def assertResponse(response: Response[Either[String, String]], status: StatusCode, body: String): Unit =
-    assertEquals(response.code -> jsonBody(response), status -> json(body))
+    assertEquals(response.code -> decodeJsonBody(response), status -> parseJson(body))

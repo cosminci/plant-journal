@@ -174,30 +174,30 @@ object PhotoManager:
       contentStore.delete(photoId) match
         case PhotoWriteResult.Written                         => AddPhotoResult.PlantMissing
         case PhotoWriteResult.WriteFailed(compensationReason) =>
-          failedAddCompensation(RuntimeException("plant missing while adding photo"), compensationReason)
+          reportAddCompensationFailure(RuntimeException("plant missing while adding photo"), compensationReason)
 
     private def compensateContentDeleteAfterAddFailed(photoId: PhotoId, reason: Throwable) =
       contentStore.delete(photoId) match
         case PhotoWriteResult.Written =>
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason))
         case PhotoWriteResult.WriteFailed(compensationReason) =>
-          failedAddCompensation(reason, compensationReason)
+          reportAddCompensationFailure(reason, compensationReason)
 
-    private def failedAddCompensation(reason: Throwable, compensationReason: Throwable) =
-      val wrapped = RuntimeException("photo content persisted but metadata write failed and compensation failed", reason)
-      wrapped.addSuppressed(compensationReason)
-      AddPhotoResult.AddFailed(wrapped).tap(_ => log.error("add photo", wrapped))
+    private def reportAddCompensationFailure(reason: Throwable, compensationReason: Throwable) =
+      val compensationFailure = RuntimeException("photo content persisted but metadata write failed and compensation failed", reason)
+      compensationFailure.addSuppressed(compensationReason)
+      AddPhotoResult.AddFailed(compensationFailure).tap(_ => log.error("add photo", compensationFailure))
 
     private def compensateMetadataRestore(photo: PlantPhoto, contentDeleteReason: Throwable) =
       store.addPhoto(photo) match
         case _: InsertPhotoResult.Added =>
           RemovePhotoResult.RemoveFailed(contentDeleteReason).tap(_ => log.error("remove photo", contentDeleteReason))
         case InsertPhotoResult.PlantMissing =>
-          failedRemoveCompensation(contentDeleteReason, RuntimeException("plant missing while restoring photo metadata"))
+          reportRemoveCompensationFailure(contentDeleteReason, RuntimeException("plant missing while restoring photo metadata"))
         case InsertPhotoResult.AddFailed(compensationCause) =>
-          failedRemoveCompensation(contentDeleteReason, compensationCause)
+          reportRemoveCompensationFailure(contentDeleteReason, compensationCause)
 
-    private def failedRemoveCompensation(reason: Throwable, compensationReason: Throwable) =
-      val wrapped = RuntimeException("photo metadata removed but content deletion failed and compensation failed", reason)
-      wrapped.addSuppressed(compensationReason)
-      RemovePhotoResult.RemoveFailed(wrapped).tap(_ => log.error("remove photo", wrapped))
+    private def reportRemoveCompensationFailure(reason: Throwable, compensationReason: Throwable) =
+      val compensationFailure = RuntimeException("photo metadata removed but content deletion failed and compensation failed", reason)
+      compensationFailure.addSuppressed(compensationReason)
+      RemovePhotoResult.RemoveFailed(compensationFailure).tap(_ => log.error("remove photo", compensationFailure))

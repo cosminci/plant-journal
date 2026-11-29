@@ -1,5 +1,6 @@
 package gardening.adapters.http
 
+import cats.syntax.either.*
 import ox.supervised
 import sttp.client3.{HttpClientSyncBackend, UriContext, basicRequest}
 import sttp.model.StatusCode
@@ -25,7 +26,7 @@ class StaticSiteSeamIntegrationTest extends munit.FunSuite:
         } finally binding.stop()
 
       assertEquals(response.code, StatusCode.Ok)
-      assertEquals(response.body, Right(html))
+      assertEquals(response.body, html.asRight)
     finally
       val _ = Files.deleteIfExists(index)
       Files.delete(directory)

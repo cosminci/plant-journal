@@ -21,9 +21,9 @@ object PrometheusStorageMetrics:
       .builder()
       .name("gardening_storage_photos_bytes")
       .help("Photo content storage size on disk")
-      .callback(cb => Try(directorySize(photosDir)).foreach(cb.call(_)))
+      .callback(cb => Try(measureDirectoryBytes(photosDir)).foreach(cb.call(_)))
       .register(registry)
       .discard
 
-  private def directorySize(dir: Path) =
+  private def measureDirectoryBytes(dir: Path) =
     Using.resource(Files.find(dir, Int.MaxValue, (_, attributes) => attributes.isRegularFile))(_.mapToLong(Files.size).sum().toDouble)

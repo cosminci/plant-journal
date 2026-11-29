@@ -1,14 +1,14 @@
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { ArchiveConfirmation } from "../../src/app/ArchiveConfirmation";
-import { archivePlantControlId, gardenToggleControlId } from "../../src/app/ControlIds";
-import { ficus } from "./JournalTestSupport";
+import { buildArchivePlantControlId, gardenToggleControlId } from "../../src/app/ControlIds";
+import { buildFicus } from "./JournalTestSupport";
 
 describe("archive confirmation", () => {
   it("should label the dialog and buttons for moving the named plant to the cemetery", () => {
     render(() => (
       <ArchiveConfirmation
-        plant={ficus()}
+        plant={buildFicus()}
         completed={false}
         onConfirm={() => Promise.resolve(undefined)}
         onCancel={() => undefined}
@@ -23,9 +23,9 @@ describe("archive confirmation", () => {
     const gardenToggle = document.createElement("button");
     gardenToggle.id = gardenToggleControlId;
     document.body.appendChild(gardenToggle);
-    const plant = ficus();
+    const plant = buildFicus();
     const opener = document.createElement("button");
-    opener.id = archivePlantControlId(plant.id);
+    opener.id = buildArchivePlantControlId(plant.id);
     document.body.appendChild(opener);
     opener.focus();
 

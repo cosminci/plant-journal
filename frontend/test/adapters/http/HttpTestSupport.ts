@@ -1,13 +1,13 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 
-export const jsonResponse = (body: unknown, status = 200) =>
+export const buildJsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
   });
 
-export const respondingWith = (
+export const stubHttpResponses = (
   responses: (Response | Error)[],
   requests: Request[] = [],
 ): ((request: Request) => Promise<Response>) => {

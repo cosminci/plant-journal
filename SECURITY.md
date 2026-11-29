@@ -6,7 +6,7 @@ This app has no application-level authentication. It is built to run on a home N
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately via [GitHub Security Advisories](https://github.com/cosminci/gardening/security/advisories/new) rather than a public issue. Include steps to reproduce and the affected version/commit.
+Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/cosminci/plant-journal/security/advisories/new). Include steps to reproduce and the affected version or commit.
 
 ## Supported versions
 

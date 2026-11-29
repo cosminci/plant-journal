@@ -1,14 +1,17 @@
 # plant-journal contracts
 
-> Standard: Agentic Engineering Standards v1.2.0
+## HTTP
 
-## Contract inventory
+Generated OpenAPI at `contract/openapi.yaml` defines the HTTP API.
 
-| Surface | Authoritative contract |
-| --- | --- |
-| Entire HTTP API, including operations, payloads, errors, and statuses | Generated [OpenAPI](../contract/openapi.yaml); no parallel endpoint inventory. |
-| WebSocket attention feed pushing projections from backend to browser | [Attention feed endpoint](../backend/src/main/scala/gardening/adapters/http/AttentionApi.scala) and [browser feed client](../frontend/src/adapters/ws/WsPlantAttentionFeed.ts); a second protocol surface, not covered by the generated OpenAPI. |
+## Attention feed
 
-Attention snapshots omit dormant plants. Absence is not a dormancy signal; read `/plants/{plantId}/dormancy` for the plant's periods.
-| `GET /metrics` — Prometheus exposition of business, HTTP RED, and process/JVM metrics | [Composition root registration](../backend/src/main/scala/gardening/app/Main.scala); a third protocol surface, not covered by the generated OpenAPI. |
-| Stored data | [Flyway migrations](../backend/src/main/resources/db/migration/). |
+The WebSocket at `/attention/feed` sends complete attention projections from server to client. Replace the previous projection on each message. An absent plant does not establish dormancy.
+
+The client owns reconnection. A new connection receives the current projection, not a replay.
+
+## Stored data
+
+Migrations advance the journal schema. An older image may not read a newer journal.
+
+The journal stores photo records in SQLite and content separately. On startup the service attempts to reconcile interrupted photo writes. This is not a check for missing files after an independent restore.

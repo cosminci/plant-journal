@@ -6,7 +6,7 @@ import { useBackgroundBarrier } from "./BackgroundBarrier";
 import { archiveAction, createConfirmation } from "./Confirmation";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
-import { createSheetStack, NestedSheet } from "./NestedSheet";
+import { createSheetStack, NestedSheet, trapSheetTab } from "./NestedSheet";
 import * as Controls from "./ControlIds";
 import { OperationForm } from "./OperationForm";
 import type { DeleteAction } from "./OperationForm";
@@ -93,6 +93,7 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
   const sheets = createSheetStack<SecondarySheet>(() => {
     props.onCancel();
   }, confirmationOpen);
+  const covered = () => sheets.editor() !== undefined || confirmationOpen();
   const initial = () => (props.target.kind === "edit" ? props.target.operation.details : undefined);
   const [parts, setParts] = createSignal(
     untrack(() => {
@@ -216,11 +217,12 @@ export const OperationSheet: Component<OperationSheetProps> = (props) => {
         }}
         class="sheet sheet--operation sheet--entering"
         classList={{ "sheet--closing": sheets.rootClosing() }}
-        inert={sheets.rootClosing() || sheets.editor() !== undefined}
+        inert={sheets.rootClosing() || covered()}
         aria-label="Operation editor"
-        aria-modal={sheets.editor() === undefined ? "true" : undefined}
+        aria-modal={covered() ? undefined : "true"}
         role="dialog"
         tabIndex="-1"
+        onKeyDown={trapSheetTab}
       >
         <OperationForm
           initial={initial()}

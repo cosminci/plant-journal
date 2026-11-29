@@ -6,7 +6,7 @@ import { archiveAction, createConfirmation } from "./Confirmation";
 import { DormancySheet } from "./DormancySheet";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
-import { createSheetStack, NestedSheet } from "./NestedSheet";
+import { createSheetStack, NestedSheet, trapSheetTab } from "./NestedSheet";
 import * as Controls from "./ControlIds";
 import { SaveSubstrateMixSheet } from "./SaveSubstrateMixSheet";
 import { SleepIcon } from "./SleepIcon";
@@ -80,8 +80,6 @@ const secondarySheetLabels: Record<SecondarySheet["kind"], string> = {
 
 export const PlantSheet: Component<PlantSheetProps> = (props) => {
   let dialog!: HTMLElement;
-  let collapseButton!: HTMLButtonElement;
-  let saveButton!: HTMLButtonElement;
   const isEdit = untrack(() => props.target.kind === "edit");
   const initialDetails = untrack(() =>
     props.target.kind === "edit" ? props.target.plant.details : undefined,
@@ -127,22 +125,6 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     () => submitting() || savingDormancy() || confirmationOpen(),
   );
   useBackgroundBarrier();
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    sheets.onEscape(event);
-    if (event.key !== "Tab" || sheets.editor() !== undefined || props.archiveConfirming === true)
-      return;
-    if (
-      event.shiftKey &&
-      (document.activeElement === collapseButton || document.activeElement === dialog)
-    ) {
-      event.preventDefault();
-      saveButton.focus();
-    } else if (!event.shiftKey && document.activeElement === saveButton) {
-      event.preventDefault();
-      collapseButton.focus();
-    }
-  };
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -209,12 +191,12 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     );
 
   onMount(() => {
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", sheets.onEscape);
     dialog.focus();
   });
 
   onCleanup(() => {
-    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keydown", sheets.onEscape);
     const returnFocusId =
       props.target.kind === "edit"
         ? Controls.editPlantControlId(props.target.plant.id)
@@ -299,6 +281,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
         inert={
           sheets.editor() !== undefined || sheets.rootClosing() || props.archiveConfirming === true
         }
+        onKeyDown={trapSheetTab}
       >
         <form
           class="operation-form"
@@ -309,9 +292,6 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
           <header class="operation-form__header">
             <h2>{isEdit ? "Edit plant" : "Add plant"}</h2>
             <button
-              ref={(element) => {
-                collapseButton = element;
-              }}
               class="icon-action sheet-collapse"
               type="button"
               aria-label="Collapse plant editor"
@@ -430,14 +410,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
                   <SleepIcon class="plant-editor__sleep-icon" />
                 </button>
               </Show>
-              <button
-                ref={(element) => {
-                  saveButton = element;
-                }}
-                class="primary-action"
-                type="submit"
-                disabled={submitting()}
-              >
+              <button class="primary-action" type="submit" disabled={submitting()}>
                 {submitting() ? "Saving…" : isEdit ? "Save" : "Save plant"}
               </button>
             </footer>

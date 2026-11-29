@@ -145,13 +145,6 @@ async function invoke(
           const __result = await __parent.verifyCached(__arg_source, __arg_state, __arg_base, __arg_all)
           return await (__result).id()
         }
-
-        case "version": {
-          const __parent = rebuildGardening(parentJson)
-          const __arg_source = args["source"] === undefined || args["source"] === null ? args["source"] : __loadCoreObject(args["source"], "Directory")
-          const __result = await __parent.version(__arg_source)
-          return __result
-        }
         default:
           throw new Error(`unknown function ${fnName} on Gardening`)
       }

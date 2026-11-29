@@ -49,7 +49,7 @@ describe("checkDocs", () => {
     ["../specs/%63hanges/active/proposal.md#new", "target is not a living Markdown document"],
     ["../contract/README.md", "target is not a living Markdown document"],
     ["../docs/", "target is not a living Markdown document"],
-    ["missing.md", "tracked Markdown target does not exist"],
+    ["missing.md", "Markdown target does not exist"],
     ["present.md#no-heading", "anchor does not exist"],
     ["#bad%FF", "anchor does not exist"],
     [

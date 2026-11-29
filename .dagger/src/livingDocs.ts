@@ -62,7 +62,7 @@ function problem(
       : from;
   if (!isLivingDoc(target)) return "target is not a living Markdown document";
   const doc = docs.get(target);
-  if (!doc) return "tracked Markdown target does not exist";
+  if (!doc) return "Markdown target does not exist";
   if (fragment && !doc.anchors.has(decode(fragment))) return "anchor does not exist";
   return;
 }

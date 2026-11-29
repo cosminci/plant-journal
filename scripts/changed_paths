@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+git rev-parse --verify HEAD > /dev/null
+if [ -n "${1:-}" ]; then
+  base=$(git merge-base -- "$1" HEAD)
+elif ! base=$(git merge-base origin/main HEAD 2>/dev/null); then
+  base=$(git hash-object -t tree /dev/null)
+fi
+git diff --no-renames --name-only -z "$base"
+git ls-files -z --others --exclude-standard

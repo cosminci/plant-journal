@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+version=$(python3 -c 'import tomllib; print(tomllib.load(open(".mise.toml", "rb"))["tools"]["http:dagger"]["version"])')
+release="https://dl.dagger.io/dagger/releases/$version"
+archive="dagger_v${version}_linux_amd64.tar.gz"
+cd "$RUNNER_TEMP"
+curl -fsSLO "$release/$archive"
+curl -fsSL "$release/checksums.txt" | grep -F "  $archive" | sha256sum --strict -c -
+mkdir -p bin
+tar -xzf "$archive" -C bin dagger
+echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"

@@ -1,23 +1,29 @@
 import { type Container, dag, type Directory } from "@dagger.io/dagger";
-import { NODE_IMAGE, PYTHON_IMAGE } from "../buildEnv";
+import { GIT_IMAGE, NODE_IMAGE, PYTHON_IMAGE } from "../buildEnv";
+import { nodeContainer } from "./cache";
 import { trackedMarkdown } from "./git";
 
-/** Runs the pipeline module's typecheck, lint, format and tests (100% on the pure selection/version logic). */
-export function pipelineCheck(source: Directory): Container {
-  return dag
+export async function pipelineCheck(source: Directory): Promise<string> {
+  await localSetupCheck(source).sync();
+  await dag
     .container()
-    .from(NODE_IMAGE)
-    .withMountedCache("/root/.npm", dag.cacheVolume("gardening-npm"))
+    .from(GIT_IMAGE)
+    .withFile("/changed_paths", source.file("scripts/changed_paths"))
+    .withFile("/check_changed_paths", source.file("scripts/check_changed_paths"))
+    .withExec(["sh", "/check_changed_paths", "/changed_paths", "/fixtures"])
+    .sync();
+  return nodeContainer(NODE_IMAGE)
     .withDirectory("/ci", source.directory(".dagger"))
     .withWorkdir("/ci")
     .withExec(["npm", "ci", "--no-audit", "--no-fund"])
     .withExec(["npm", "run", "verify"])
     .withMountedDirectory("/repo", source)
     .withFile("/tracked-markdown", trackedMarkdown(source))
-    .withExec(["node", "src/hooks/checkDocsCli.ts", "/repo", "/tracked-markdown"]);
+    .withExec(["node", "src/hooks/checkDocsCli.ts", "/repo", "/tracked-markdown"])
+    .stdout();
 }
 
-export function localSetupCheck(source: Directory): Container {
+function localSetupCheck(source: Directory): Container {
   return dag
     .container()
     .from(PYTHON_IMAGE)
@@ -25,5 +31,27 @@ export function localSetupCheck(source: Directory): Container {
     .withDirectory("/app/.github/workflows", source.directory(".github/workflows"))
     .withDirectory("/app/.githooks", source.directory(".githooks"))
     .withWorkdir("/app")
+    .withExec([
+      "python3",
+      "-m",
+      "pip",
+      "install",
+      "--no-cache-dir",
+      "-r",
+      "scripts/requirements-pipeline.txt",
+    ])
+    .withExec(["ruff", "check", "--isolated", "--no-cache", "--select", "E4,E7,E9,F,I", "scripts"])
+    .withExec([
+      "shellcheck",
+      "scripts/actions_cache_key",
+      "scripts/changed_paths",
+      "scripts/check_changed_paths",
+      "scripts/install_dagger",
+      "scripts/verify_dagger_generation",
+      "scripts/with_dagger_engine",
+      "scripts/workflows",
+      ".githooks/pre-push",
+    ])
+    .withExec(["sh", "-ec", "actionlint -no-color .github/workflows/*.yml"])
     .withExec(["python3", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"]);
 }

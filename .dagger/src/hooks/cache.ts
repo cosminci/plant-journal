@@ -5,50 +5,54 @@ const dependencies = [
   ["gardening-sbt-boot", "/root/.sbt/boot"],
 ] as const;
 
-const compiler = {
+const actions = ["gardening-sbt-actions", "/root/.cache/sbt/v2"] as const;
+const npm = ["gardening-npm", "/root/.npm"] as const;
+const backendVolumes = {
+  stage: dependencies,
   coverage: [
+    ...dependencies,
+    actions,
     ["gardening-coverage-target", "/work/target"],
     ["gardening-coverage-project", "/work/project/target"],
     ["gardening-coverage-meta-project", "/work/project/project/target"],
   ],
   contract: [
+    ...dependencies,
+    actions,
     ["gardening-contract-target", "/work/target"],
     ["gardening-contract-project", "/work/project/target"],
     ["gardening-contract-meta-project", "/work/project/project/target"],
   ],
 } as const;
-const actions = ["gardening-sbt-actions", "/root/.cache/sbt/v2"] as const;
-const volumes = [
-  ...dependencies,
-  ["gardening-npm", "/root/.npm"],
-  actions,
-  ...compiler.coverage,
-  ...compiler.contract,
-] as const;
+const snapshotVolumes = new Set([npm, ...backendVolumes.coverage, ...backendVolumes.contract]);
 
-export function backendCache(container: Container, mode?: keyof typeof compiler): Container {
-  return [...dependencies, ...(mode ? [actions, ...compiler[mode]] : [])].reduce(
+export function backendCache(container: Container, mode: keyof typeof backendVolumes): Container {
+  return backendVolumes[mode].reduce(
     (current, [name, path]) => current.withMountedCache(path, dag.cacheVolume(name)),
     container,
   );
 }
 
-function transfer(): Container {
-  return volumes.reduce(
+export function nodeContainer(image: string): Container {
+  return dag.container().from(image).withMountedCache(npm[1], dag.cacheVolume(npm[0]));
+}
+
+function cacheTransferContainer(): Container {
+  return [...snapshotVolumes].reduce(
     (container, [name]) => container.withMountedCache(`/volumes/${name}`, dag.cacheVolume(name)),
     dag.container().from("alpine:3.23.3").withEnvVariable("CACHE_TRANSFER", crypto.randomUUID()),
   );
 }
 
 export function restoreCache(source: Directory): Promise<string> {
-  return transfer()
+  return cacheTransferContainer()
     .withMountedDirectory("/snapshot", source)
     .withExec(["sh", "-ec", "cp -a /snapshot/. /volumes/"])
     .stdout();
 }
 
 export function cacheSnapshot(): Directory {
-  return transfer()
+  return cacheTransferContainer()
     .withExec(["sh", "-ec", "mkdir /snapshot; cp -a /volumes/. /snapshot/; du -sk /snapshot/*"])
     .directory("/snapshot");
 }

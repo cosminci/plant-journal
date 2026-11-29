@@ -14,11 +14,11 @@ The service does not depend on a scraper. See [Grafana provisioning](../grafana/
 
 - The attention feed gauge measures recent heartbeats. Use it as an activity signal, not an exact connection count.
 
-- The service omits the request-in-flight gauge because Tapir increments it for ignored endpoints, including the attention feed and `/metrics`, but never decrements it for them.
+- The service omits the request-in-flight gauge because Tapir leaks counts for ignored endpoints.
 
 ## Scaling characteristics
 
-Opening the cemetery loads archived histories, so its cost grows with that history. Attention bounds watering-history reads per plant.
+Opening the cemetery loads archived histories, so its cost grows with that history. Watering attention limits the sample per plant, but may read across several gaps between dormancy periods to fill it.
 
 ## Runtime dependencies
 

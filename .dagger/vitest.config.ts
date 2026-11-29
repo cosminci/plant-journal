@@ -13,7 +13,6 @@ export default defineConfig({
         "src/hooks/checkDocsCli.ts",
         "src/hooks/contract.ts",
         "src/hooks/frontend.ts",
-        "src/hooks/git.ts",
         "src/hooks/image.ts",
         "src/hooks/pipeline.ts",
       ],

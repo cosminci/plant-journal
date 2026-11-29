@@ -51,7 +51,7 @@ jobs:
         shell: bash scripts/with_dagger_engine bash --noprofile --norc -euo pipefail {0}
         run: |
           bash scripts/verify_dagger_generation
-          dagger api call verify-cached --state="$RUNNER_TEMP/plant-build-cache" --all
+          sh scripts/dagger_call verify-cached --all --state="$RUNNER_TEMP/plant-build-cache"
           tag=$(dagger api call release-version)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
@@ -97,7 +97,7 @@ jobs:
         shell: bash scripts/with_dagger_engine bash --noprofile --norc -euo pipefail {0}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: dagger api call publish --tag="$RELEASE_TAG" --token=env:GITHUB_TOKEN --registry-user="$GITHUB_ACTOR"
+        run: sh scripts/dagger_call publish --tag="$RELEASE_TAG" --token=env:GITHUB_TOKEN --registry-user="$GITHUB_ACTOR"
 
   tag:
     name: Push provenance tag

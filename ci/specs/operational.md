@@ -8,7 +8,9 @@ flowchart LR
   Engine --> Cleanup["Remove engine and volume on exit"]
 ```
 
-For direct commands, use `bash scripts/with_dagger_engine dagger ...`.
+For direct commands, use `bash scripts/with_dagger_engine dagger ...`, through `scripts/dagger_call` for functions that read Git.
+
+Use the [local product commands](../../README.md#product-commands) for affected checks and image builds. Git reads run on the host so the engine does not need access to the primary checkout from a linked worktree.
 
 The garbage-collection target is not a hard disk quota. OverlayFS avoids full-filesystem snapshot copies.
 
@@ -39,3 +41,5 @@ Restore does not cross dependency or monthly generations. GitHub's branch scope 
 GitHub Actions uses separate job tokens to publish the package and push the provenance tag. It does not use a personal access token.
 
 GHCR package visibility is set outside the workflow. Public packages allow anonymous pulls. If the package is private, configure a read-only package credential on each puller. Keep credentials out of the Unraid template.
+
+Deploy a published version tag. The release does not publish a `latest` alias.

@@ -3,7 +3,6 @@ import { argument, func, object } from "@dagger.io/dagger";
 import { GHCR_REPOSITORY, GHCR_USER, WORKSPACE_IGNORE } from "./buildEnv";
 import { backendCheck } from "./hooks/backend";
 import { contractDrift } from "./hooks/contract";
-import * as Git from "./hooks/git";
 import { frontendCheck } from "./hooks/frontend";
 import { imageInfo, runtimeImage } from "./hooks/image";
 import { pipelineCheck } from "./hooks/pipeline";
@@ -18,36 +17,37 @@ export class Gardening {
   async verifyCached(
     @argument({ defaultPath: "/", ignore: WORKSPACE_IGNORE }) source: Dagger.Directory,
     state: Dagger.Directory,
-    base = "",
+    gitContext: Dagger.Directory,
     all = false,
   ): Promise<Dagger.Directory> {
     await restoreCache(state);
-    await this.verify(source, base, all);
+    await this.verify(source, gitContext, all);
     return cacheSnapshot();
   }
 
   @func()
-  async changed(
-    @argument({ defaultPath: "/", ignore: WORKSPACE_IGNORE }) source: Dagger.Directory,
-    base = "",
-  ): Promise<string> {
+  async changed(gitContext: Dagger.Directory): Promise<string> {
     return Selection.describeSelection(
-      Selection.selectAffected(Selection.parseChangedPaths(await Git.changedPaths(source, base))),
+      Selection.selectAffected(
+        Selection.parseChangedPaths(await gitContext.file("changed-paths").contents()),
+      ),
     );
   }
 
   @func()
   async verify(
     @argument({ defaultPath: "/", ignore: WORKSPACE_IGNORE }) source: Dagger.Directory,
-    base = "",
+    gitContext: Dagger.Directory,
     all = false,
   ): Promise<string> {
-    const selection = await Selection.resolveSelection(all, () => Git.changedPaths(source, base));
+    const selection = await Selection.resolveSelection(all, () =>
+      gitContext.file("changed-paths").contents(),
+    );
     return verifySelection(selection, {
       backend: () => this.backendCheck(source),
       contract: () => this.contractDrift(source),
       frontend: () => this.frontendCheck(source),
-      pipeline: () => this.pipelineCheck(source),
+      pipeline: () => this.pipelineCheck(source, gitContext),
     });
   }
 
@@ -75,17 +75,19 @@ export class Gardening {
   @func()
   pipelineCheck(
     @argument({ defaultPath: "/", ignore: WORKSPACE_IGNORE }) source: Dagger.Directory,
+    gitContext: Dagger.Directory,
   ): Promise<string> {
-    return pipelineCheck(source);
+    return pipelineCheck(source, gitContext.file("markdown"));
   }
 
   @func()
   async buildImage(
     @argument({ defaultPath: "/", ignore: WORKSPACE_IGNORE }) source: Dagger.Directory,
+    gitContext: Dagger.Directory,
   ): Promise<Dagger.Container> {
     return runtimeImage(
       source,
-      await imageInfo(source, deriveVersion(await Git.gitDescribe(source))),
+      await imageInfo(gitContext, deriveVersion(await gitContext.file("describe").contents())),
     );
   }
 
@@ -99,10 +101,11 @@ export class Gardening {
     @argument({ defaultPath: "/", ignore: WORKSPACE_IGNORE }) source: Dagger.Directory,
     tag: string,
     token: Dagger.Secret,
+    gitContext: Dagger.Directory,
     registryUser = GHCR_USER,
   ): Promise<string> {
     assertReleaseVersion(tag);
-    const image = runtimeImage(source, await imageInfo(source, tag)).withRegistryAuth(
+    const image = runtimeImage(source, await imageInfo(gitContext, tag)).withRegistryAuth(
       "ghcr.io",
       registryUser,
       token,

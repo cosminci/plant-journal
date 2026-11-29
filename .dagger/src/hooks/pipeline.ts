@@ -1,16 +1,16 @@
-import { type Container, dag, type Directory } from "@dagger.io/dagger";
+import { type Container, dag, type Directory, type File } from "@dagger.io/dagger";
 import { GIT_IMAGE, NODE_IMAGE, PYTHON_IMAGE } from "../buildEnv";
 import { nodeContainer } from "./cache";
-import { trackedMarkdown } from "./git";
 
-export async function pipelineCheck(source: Directory): Promise<string> {
+export async function pipelineCheck(source: Directory, markdown: File): Promise<string> {
   await localSetupCheck(source).sync();
   await dag
     .container()
     .from(GIT_IMAGE)
     .withFile("/changed_paths", source.file("scripts/changed_paths"))
+    .withFile("/dagger_call", source.file("scripts/dagger_call"))
     .withFile("/check_changed_paths", source.file("scripts/check_changed_paths"))
-    .withExec(["sh", "/check_changed_paths", "/changed_paths", "/fixtures"])
+    .withExec(["sh", "/check_changed_paths", "/changed_paths", "/dagger_call", "/fixtures"])
     .sync();
   return nodeContainer(NODE_IMAGE)
     .withDirectory("/ci", source.directory(".dagger"))
@@ -18,7 +18,7 @@ export async function pipelineCheck(source: Directory): Promise<string> {
     .withExec(["npm", "ci", "--no-audit", "--no-fund"])
     .withExec(["npm", "run", "verify"])
     .withMountedDirectory("/repo", source)
-    .withFile("/tracked-markdown", trackedMarkdown(source))
+    .withFile("/tracked-markdown", markdown)
     .withExec(["node", "src/hooks/checkDocsCli.ts", "/repo", "/tracked-markdown"])
     .stdout();
 }
@@ -46,6 +46,7 @@ function localSetupCheck(source: Directory): Container {
       "scripts/actions_cache_key",
       "scripts/changed_paths",
       "scripts/check_changed_paths",
+      "scripts/dagger_call",
       "scripts/install_dagger",
       "scripts/verify_dagger_generation",
       "scripts/with_dagger_engine",

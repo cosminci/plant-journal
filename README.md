@@ -49,8 +49,8 @@ See [local data and refresh](specs/operational.md#local-data-and-refresh) for sn
 
 | Task | Command |
 | --- | --- |
-| Affected / all checks | `bash scripts/with_dagger_engine dagger api call verify [--all]` |
+| Affected / all checks | `bash scripts/with_dagger_engine sh scripts/dagger_call verify [--all]` |
 | Contract regeneration | `cd backend && sbt "runMain gardening.app.GenerateOpenApi ../contract/openapi.yaml" && cd ../contract && npm run generate` |
-| Runtime image | `bash scripts/with_dagger_engine dagger api call build-image` |
+| Runtime image | `bash scripts/with_dagger_engine sh scripts/dagger_call build-image` |
 
-See [engine storage safeguards](ci/specs/operational.md#engine-storage) before running Dagger locally.
+Use `bash scripts/with_dagger_engine dagger functions` to discover other entrypoints; call those taking `--git-context` through `scripts/dagger_call`. See [engine storage safeguards](ci/specs/operational.md#engine-storage) before running Dagger locally.

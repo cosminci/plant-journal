@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "pre-push: running affected checks — dagger api call verify"
+echo "pre-push: running affected checks"
 
 run() {
   if command -v mise >/dev/null 2>&1; then
@@ -11,4 +11,4 @@ run() {
   fi
 }
 
-run bash scripts/with_dagger_engine dagger api call verify
+run bash scripts/with_dagger_engine sh scripts/dagger_call verify

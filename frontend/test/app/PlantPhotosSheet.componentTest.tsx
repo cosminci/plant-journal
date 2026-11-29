@@ -41,6 +41,7 @@ const buildPhotoClient = ({
   const getPhotosCalls: Journal.PhotoWindow[] = [];
   return {
     getPhotosCalls,
+    contentUrl: (id, variant) => `/test-images/${variant}/${id}`,
     getPhotos: (_plantId, window) => {
       getPhotosCalls.push(window);
       const result = getPhotosResults[Math.min(getIndex++, getPhotosResults.length - 1)];
@@ -173,12 +174,12 @@ Vitest.describe("PlantPhotosSheet", () => {
     Vitest.expect(Testing.screen.getByText("Page 1")).toBeInTheDocument();
     Vitest.expect(
       document.querySelector(
-        'img[src="/photos/00000000-0000-4000-8000-000000000033/content?variant=thumbnail"]',
+        'img[src="/test-images/thumbnail/00000000-0000-4000-8000-000000000033"]',
       ),
     ).not.toBeNull();
     Vitest.expect(
       document.querySelector(
-        'img[src="/photos/00000000-0000-4000-8000-000000000032/content?variant=thumbnail"]',
+        'img[src="/test-images/thumbnail/00000000-0000-4000-8000-000000000032"]',
       ),
     ).toBeNull();
   });
@@ -271,7 +272,7 @@ Vitest.describe("PlantPhotosSheet", () => {
         // New photo first (newest)
         Vitest.expect(imgs[0]).toHaveAttribute(
           "src",
-          `/photos/00000000-0000-4000-8000-000000000033/content?variant=thumbnail`,
+          `/test-images/thumbnail/00000000-0000-4000-8000-000000000033`,
         );
       });
       // Input value is cleared (we can't check value directly in jsdom for file inputs,
@@ -301,13 +302,14 @@ Vitest.describe("PlantPhotosSheet", () => {
     Vitest.expect(addPhotoSpy).not.toHaveBeenCalled();
   });
 
-  Vitest.it(
-    "should show an inline error on upload failure and leave the list unchanged",
-    async () => {
+  Vitest.it.each([false, true])(
+    "should keep upload usable on failure (rejection: %s)",
+    async (rejected) => {
       const client = buildPhotoClient({
         getPhotosResults: [photosPage([photo1])],
         addPhotoResult: { kind: "addFailed", reason: new Error("server error") },
       });
+      if (rejected) client.addPhoto = () => Promise.reject(new Error("offline"));
 
       Testing.render(() => (
         <PlantPhotosSheet plant={ficus()} photos={client} onCancel={() => undefined} />
@@ -322,6 +324,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
         "could not be uploaded",
       );
+      Vitest.expect(fileInput).toBeEnabled();
       // List unchanged — still only photo1
       Vitest.expect(Testing.screen.getAllByAltText(/Photo from/)).toHaveLength(1);
     },
@@ -412,17 +415,16 @@ Vitest.describe("PlantPhotosSheet", () => {
     });
     Vitest.expect(thumbnail.querySelector("img")).toHaveAttribute(
       "src",
-      "/photos/00000000-0000-4000-8000-000000000031/content?variant=thumbnail",
+      "/test-images/thumbnail/00000000-0000-4000-8000-000000000031",
     );
     thumbnail.focus();
     Testing.fireEvent.click(thumbnail);
 
     const overlay = Testing.screen.getByRole("dialog", { name: "Photo viewer" });
     Vitest.expect(overlay).toBeInTheDocument();
-    Vitest.expect(Testing.within(overlay).getByAltText("")).toHaveAttribute(
-      "src",
-      "/photos/00000000-0000-4000-8000-000000000031/content?variant=original",
-    );
+    Vitest.expect(
+      Testing.within(overlay).getByRole("img", { name: "Photo from 15.05.2026 13:00" }),
+    ).toHaveAttribute("src", "/test-images/original/00000000-0000-4000-8000-000000000031");
     const closeBtn = Testing.within(overlay).getByRole("button", { name: "Close photo viewer" });
     Vitest.expect(closeBtn).toHaveFocus();
 
@@ -625,13 +627,16 @@ Vitest.describe("PlantPhotosSheet", () => {
       expected: "could not be removed",
     },
     { removePhotoResult: { kind: "photoMissing" as const }, expected: "no longer exists" },
+    { removePhotoResult: undefined, expected: "could not be removed" },
   ])(
-    "should show $removePhotoResult.kind error from remove",
+    "should keep photo removal controls usable after failure ($expected)",
     async ({ removePhotoResult, expected }) => {
       const client = buildPhotoClient({
         getPhotosResults: [photosPage([photo1])],
-        removePhotoResult,
+        ...(removePhotoResult === undefined ? {} : { removePhotoResult }),
       });
+      if (removePhotoResult === undefined)
+        client.removePhoto = () => Promise.reject(new Error("offline"));
 
       Testing.render(() => (
         <PlantPhotosSheet plant={ficus()} photos={client} onCancel={() => undefined} />
@@ -646,6 +651,9 @@ Vitest.describe("PlantPhotosSheet", () => {
       );
 
       Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(expected);
+      Vitest.expect(
+        Testing.screen.getByRole("button", { name: "Remove permanently" }),
+      ).toBeEnabled();
       Vitest.expect(Testing.screen.getAllByAltText(/Photo from/)).toHaveLength(1);
     },
   );

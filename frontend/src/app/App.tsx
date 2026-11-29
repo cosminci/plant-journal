@@ -10,14 +10,15 @@ import {
   untrack,
 } from "solid-js";
 import type { Component } from "solid-js";
-import * as Journal from "../domain/Journal";
+import type * as Journal from "../domain/Journal";
 import type { OperationClient } from "../domain/Operation";
 import type { PesticideClient } from "../domain/PesticideCatalog";
 import type { PlantClient } from "../domain/Plant";
 import type { PlantPhotoClient } from "../domain/PlantPhoto";
 import type { PlantAttentionFeed } from "../domain/PlantAttention";
-import { isAttentionProjectionValid } from "../domain/PlantAttention";
 import type { SubstrateClient } from "../domain/SubstrateCatalog";
+import { createJournalCommands, type OperationTarget } from "../usecases/JournalCommands";
+import * as Loader from "../usecases/JournalLoader";
 import { ArchiveConfirmation } from "./ArchiveConfirmation";
 import { createAttentionFeed } from "./AttentionFeed";
 import { createConfirmation } from "./Confirmation";
@@ -25,15 +26,14 @@ import { PlantPhotosSheet } from "./PlantPhotosSheet";
 import { DeleteOperationConfirmation } from "./DeleteOperationConfirmation";
 import { DeleteSubstrateMixConfirmation } from "./DeleteSubstrateMixConfirmation";
 import { JournalHeader } from "./JournalHeader";
-import { JournalList, type CemeteryHistory, type GardenHistory } from "./JournalList";
+import { JournalList } from "./JournalList";
 import { displayJournalUpdate } from "./JournalTransition";
 import * as Controls from "./OperationControlIds";
-import { recentOperationCount, type OperationHistoryChange } from "./OperationHistory";
-import { OperationSheet, operationControlId, type OperationTarget } from "./OperationSheet";
+import type { OperationHistoryChange } from "./OperationHistory";
+import { OperationSheet, operationControlId } from "./OperationSheet";
 import { filterHistoriesBySearch } from "./PlantSearch";
 import { createPesticideCatalogController } from "./PesticideCatalogController";
 import { PlantSheet, type PlantTarget } from "./PlantSheet";
-import { archivePlantControlId } from "./OperationControlIds";
 import { createSubstrateCatalogController } from "./SubstrateCatalogController";
 import "./app.css";
 
@@ -49,13 +49,29 @@ interface AppProps {
 type ViewState = "loading" | "failed" | "loaded";
 type PlantView = "garden" | "cemetery";
 
+const operationSaveErrors = {
+  plantArchived: "This plant is archived; new operations cannot be added.",
+  loggingFailed: "The operation could not be saved.",
+  operationMissing: "This operation no longer exists.",
+  operationTypeMismatch: "The operation type cannot be changed.",
+  editFailed: "The operation could not be saved.",
+} satisfies Record<
+  Exclude<
+    Journal.LogOperationResult["kind"] | Journal.EditOperationResult["kind"],
+    "logged" | "edited"
+  >,
+  string
+>;
+
 const viewFromUrl = (): PlantView =>
   new URLSearchParams(window.location.search).get("view") === "cemetery" ? "cemetery" : "garden";
 
 export const App: Component<AppProps> = (props) => {
   const [view, setView] = createSignal<ViewState>("loading");
-  const [gardenHistories, setGardenHistories] = createSignal<readonly GardenHistory[]>([]);
-  const [cemeteryHistories, setCemeteryHistories] = createSignal<readonly CemeteryHistory[]>([]);
+  const [gardenHistories, setGardenHistories] = createSignal<readonly Loader.GardenHistory[]>([]);
+  const [cemeteryHistories, setCemeteryHistories] = createSignal<readonly Loader.CemeteryHistory[]>(
+    [],
+  );
   const [cemeteryCount, setCemeteryCount] = createSignal(0);
   const [selected, setSelected] = createSignal<PlantView>(viewFromUrl());
   const [searchQuery, setSearchQuery] = createSignal("");
@@ -76,15 +92,12 @@ export const App: Component<AppProps> = (props) => {
   const [plantSaveError, setPlantSaveError] = createSignal<string>();
   const [creationReloadFailed, setCreationReloadFailed] = createSignal(false);
   const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
-  let activeIds = new Set<Journal.PlantId>();
-  let activePlantIdsLoaded = false;
-  let loadVersion = 0;
   let initialViewLoaded = false;
 
   const attentionFeed = createAttentionFeed(
     createMemo(() => props.attention),
     gardenHistories,
-    () => (activePlantIdsLoaded ? activeIds : undefined),
+    () => loader.activeIds(),
     () => setView("failed"),
   );
 
@@ -99,143 +112,46 @@ export const App: Component<AppProps> = (props) => {
       : undefined,
   );
 
-  const loadJournal = async (animate = false) => {
-    const version = ++loadVersion;
-    const previousPeriods = new Map(
-      untrack(gardenHistories).map((entry) => [entry.plant.id, entry.periods]),
-    );
-    const plants = props.plants;
-    const operations = props.operations;
-    const [plantsResult, countResult, componentsResult, mixesResult, pesticidesResult] =
-      await Promise.all([
-        plants.getPlants(),
-        plants.getArchivedCount(),
-        props.substrates.getSubstrateComponents(),
-        props.substrates.getSubstrateMixes(),
-        props.pesticideCatalog.getPesticides(),
-      ]);
-    if (version !== loadVersion) return;
-    if (
-      plantsResult.kind !== "read" ||
-      countResult.kind !== "read" ||
-      componentsResult.kind !== "read" ||
-      mixesResult.kind !== "read" ||
-      pesticidesResult.kind !== "read"
-    ) {
-      setView("failed");
-      return;
-    }
-    setSubstrateComponents(componentsResult.entries);
-    setSubstrateMixes(mixesResult.entries);
-    setPesticides(pesticidesResult.entries);
-
-    const newActiveIds = new Set(plantsResult.plants.map((plant) => plant.id));
-    const proj = attentionFeed.attentionProjection();
-    if (
-      proj !== undefined &&
-      !isAttentionProjectionValid(proj, newActiveIds, attentionFeed.recentlyArchived)
-    ) {
-      setView("failed");
-      return;
-    }
-    activeIds = newActiveIds;
-    activePlantIdsLoaded = true;
-
-    const results = await Promise.all(
-      plantsResult.plants.map(async (plant) => {
-        const [operationsResult, dormancyResult] = await Promise.all([
-          operations.getOperations(plant.id, {
-            offset: Journal.nonNegativeInt(0),
-            size: recentOperationCount,
-          }),
-          plants.getDormancy(plant.id),
-        ]);
-        return { plant, operationsResult, dormancyResult };
-      }),
-    );
-    if (version !== loadVersion) return;
-    const display = () => {
-      if (version !== loadVersion) return;
-      const savedPeriods = new Map(
-        gardenHistories()
-          .filter((entry) => previousPeriods.get(entry.plant.id) !== entry.periods)
-          .map((entry) => [entry.plant.id, entry.periods]),
-      );
-      const loaded: GardenHistory[] = [];
-      for (const { plant, operationsResult, dormancyResult } of results) {
-        const saved = savedPeriods.get(plant.id);
-        const history =
-          saved === undefined ? dormancyResult : { kind: "read" as const, periods: saved };
-        if (operationsResult.kind !== "read" || history.kind !== "read") {
+  const loader = Loader.createJournalLoader(props, {
+    histories: () => untrack(gardenHistories),
+    attention: attentionFeed.attentionProjection,
+    recentlyArchived: () => attentionFeed.recentlyArchived,
+    catalogs: ({ components, mixes, pesticides: loadedPesticides }) => {
+      setSubstrateComponents(components);
+      setSubstrateMixes(mixes);
+      setPesticides(loadedPesticides);
+    },
+    publish: (result) => {
+      switch (result.kind) {
+        case "failed":
           setView("failed");
-          return;
-        }
-        loaded.push({
-          kind: "garden",
-          plant,
-          page: operationsResult.page,
-          periods: history.periods,
-        });
+          break;
+        case "garden":
+          setGardenHistories(result.histories);
+          setCemeteryCount(result.count);
+          setReady(true);
+          setView("loaded");
+          break;
+        case "cemetery":
+          setCemeteryHistories(result.histories);
+          setCemeteryCount(result.histories.length);
+          setView("loaded");
+          break;
       }
-      setGardenHistories(loaded);
-      setCemeteryCount(countResult.count);
-      setReady(true);
-      setView("loaded");
-    };
-    await displayJournalUpdate(animate && formTarget() === undefined, display);
-  };
-
-  const loadCemetery = async (preserveView = false) => {
-    const version = ++loadVersion;
-    const plants = props.plants;
-    const operations = props.operations;
-    if (!preserveView) setView("loading");
-    const result = await plants.getPlants("archived");
-    if (version !== loadVersion) return;
-    if (result.kind !== "read") {
-      setView("failed");
-      return;
-    }
-    const records = await Promise.all(
-      result.plants.map(async (plant) => ({
-        plant,
-        datesResult: await operations.getOperationDates(plant.id),
-        operationsResult: await operations.getOperations(plant.id, {
-          offset: Journal.nonNegativeInt(0),
-          size: recentOperationCount,
-        }),
-      })),
+    },
+  });
+  const loadJournal = (animate = false) =>
+    loader.loadGarden((display) =>
+      displayJournalUpdate(animate && untrack(formTarget) === undefined, display),
     );
-    if (version !== loadVersion) return;
-    const loaded: CemeteryHistory[] = [];
-    for (const { plant, datesResult, operationsResult } of records)
-      if (datesResult.kind === "read" && operationsResult.kind === "read")
-        loaded.push({
-          kind: "cemetery",
-          plant,
-          dates: datesResult.dates,
-          page: operationsResult.page,
-        });
-      else {
-        setView("failed");
-        return;
-      }
-    setCemeteryHistories(loaded);
-    setCemeteryCount(result.plants.length);
-    setView("loaded");
+  const openCemetery = () => {
+    setView("loading");
+    void loader.loadCemetery();
   };
 
-  // A reload can be superseded by a newer one; only the latest may report
-  // failure, so capture the version before awaiting and re-check it on rejection.
-  const guardReload = (reload: Promise<void>): Promise<void> => {
-    const version = loadVersion;
-    return reload.catch(() => {
-      if (version === loadVersion) setView("failed");
-    });
-  };
-
-  const refreshCurrentView = (animate = false): Promise<void> =>
-    selected() === "garden" ? loadJournal(animate) : loadCemetery(true);
+  const refreshCurrentView = (animate: boolean): Promise<void> =>
+    selected() === "garden" ? loadJournal(animate) : loader.loadCemetery();
+  const commands = createJournalCommands(props, loadJournal, refreshCurrentView);
 
   const selectView = (next: PlantView, updateUrl = true) => {
     setSearchQuery("");
@@ -247,34 +163,29 @@ export const App: Component<AppProps> = (props) => {
         window.history.pushState(window.history.state, "", url);
     }
     if (next === "garden") {
-      ++loadVersion;
+      loader.cancel();
       setSelected("garden");
       setView("loaded");
     } else if (selected() !== "cemetery" || view() !== "loaded") {
       setSelected("cemetery");
-      void guardReload(loadCemetery());
+      openCemetery();
     }
   };
 
   const confirmArchive = async (plant: Journal.Plant) => {
-    let result: Journal.ArchivePlantResult;
-    try {
-      result = await props.plants.archivePlant(plant.id);
-    } catch {
-      return "The plant could not be archived.";
-    }
+    const result = await commands.archivePlant(plant.id, () => {
+      attentionFeed.markRecentlyArchived(plant.id);
+      setPlantTarget(undefined);
+    });
     if (result.kind === "plantMissing") return "This plant no longer exists.";
     if (result.kind === "alreadyArchived") return "This plant was already archived.";
     if (result.kind === "archiveFailed") return "The plant could not be archived.";
-    attentionFeed.markRecentlyArchived(plant.id);
-    setPlantTarget(undefined);
-    await loadJournal().catch(() => setView("failed"));
     archive.complete();
     return undefined;
   };
 
   const saveDormancy = async (plant: Journal.PlantId, edit: Journal.DormancyEdit) => {
-    const result = await props.plants.editDormancy(plant, edit);
+    const result = await commands.editDormancy(plant, edit);
     if (result.kind === "read") {
       setGardenHistories((entries) =>
         entries.map((entry) =>
@@ -285,7 +196,7 @@ export const App: Component<AppProps> = (props) => {
     return result;
   };
 
-  const catalogErrorMessage = (result: { kind: string }) =>
+  const catalogErrorMessage = (result: Journal.CreatePlantResult | Journal.EditPlantResult) =>
     result.kind === "unknownComponent"
       ? "Choose known substrate components."
       : result.kind === "catalogReadFailed"
@@ -294,35 +205,25 @@ export const App: Component<AppProps> = (props) => {
 
   const createNewPlant = async (details: Journal.NewPlantDetails) => {
     setPlantSaveError(undefined);
-    let result: Journal.CreatePlantResult;
-    try {
-      result = await props.plants.createPlant(details);
-    } catch {
-      setPlantSaveError("The plant could not be saved.");
-      return;
-    }
+    const result = await commands.createPlant(details, () => {
+      setPlantSheetCompleted(true);
+      setPlantTarget(undefined);
+      selectView("garden");
+      setCreationReloadFailed(false);
+    });
     if (result.kind !== "created") {
       setPlantSaveError(catalogErrorMessage(result) ?? "The plant could not be saved.");
       return;
     }
-    setPlantSheetCompleted(true);
-    setPlantTarget(undefined);
-    selectView("garden");
-    setCreationReloadFailed(false);
-    await loadJournal().catch(() => setView("failed"));
     if (view() === "failed") setCreationReloadFailed(true);
     document.getElementById("garden-toggle")?.focus();
   };
 
   const editExistingPlant = async (plant: Journal.Plant, details: Journal.NewPlantDetails) => {
     setPlantSaveError(undefined);
-    let result: Journal.EditPlantResult;
-    try {
-      result = await props.plants.editPlant(plant.id, details);
-    } catch {
-      setPlantSaveError("The plant could not be saved.");
-      return;
-    }
+    const result = await commands.editPlant(plant.id, details, () => {
+      setPlantTarget(undefined);
+    });
     if (result.kind !== "edited") {
       setPlantSaveError(
         catalogErrorMessage(result) ??
@@ -334,8 +235,6 @@ export const App: Component<AppProps> = (props) => {
       );
       return;
     }
-    setPlantTarget(undefined);
-    await loadJournal().catch(() => setView("failed"));
     document.getElementById(Controls.editPlantControlId(plant.id))?.focus();
   };
 
@@ -344,68 +243,31 @@ export const App: Component<AppProps> = (props) => {
     details: Journal.OperationDetails,
     date: Journal.Instant,
   ) => {
-    const setTargetError = (message: string) => formTarget() === target && setSaveError(message);
-    let editedOperation: Journal.Operation | undefined;
-    try {
-      if (target.kind === "log") {
-        const result = await props.operations.logOperation(target.plant, date, details);
-        if (result.kind !== "logged") {
-          setTargetError(
-            result.kind === "plantArchived"
-              ? "This plant is archived; new operations cannot be added."
-              : "The operation could not be saved.",
-          );
-          return;
-        }
-      } else {
-        const result = await props.operations.editOperation(target.operation.id, details);
-        if (result.kind !== "edited") {
-          setTargetError(
-            result.kind === "operationMissing"
-              ? "This operation no longer exists."
-              : result.kind === "operationTypeMismatch"
-                ? "The operation type cannot be changed."
-                : "The operation could not be saved.",
-          );
-          return;
-        }
-        editedOperation = result.operation;
+    const result = await commands.saveOperation(target, details, date, () => {
+      if (untrack(formTarget) === target) {
+        setFormTarget(undefined);
+        setSaveError(undefined);
       }
-    } catch {
-      setTargetError("The operation could not be saved.");
+    });
+    if (result.kind !== "logged" && result.kind !== "edited") {
+      if (formTarget() === target) setSaveError(operationSaveErrors[result.kind]);
       return;
     }
-    if (formTarget() === target) {
-      setFormTarget(undefined);
-      setSaveError(undefined);
-    }
-    await guardReload(refreshCurrentView(target.kind === "log"));
-    setOperationChange(
-      editedOperation === undefined
-        ? { kind: "logged" }
-        : { kind: "edited", operation: editedOperation },
-    );
+    setOperationChange(result.kind === "edited" ? result : { kind: "logged" });
     if (formTarget() === undefined) document.getElementById(operationControlId(target))?.focus();
   };
 
   const confirmDelete = async (operation: Journal.Operation) => {
-    let result: Journal.DeleteOperationResult;
-    try {
-      result = await props.operations.deleteOperation(operation.id);
-    } catch {
-      return "The operation could not be deleted.";
-    }
+    const result = await commands.deleteOperation(operation.id, () => {
+      deleteOperation.complete();
+      setFormTarget(undefined);
+      setSaveError(undefined);
+    });
     if (result.kind === "operationMissing") return "This operation no longer exists.";
     if (result.kind === "cannotDeleteLatestRepot")
       return "This is the plant's current repot and cannot be deleted.";
     if (result.kind === "deleteFailed") return "The operation could not be deleted.";
-    deleteOperation.complete();
-    setFormTarget(undefined);
-    setSaveError(undefined);
-    await guardReload(refreshCurrentView());
     setOperationChange({ kind: "deleted" });
-    // The edit sheet's own return control is the deleted operation's edit button, which the reload
-    // removes — leaving focus on the document. Land on the plant's persistent log button instead.
     document.getElementById(Controls.logOperationControlId(operation.plant))?.focus();
     return undefined;
   };
@@ -441,7 +303,7 @@ export const App: Component<AppProps> = (props) => {
     if (!ready() || initialViewLoaded) return;
     initialViewLoaded = true;
     if (selected() === "cemetery") {
-      void guardReload(loadCemetery());
+      openCemetery();
     }
   });
 
@@ -453,9 +315,7 @@ export const App: Component<AppProps> = (props) => {
     onCleanup(() => {
       window.removeEventListener("popstate", navigate);
     });
-    void loadJournal().catch(() => {
-      setView("failed");
-    });
+    void loadJournal();
   });
 
   return (
@@ -538,7 +398,7 @@ export const App: Component<AppProps> = (props) => {
             archive={
               target.kind === "edit"
                 ? {
-                    id: archivePlantControlId(target.plant.id),
+                    id: Controls.archivePlantControlId(target.plant.id),
                     request: () => {
                       archive.request(target.plant);
                     },

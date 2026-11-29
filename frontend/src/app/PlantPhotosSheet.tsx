@@ -2,12 +2,12 @@ import { For, Match, Show, Switch, createSignal, onCleanup, onMount } from "soli
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
 import type { PlantPhotoClient } from "../domain/PlantPhoto";
+import { portOutcome } from "../usecases/PortOutcome";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
 import { formatLocalDateTime, plantDisplayName } from "./JournalLabels";
 import { PhotoRemoveConfirmation, removePhotoControlId } from "./PhotoRemoveConfirmation";
 import { plantPhotosControlId } from "./PlantCard";
 import { waitForSheetTransition } from "./SheetTransition";
-import { photoContentUrl } from "../adapters/http/HttpPlantPhotoClient";
 import "./sheet.css";
 import "./plant-photos-sheet.css";
 
@@ -56,19 +56,19 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
     const request = ++latestRequest;
     requestedPage = page;
     setState({ kind: "loading" });
-    const outcome = await props.photos
-      .getPhotos(props.plant.id, {
-        offset: Journal.nonNegativeInt((page - 1) * photosPageSize),
-        size: photosPageSize,
-      })
-      .then(
-        (result) => ({ kind: "completed", result }) as const,
-        () => ({ kind: "rejected" }) as const,
-      );
+    const { photos, plant } = props;
+    const result = await portOutcome(
+      () =>
+        photos.getPhotos(plant.id, {
+          offset: Journal.nonNegativeInt((page - 1) * photosPageSize),
+          size: photosPageSize,
+        }),
+      "readFailed",
+    );
     if (request !== latestRequest) return;
-    if (outcome.kind === "completed" && outcome.result.kind === "read") {
+    if (result.kind === "read") {
       setPageNumber(page);
-      setState({ kind: "loaded", page: outcome.result.page });
+      setState({ kind: "loaded", page: result.page });
       if (focusResult) queueMicrotask(() => pageStatus?.focus());
     } else {
       setState({ kind: "failed" });
@@ -90,7 +90,8 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
     }
 
     setUploading(true);
-    const result = await props.photos.addPhoto(props.plant.id, file);
+    const { photos, plant } = props;
+    const result = await portOutcome(() => photos.addPhoto(plant.id, file), "addFailed");
     setUploading(false);
     input.value = "";
 
@@ -108,7 +109,8 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
   };
 
   const confirmRemove = async (photo: Journal.PlantPhoto): Promise<string | undefined> => {
-    const result = await props.photos.removePhoto(photo.id);
+    const { photos } = props;
+    const result = await portOutcome(() => photos.removePhoto(photo.id), "removeFailed");
     if (result.kind === "removed") {
       setRemoveCompleted(true);
       setRemoveTarget(undefined);
@@ -251,7 +253,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
                               >
                                 <img
                                   class="photo-thumb__img"
-                                  src={photoContentUrl(photo.id, "thumbnail")}
+                                  src={props.photos.contentUrl(photo.id, "thumbnail")}
                                   alt={`Photo from ${formatLocalDateTime(photo.capturedAt)}`}
                                 />
                               </button>
@@ -310,7 +312,13 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
         </div>
       </aside>
       <Show when={fullsizePhoto()} keyed>
-        {(photo) => <PhotoOverlay photo={photo} onClose={closeOverlay} />}
+        {(photo) => (
+          <PhotoOverlay
+            photo={photo}
+            src={props.photos.contentUrl(photo.id, "original")}
+            onClose={closeOverlay}
+          />
+        )}
       </Show>
       <Show when={removeTarget()} keyed>
         {(photo) => (
@@ -330,6 +338,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
 
 const PhotoOverlay: Component<{
   photo: Journal.PlantPhoto;
+  src: string;
   onClose: () => void;
 }> = (props) => {
   let closeButton!: HTMLButtonElement;
@@ -385,8 +394,8 @@ const PhotoOverlay: Component<{
         </button>
         <img
           class="photo-overlay__image"
-          src={photoContentUrl(props.photo.id, "original")}
-          alt=""
+          src={props.src}
+          alt={`Photo from ${formatLocalDateTime(props.photo.capturedAt)}`}
         />
       </div>
     </div>

@@ -2,7 +2,7 @@ import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import * as Journal from "../domain/Journal";
 import type { FeedConnectionState, PlantAttentionFeed } from "../domain/PlantAttention";
 import { isAttentionProjectionValid } from "../domain/PlantAttention";
-import type { GardenHistory } from "./JournalList";
+import type { GardenHistory } from "../usecases/JournalLoader";
 import { orderPlantAttention } from "./PlantAttentionOrdering";
 
 export interface AttentionFeed {

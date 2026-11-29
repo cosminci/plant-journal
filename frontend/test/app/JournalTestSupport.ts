@@ -11,6 +11,7 @@ import type { PlantPhotoClient } from "../../src/domain/PlantPhoto";
 import type { SubstrateClient } from "../../src/domain/SubstrateCatalog";
 
 export const noopPhotoClient: PlantPhotoClient = {
+  contentUrl: (id, variant) => `/test-images/${variant}/${id}`,
   getPhotos: () => Promise.resolve({ kind: "readFailed", reason: new Error("noop") }),
   addPhoto: () => Promise.resolve({ kind: "addFailed", reason: new Error("noop") }),
   removePhoto: () => Promise.resolve({ kind: "removeFailed", reason: new Error("noop") }),

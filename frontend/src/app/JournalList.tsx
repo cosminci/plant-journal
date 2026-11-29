@@ -1,22 +1,9 @@
 import { Index, Show } from "solid-js";
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
+import type { CemeteryHistory, GardenHistory } from "../usecases/JournalLoader";
 import type { OperationHistoryChange } from "./OperationHistory";
 import { PlantCard } from "./PlantCard";
-
-export interface GardenHistory {
-  readonly kind: "garden";
-  readonly plant: Journal.Plant;
-  readonly page: Journal.OperationPage;
-  readonly periods: readonly Journal.DormancyPeriod[];
-}
-
-export interface CemeteryHistory {
-  readonly kind: "cemetery";
-  readonly plant: Journal.Plant;
-  readonly dates: Journal.OperationDates;
-  readonly page: Journal.OperationPage;
-}
 
 interface JournalListProps {
   readonly view: "garden" | "cemetery";

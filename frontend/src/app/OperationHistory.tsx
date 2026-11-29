@@ -1,6 +1,7 @@
 import { For, Match, Show, Switch, createEffect, createSignal, on } from "solid-js";
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
+import { recentOperationCount } from "../usecases/JournalLoader";
 import * as Labels from "./JournalLabels";
 import { editOperationControlId } from "./OperationControlIds";
 import { OperationCell } from "./OperationCell";
@@ -26,7 +27,6 @@ type HistoryState =
   | { readonly kind: "failed" }
   | { readonly kind: "loaded"; readonly page: Journal.OperationPage };
 
-export const recentOperationCount = Journal.positiveInt(3);
 const historyPageSize = Journal.positiveInt(10);
 
 export const OperationHistory: Component<OperationHistoryProps> = (props) => {

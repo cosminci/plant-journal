@@ -221,22 +221,24 @@ describe("plant cards", () => {
   it("should show recorded cemetery dates without an add-operation control", () => {
     const dates = {
       kind: "recorded" as const,
-      first: instant("2026-02-01T10:00:00Z"),
+      first: instant("2026-02-04T10:00:00Z"),
       last: instant("2026-04-03T18:00:00Z"),
     };
 
     render(() => <PlantCard {...archivedCardProps} dates={dates} />);
 
     expect(screen.getByText("RIP")).toBeInTheDocument();
-    expect(screen.getByText("01.02.2026")).toBeInTheDocument();
+    expect(screen.getByText("04.02.2026")).toBeInTheDocument();
     expect(screen.getByText("03.04.2026")).toBeInTheDocument();
+    expect(screen.queryByText("01.02.2026")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Log operation for Fern" })).toBeNull();
   });
 
-  it("should show the registration date for a cemetery plant without operations", () => {
+  it("should show an unknown care range for a cemetery plant without operations", () => {
     render(() => <PlantCard {...archivedCardProps} />);
 
-    expect(screen.getByText("01.02.2026")).toBeInTheDocument();
+    expect(screen.getByText("Unknown")).toBeInTheDocument();
+    expect(screen.queryByText("01.02.2026")).not.toBeInTheDocument();
   });
 
   it("should show the same recorded start and end date for a single operation", () => {

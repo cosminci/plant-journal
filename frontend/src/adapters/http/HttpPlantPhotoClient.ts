@@ -4,17 +4,13 @@ import * as Journal from "../../domain/Journal";
 import type { PlantPhotoClient } from "../../domain/PlantPhoto";
 import { coerceToError, httpFailure } from "./HttpError";
 
-export type PhotoVariant = "original" | "thumbnail";
-
-export const photoContentUrl = (id: Journal.PhotoId, variant: PhotoVariant): string =>
-  `/photos/${String(id)}/content?variant=${variant}`;
-
 export const makeHttpPlantPhotoClient = (
   fetch: (request: Request) => Promise<Response> = globalThis.fetch,
 ): PlantPhotoClient => {
   const client = createClient<paths>({ baseUrl: globalThis.location.origin, fetch });
 
   return {
+    contentUrl: (id, variant) => `/photos/${String(id)}/content?variant=${variant}`,
     async getPhotos(plant, window): Promise<Journal.GetPhotosResult> {
       try {
         const { data, error, response } = await client.GET("/plants/{plantId}/photos", {

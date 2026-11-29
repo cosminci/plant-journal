@@ -305,7 +305,7 @@ describe("browsing the journal", () => {
     fireEvent.click(closed.getByRole("button", { name: "Save" }));
     expect(await closed.findByRole("alert")).toHaveTextContent("Enter a valid");
     fireEvent.input(endDate, { target: { value: "2026-03-03" } });
-    journal.editDormancy.mockResolvedValueOnce({ kind: "failed", reason: new Error("offline") });
+    journal.editDormancy.mockRejectedValueOnce(new Error("offline"));
     fireEvent.click(closed.getByRole("button", { name: "Save" }));
     expect(await closed.findByRole("alert")).toHaveTextContent("Dormancy could not be saved.");
     fireEvent.click(closed.getByRole("button", { name: "Cancel" }));
@@ -790,7 +790,7 @@ describe("browsing the journal", () => {
       details: { ...JournalFixtures.monstera().details, status: "archived" as const },
     };
     const firstOperation = {
-      ...JournalFixtures.care({ id: "first", date: "2026-02-01T10:00:00Z", moisture: "dry" }),
+      ...JournalFixtures.care({ id: "first", date: "2026-02-04T10:00:00Z", moisture: "dry" }),
       plant: archivedPlant.id,
     };
     const latestOperation = {
@@ -849,11 +849,11 @@ describe("browsing the journal", () => {
     expect(unopenedStatuses).toEqual([undefined]);
     expect(screen.getByRole("button", { name: /Cemetery.*1 plant/ })).toBeInTheDocument();
     expect(within(life).getByText("RIP")).toBeInTheDocument();
-    expect(within(life).getByText("01.02.2026")).toBeInTheDocument();
+    expect(within(life).getByText("04.02.2026")).toBeInTheDocument();
     expect(within(life).getByText("03.04.2026")).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: /Log operation/ })).toBeNull();
     expect(editOperation).toBeInTheDocument();
-    expect(history).toHaveTextContent("01.02.2026");
+    expect(history).toHaveTextContent("04.02.2026");
     expect(getOperationDates).toHaveBeenCalledWith(archivedPlant.id);
     expect(statuses).toEqual([undefined, "archived"]);
   });

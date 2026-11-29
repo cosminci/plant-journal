@@ -1,3 +1,4 @@
+import * as Journal from "../../src/domain/Journal";
 import * as Testing from "@solidjs/testing-library";
 import * as Vitest from "vitest";
 import { App } from "../../src/app/App";
@@ -10,7 +11,11 @@ const unavailableFicusAttention: AttentionProjection = {
   plants: [
     {
       plant: ficus().id,
-      watering: { kind: "unavailable" as const, sampleCount: 0, maybeElapsed: null },
+      watering: {
+        kind: "unavailable" as const,
+        sampleCount: Journal.nonNegativeInt(0),
+        maybeElapsed: null,
+      },
     },
   ],
 };

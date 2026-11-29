@@ -221,7 +221,7 @@ export const buildJournal = ({
     editDormancy: () => Promise.resolve({ kind: "failed", reason: new Error("unexpected write") }),
     createPlant: () =>
       Promise.resolve({ kind: "createFailed", reason: new Error("unexpected write") }),
-    getArchivedCount: () => Promise.resolve({ kind: "read", count: 0 }),
+    getArchivedCount: () => Promise.resolve({ kind: "read", count: Journal.nonNegativeInt(0) }),
     getOperationDates: () => Promise.resolve({ kind: "read", dates: { kind: "empty" } }),
     archivePlant: () =>
       Promise.resolve({ kind: "archiveFailed", reason: new Error("unexpected write") }),

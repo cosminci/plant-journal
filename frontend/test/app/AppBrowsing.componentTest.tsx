@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../src/app/App";
+import { makeHttpSubstrateClient } from "../../src/adapters/http/HttpSubstrateClient";
 import {
   instant,
   milliseconds,
@@ -10,6 +11,7 @@ import {
   plantId,
 } from "../../src/domain/Journal";
 import * as Journal from "../../src/domain/Journal";
+import type { FeedEvent } from "../../src/domain/PlantAttention";
 import type {
   GetOperationsResult,
   GetPlantsResult,
@@ -19,13 +21,14 @@ import type {
   NewPlantDetails,
 } from "../../src/domain/Journal";
 import * as JournalFixtures from "./JournalTestSupport";
+import { jsonResponse, respondingWith } from "../adapters/http/HttpTestSupport";
 
 const unavailableFicusAttention: Journal.AttentionProjection = {
   measuredAt: instant("2026-01-01T00:00:00Z"),
   plants: [
     {
       plant: JournalFixtures.ficus().id,
-      watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
     },
   ],
 };
@@ -43,6 +46,29 @@ const renderJournal = (journal: ReturnType<typeof JournalFixtures.buildJournal>)
   ));
 
 describe("browsing the journal", () => {
+  it("should load the journal when the server returns a blank substrate component name", async () => {
+    const catalog = [
+      {
+        id: "00000000-0000-4000-8000-000000000003",
+        data: { name: "", info: "" },
+        status: "active",
+      },
+    ];
+    const substrates = makeHttpSubstrateClient(respondingWith([jsonResponse(catalog)]));
+    const journal = JournalFixtures.buildJournal({
+      attentionProjection: unavailableFicusAttention,
+      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+    });
+
+    renderJournal({
+      ...journal,
+      getSubstrateComponents: () => substrates.getSubstrateComponents(),
+    });
+
+    expect(await screen.findByRole("article", { name: "Fern" })).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("reports a garden load failure when dormancy history cannot be read", async () => {
     const journal = {
       ...JournalFixtures.buildJournal({
@@ -154,7 +180,11 @@ describe("browsing the journal", () => {
             ...unavailableFicusAttention.plants,
             {
               plant: JournalFixtures.monstera().id,
-              watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+              watering: {
+                kind: "unavailable",
+                sampleCount: Journal.nonNegativeInt(0),
+                maybeElapsed: null,
+              },
             },
           ],
         },
@@ -240,7 +270,7 @@ describe("browsing the journal", () => {
     const history = fields;
     expect(history.getByText("Ongoing")).toBeVisible();
     fireEvent.input(history.getByLabelText("Start", { exact: true }), {
-      target: { value: "" },
+      target: { value: "10000-01-01" },
     });
     fireEvent.click(history.getByRole("button", { name: "Save" }));
     expect(await history.findByRole("alert")).toHaveTextContent("Enter a valid");
@@ -406,13 +436,13 @@ describe("browsing the journal", () => {
     }[] = [];
     const monsteraUnavailableAttention: AttentionSample = {
       plant: JournalFixtures.monstera().id,
-      watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
     };
     const ficusRedAlertAttention: AttentionSample = {
       plant: JournalFixtures.ficus().id,
       watering: {
         kind: "redAlert",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: milliseconds("86400000"),
         elapsed: milliseconds("176400000"),
       },
@@ -486,7 +516,7 @@ describe("browsing the journal", () => {
     };
     const unknownUnavailableAttention: AttentionSample = {
       plant: unknownPlant.id,
-      watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
     };
     const urgentPlant = {
       ...JournalFixtures.ficus(),
@@ -500,7 +530,7 @@ describe("browsing the journal", () => {
       plant: urgentPlant.id,
       watering: {
         kind: "redAlert",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: milliseconds("0"),
         elapsed: milliseconds("1"),
       },
@@ -517,7 +547,7 @@ describe("browsing the journal", () => {
       plant: recentlyWateredPlant.id,
       watering: {
         kind: "current",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: milliseconds("10"),
         elapsed: milliseconds("1"),
       },
@@ -563,14 +593,18 @@ describe("browsing the journal", () => {
           plant: ficusId,
           watering: {
             kind: "current",
-            sampleCount: 5,
+            sampleCount: Journal.nonNegativeInt(5),
             averageInterval: milliseconds("86400000"),
             elapsed: milliseconds("43200000"),
           },
         },
         {
           plant: monsteraId,
-          watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+          watering: {
+            kind: "unavailable",
+            sampleCount: Journal.nonNegativeInt(0),
+            maybeElapsed: null,
+          },
         },
       ],
     };
@@ -598,7 +632,7 @@ describe("browsing the journal", () => {
           plant: ficusId,
           watering: {
             kind: "redAlert",
-            sampleCount: 5,
+            sampleCount: Journal.nonNegativeInt(5),
             averageInterval: milliseconds("86400000"),
             elapsed: milliseconds("172800000"),
           },
@@ -607,7 +641,7 @@ describe("browsing the journal", () => {
           plant: monsteraId,
           watering: {
             kind: "current",
-            sampleCount: 5,
+            sampleCount: Journal.nonNegativeInt(5),
             averageInterval: milliseconds("86400000"),
             elapsed: milliseconds("43200000"),
           },
@@ -794,7 +828,9 @@ describe("browsing the journal", () => {
         statuses.push(status);
         return base.getPlants(status);
       },
-      getArchivedCount: vi.fn(() => Promise.resolve({ kind: "read" as const, count: 2 })),
+      getArchivedCount: vi.fn(() =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(2) }),
+      ),
       getOperationDates,
     };
 
@@ -841,7 +877,8 @@ describe("browsing the journal", () => {
     const statuses: (string | undefined)[] = [];
     const journal = {
       ...base,
-      getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: 1 }),
+      getArchivedCount: () =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
       getPlants: (status?: "active" | "archived") => {
         statuses.push(status);
         return base.getPlants(status);
@@ -882,7 +919,8 @@ describe("browsing the journal", () => {
           p2: [JournalFixtures.operationsPage()],
         },
       }),
-      getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: 1 }),
+      getArchivedCount: () =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
       getOperationDates,
     };
     renderJournal(journal);
@@ -1360,7 +1398,11 @@ describe("browsing the journal", () => {
   it("should fail the journal load when current plants cannot be read or pushed attention is unmatched", async () => {
     const unrelatedSample = {
       plant: JournalFixtures.monstera().id,
-      watering: { kind: "unavailable" as const, sampleCount: 0, maybeElapsed: null },
+      watering: {
+        kind: "unavailable" as const,
+        sampleCount: Journal.nonNegativeInt(0),
+        maybeElapsed: null,
+      },
     };
     const mismatchedAttention: Journal.AttentionProjection = {
       ...unavailableFicusAttention,
@@ -1368,7 +1410,7 @@ describe("browsing the journal", () => {
     };
     const ficusSample: Journal.AttentionSample = {
       plant: JournalFixtures.ficus().id,
-      watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
     };
     const duplicateAttention: Journal.AttentionProjection = {
       ...unavailableFicusAttention,
@@ -1402,6 +1444,34 @@ describe("browsing the journal", () => {
     }
   });
 
+  it("should stop displaying stale attention until the next valid projection", async () => {
+    const journal = JournalFixtures.buildJournal({
+      attentionProjection: unavailableFicusAttention,
+      getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
+    });
+    let send: (event: FeedEvent) => void = () => {
+      throw new Error("feed not subscribed");
+    };
+    renderJournal({
+      ...journal,
+      subscribe(listener) {
+        send = listener;
+        return journal.subscribe(listener);
+      },
+    });
+    await screen.findByRole("article", { name: "Fern" });
+
+    send({ kind: "malformed" });
+
+    expect(screen.getByLabelText("Attention pending for Fern")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting first update")).toBeInTheDocument();
+
+    journal.pushAttention(unavailableFicusAttention);
+
+    expect(screen.queryByLabelText("Attention pending for Fern")).not.toBeInTheDocument();
+    expect(screen.queryByText("Awaiting first update")).not.toBeInTheDocument();
+  });
+
   it("should fail when a pushed projection contains a plant outside the active set", async () => {
     const ficusPlant = JournalFixtures.ficus();
     const monsteraPlant = JournalFixtures.monstera();
@@ -1410,7 +1480,11 @@ describe("browsing the journal", () => {
       plants: [
         {
           plant: ficusPlant.id,
-          watering: { kind: "unavailable" as const, sampleCount: 0, maybeElapsed: null },
+          watering: {
+            kind: "unavailable" as const,
+            sampleCount: Journal.nonNegativeInt(0),
+            maybeElapsed: null,
+          },
         },
       ],
     };
@@ -1427,11 +1501,19 @@ describe("browsing the journal", () => {
       plants: [
         {
           plant: ficusPlant.id,
-          watering: { kind: "unavailable" as const, sampleCount: 0, maybeElapsed: null },
+          watering: {
+            kind: "unavailable" as const,
+            sampleCount: Journal.nonNegativeInt(0),
+            maybeElapsed: null,
+          },
         },
         {
           plant: monsteraPlant.id,
-          watering: { kind: "unavailable" as const, sampleCount: 0, maybeElapsed: null },
+          watering: {
+            kind: "unavailable" as const,
+            sampleCount: Journal.nonNegativeInt(0),
+            maybeElapsed: null,
+          },
         },
       ],
     });
@@ -1451,7 +1533,8 @@ describe("browsing the journal", () => {
     });
     const journal = {
       ...base,
-      getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: 1 }),
+      getArchivedCount: () =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
       archivePlant: () => Promise.resolve({ kind: "archived" as const }),
     };
 

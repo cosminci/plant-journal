@@ -1,13 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { components } from "@contract";
+import { once } from "node:events";
+import { createRequire } from "node:module";
+import * as Vitest from "vitest";
+import type * as Ws from "ws";
 import { makeWsPlantAttentionFeed } from "../../../src/adapters/ws/WsPlantAttentionFeed";
 import * as Journal from "../../../src/domain/Journal";
 import type { FeedEvent } from "../../../src/domain/PlantAttention";
 
+const { afterEach, beforeEach, describe, expect, it, vi } = Vitest;
+const { WebSocketServer, WebSocket: NodeWebSocket } = createRequire(import.meta.url)(
+  "ws",
+) as typeof Ws;
 const makeSocket = (url: string) => ({
   url,
   onopen: null as ((e: Event) => void) | null,
   onmessage: null as ((e: MessageEvent) => void) | null,
-  onerror: null as ((e: Event) => void) | null,
   onclose: null as ((e: CloseEvent) => void) | null,
   close: vi.fn<() => void>(),
 });
@@ -31,7 +38,7 @@ const sampleProjection: Journal.AttentionProjection = {
       plant: Journal.plantId("p1"),
       watering: {
         kind: "current",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("86400000"),
         elapsed: Journal.milliseconds("43200000"),
       },
@@ -52,6 +59,41 @@ const wireProjection = JSON.stringify({
       },
     },
   ],
+} satisfies components["schemas"]["AttentionProjection"]);
+
+it("should decode a projection sent by a server over WebSocket", async () => {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0, path: "/attention/feed" });
+  let unsubscribe: (() => void) | undefined;
+  const events: FeedEvent[] = [];
+
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("missing test port");
+    vi.stubGlobal("location", { protocol: "http:", host: `127.0.0.1:${String(address.port)}` });
+    server.on("connection", (peer) => {
+      peer.send(wireProjection);
+    });
+
+    unsubscribe = makeWsPlantAttentionFeed(
+      (url) => new NodeWebSocket(url) as unknown as WebSocket,
+    ).subscribe((event) => events.push(event));
+
+    await vi.waitFor(() => {
+      expect(events).toEqual([
+        { kind: "connectionState", state: "connecting" },
+        { kind: "connectionState", state: "connected" },
+        { kind: "projection", projection: sampleProjection },
+      ]);
+    });
+  } finally {
+    unsubscribe?.();
+    vi.unstubAllGlobals();
+    for (const peer of server.clients) peer.terminate();
+    const closed = once(server, "close");
+    server.close();
+    await closed;
+  }
 });
 
 describe("WsPlantAttentionFeed", () => {
@@ -127,42 +169,87 @@ describe("WsPlantAttentionFeed", () => {
     unsubscribe();
   });
 
-  it("should silently ignore malformed message data", () => {
+  it.each([
+    ["invalid JSON", "not json"],
+    ["non-text frame", new Uint8Array()],
+    ["non-object projection", "null"],
+    ["missing timestamp", '{"plants":[]}'],
+    ["invalid timestamp", '{"measuredAt":"2026-02-30T00:00:00Z","plants":[]}'],
+    ["non-array plants", '{"measuredAt":"2026-01-10T00:00:00Z","plants":{}}'],
+    ["non-object plant", '{"measuredAt":"2026-01-10T00:00:00Z","plants":[null]}'],
+    [
+      "missing plant ID",
+      '{"measuredAt":"2026-01-10T00:00:00Z","plants":[{"watering":{"kind":"unavailable","sampleCount":0,"elapsedMillis":null}}]}',
+    ],
+    ["missing watering", '{"measuredAt":"2026-01-10T00:00:00Z","plants":[{"plantId":"p1"}]}'],
+    ...[
+      { kind: "supersonic", sampleCount: 1 },
+      { kind: "unavailable", sampleCount: -1, elapsedMillis: null },
+      { kind: "unavailable", sampleCount: "1", elapsedMillis: null },
+      { kind: "unavailable", sampleCount: 1, elapsedMillis: "not-a-number" },
+      { kind: "unavailable", sampleCount: 1 },
+      { kind: "current", sampleCount: 5, averageIntervalMillis: "100" },
+    ].map(
+      (watering) =>
+        [
+          JSON.stringify(watering),
+          JSON.stringify({
+            measuredAt: "2026-01-10T00:00:00Z",
+            plants: [{ plantId: "p1", watering }],
+          }),
+        ] as const,
+    ),
+  ] as const)(
+    "should report a malformed frame with %s and accept the next valid frame",
+    (_scenario, data) => {
+      const { factory, sockets } = makeFakeWsFactory();
+      const feed = makeWsPlantAttentionFeed(factory);
+      const events: FeedEvent[] = [];
+
+      const unsubscribe = feed.subscribe((event) => events.push(event));
+      sockets[0]?.onmessage?.(new MessageEvent("message", { data }));
+      sockets[0]?.onmessage?.(new MessageEvent("message", { data: wireProjection }));
+
+      expect(events).toEqual([
+        { kind: "connectionState", state: "connecting" },
+        { kind: "malformed" },
+        { kind: "projection", projection: sampleProjection },
+      ]);
+      unsubscribe();
+    },
+  );
+
+  it("should retry when the socket cannot be constructed", () => {
     const { factory, sockets } = makeFakeWsFactory();
-    const feed = makeWsPlantAttentionFeed(factory);
+    const feed = makeWsPlantAttentionFeed(
+      vi.fn(factory).mockImplementationOnce(() => {
+        throw new Error("socket unavailable");
+      }),
+    );
     const events: FeedEvent[] = [];
 
     const unsubscribe = feed.subscribe((event) => events.push(event));
-    sockets[0]?.onmessage?.(new MessageEvent("message", { data: "not json" }));
+    vi.advanceTimersByTime(5_000);
 
-    expect(events).toEqual([{ kind: "connectionState", state: "connecting" }]);
+    expect(events).toEqual([
+      { kind: "connectionState", state: "connecting" },
+      { kind: "connectionState", state: "disconnected" },
+      { kind: "connectionState", state: "connecting" },
+    ]);
+    expect(sockets).toHaveLength(1);
     unsubscribe();
   });
 
-  it("should handle the onerror callback without emitting an event", () => {
+  it("should emit disconnected and schedule reconnect when the socket closes before opening", () => {
     const { factory, sockets } = makeFakeWsFactory();
     const feed = makeWsPlantAttentionFeed(factory);
     const events: FeedEvent[] = [];
 
     const unsubscribe = feed.subscribe((event) => events.push(event));
-    sockets[0]?.onerror?.(new Event("error"));
-
-    expect(events).toEqual([{ kind: "connectionState", state: "connecting" }]);
-    unsubscribe();
-  });
-
-  it("should emit disconnected and schedule reconnect when the socket closes", () => {
-    const { factory, sockets } = makeFakeWsFactory();
-    const feed = makeWsPlantAttentionFeed(factory);
-    const events: FeedEvent[] = [];
-
-    const unsubscribe = feed.subscribe((event) => events.push(event));
-    sockets[0]?.onopen?.(new Event("open"));
     sockets[0]?.onclose?.(new CloseEvent("close"));
 
     expect(events).toEqual([
       { kind: "connectionState", state: "connecting" },
-      { kind: "connectionState", state: "connected" },
       { kind: "connectionState", state: "disconnected" },
     ]);
     expect(sockets).toHaveLength(1);
@@ -251,56 +338,23 @@ describe("WsPlantAttentionFeed", () => {
       plants: [
         {
           plant: Journal.plantId("p1"),
-          watering: { kind: "unavailable", sampleCount: 3, maybeElapsed: null },
+          watering: {
+            kind: "unavailable",
+            sampleCount: Journal.nonNegativeInt(3),
+            maybeElapsed: null,
+          },
         },
         {
           plant: Journal.plantId("p2"),
           watering: {
             kind: "unavailable",
-            sampleCount: 4,
+            sampleCount: Journal.nonNegativeInt(4),
             maybeElapsed: Journal.milliseconds("86400000"),
           },
         },
       ],
     };
     expect(events.at(-1)).toEqual({ kind: "projection", projection: expected });
-    unsubscribe();
-  });
-
-  it("should silently ignore a message with an unrecognized watering kind", () => {
-    const { factory, sockets } = makeFakeWsFactory();
-    const feed = makeWsPlantAttentionFeed(factory);
-    const events: FeedEvent[] = [];
-    const wireMsg = JSON.stringify({
-      measuredAt: "2026-01-10T00:00:00Z",
-      plants: [{ plantId: "p1", watering: { kind: "supersonic", sampleCount: 1 } }],
-    });
-
-    const unsubscribe = feed.subscribe((event) => events.push(event));
-    sockets[0]?.onmessage?.(new MessageEvent("message", { data: wireMsg }));
-
-    expect(events).toEqual([{ kind: "connectionState", state: "connecting" }]);
-    unsubscribe();
-  });
-
-  it("should silently ignore a message with an invalid milliseconds value in watering", () => {
-    const { factory, sockets } = makeFakeWsFactory();
-    const feed = makeWsPlantAttentionFeed(factory);
-    const events: FeedEvent[] = [];
-    const wireMsg = JSON.stringify({
-      measuredAt: "2026-01-10T00:00:00Z",
-      plants: [
-        {
-          plantId: "p1",
-          watering: { kind: "unavailable", sampleCount: 1, elapsedMillis: "not-a-number" },
-        },
-      ],
-    });
-
-    const unsubscribe = feed.subscribe((event) => events.push(event));
-    sockets[0]?.onmessage?.(new MessageEvent("message", { data: wireMsg }));
-
-    expect(events).toEqual([{ kind: "connectionState", state: "connecting" }]);
     unsubscribe();
   });
 });

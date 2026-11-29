@@ -63,6 +63,9 @@ export const createAttentionFeed = (
     const unsubscribe = getFeed().subscribe((event) => {
       if (event.kind === "connectionState") {
         setConnectionState(event.state);
+      } else if (event.kind === "malformed") {
+        setAttentionProjection(undefined);
+        setLastUpdateAt(undefined);
       } else {
         const proj = event.projection;
         for (const id of recentlyArchived)

@@ -6,11 +6,11 @@ import type { PlantPhotoClient } from "../../src/domain/PlantPhoto";
 import { ficus } from "./JournalTestSupport";
 
 const photo1: Journal.PlantPhoto = {
-  id: Journal.photoId("ph1"),
+  id: Journal.photoId("00000000-0000-4000-8000-000000000031"),
   capturedAt: Journal.instant("2026-05-15T10:00:00Z"),
 };
 const photo2: Journal.PlantPhoto = {
-  id: Journal.photoId("ph2"),
+  id: Journal.photoId("00000000-0000-4000-8000-000000000032"),
   capturedAt: Journal.instant("2026-05-14T08:30:00Z"),
 };
 
@@ -114,7 +114,7 @@ Vitest.describe("PlantPhotosSheet", () => {
 
   Vitest.it("should ignore a page fetch superseded by the reload after an upload", async () => {
     const newPhoto: Journal.PlantPhoto = {
-      id: Journal.photoId("ph-new"),
+      id: Journal.photoId("00000000-0000-4000-8000-000000000033"),
       capturedAt: Journal.instant("2026-09-26T12:00:00Z"),
     };
     let resolvePageTwo!: (result: Journal.GetPhotosResult) => void;
@@ -172,10 +172,14 @@ Vitest.describe("PlantPhotosSheet", () => {
     // The superseded page-2 response is discarded: we stay on page 1 with the new photo.
     Vitest.expect(Testing.screen.getByText("Page 1")).toBeInTheDocument();
     Vitest.expect(
-      document.querySelector('img[src="/photos/ph-new/content?variant=thumbnail"]'),
+      document.querySelector(
+        'img[src="/photos/00000000-0000-4000-8000-000000000033/content?variant=thumbnail"]',
+      ),
     ).not.toBeNull();
     Vitest.expect(
-      document.querySelector('img[src="/photos/ph2/content?variant=thumbnail"]'),
+      document.querySelector(
+        'img[src="/photos/00000000-0000-4000-8000-000000000032/content?variant=thumbnail"]',
+      ),
     ).toBeNull();
   });
 
@@ -242,7 +246,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     "should prepend a successfully uploaded photo to the list and clear the input",
     async () => {
       const newPhoto: Journal.PlantPhoto = {
-        id: Journal.photoId("ph-new"),
+        id: Journal.photoId("00000000-0000-4000-8000-000000000033"),
         capturedAt: Journal.instant("2026-09-26T12:00:00Z"),
       };
       const client = buildPhotoClient({
@@ -265,7 +269,10 @@ Vitest.describe("PlantPhotosSheet", () => {
         const imgs = Testing.screen.getAllByAltText(/Photo from/);
         Vitest.expect(imgs).toHaveLength(2);
         // New photo first (newest)
-        Vitest.expect(imgs[0]).toHaveAttribute("src", `/photos/ph-new/content?variant=thumbnail`);
+        Vitest.expect(imgs[0]).toHaveAttribute(
+          "src",
+          `/photos/00000000-0000-4000-8000-000000000033/content?variant=thumbnail`,
+        );
       });
       // Input value is cleared (we can't check value directly in jsdom for file inputs,
       // but the absence of an upload error confirms success)
@@ -405,7 +412,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     });
     Vitest.expect(thumbnail.querySelector("img")).toHaveAttribute(
       "src",
-      "/photos/ph1/content?variant=thumbnail",
+      "/photos/00000000-0000-4000-8000-000000000031/content?variant=thumbnail",
     );
     thumbnail.focus();
     Testing.fireEvent.click(thumbnail);
@@ -414,7 +421,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     Vitest.expect(overlay).toBeInTheDocument();
     Vitest.expect(Testing.within(overlay).getByAltText("")).toHaveAttribute(
       "src",
-      "/photos/ph1/content?variant=original",
+      "/photos/00000000-0000-4000-8000-000000000031/content?variant=original",
     );
     const closeBtn = Testing.within(overlay).getByRole("button", { name: "Close photo viewer" });
     Vitest.expect(closeBtn).toHaveFocus();

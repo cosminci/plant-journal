@@ -10,7 +10,12 @@ describe("plant attention ordering", () => {
       species: Journal.species("Ficus"),
       maybeNickname: null,
       location: Journal.location("Office"),
-      substrate: Journal.substrate([]),
+      substrate: Journal.substrate([
+        {
+          component: Journal.substrateComponentId("00000000-0000-4000-8000-000000000003"),
+          share: Journal.percentage(100),
+        },
+      ]),
       status: "active",
     },
   };
@@ -20,13 +25,13 @@ describe("plant attention ordering", () => {
     const scoredPlant = { ...referencePlant, id: Journal.plantId("scored") };
     const unknown: Journal.PlantAttention = {
       plant: unknownPlant,
-      watering: { kind: "unavailable", sampleCount: 4, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(4), maybeElapsed: null },
     };
     const scored: Journal.PlantAttention = {
       plant: scoredPlant,
       watering: {
         kind: "current",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("172800000"),
         elapsed: Journal.milliseconds("86400000"),
       },
@@ -45,7 +50,7 @@ describe("plant attention ordering", () => {
       plant: lessUrgentPlant,
       watering: {
         kind: "current",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("864000000"),
         elapsed: Journal.milliseconds("604800000"),
       },
@@ -54,7 +59,7 @@ describe("plant attention ordering", () => {
       plant: moreUrgentPlant,
       watering: {
         kind: "current",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("172800000"),
         elapsed: Journal.milliseconds("86400000"),
       },
@@ -63,7 +68,7 @@ describe("plant attention ordering", () => {
       plant: overduePlant,
       watering: {
         kind: "redAlert",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("86400000"),
         elapsed: Journal.milliseconds("259200000"),
       },
@@ -86,7 +91,7 @@ describe("plant attention ordering", () => {
       plant: elapsedPlant,
       watering: {
         kind: "overdue",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("0"),
         elapsed: Journal.milliseconds("1"),
       },
@@ -95,7 +100,7 @@ describe("plant attention ordering", () => {
       plant: recentlyWateredPlant,
       watering: {
         kind: "current",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("0"),
         elapsed: Journal.milliseconds("0"),
       },
@@ -115,7 +120,7 @@ describe("plant attention ordering", () => {
       plant: firstPlant,
       watering: {
         kind: "overdue",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("2"),
         elapsed: Journal.milliseconds("3"),
       },
@@ -124,7 +129,7 @@ describe("plant attention ordering", () => {
       plant: secondPlant,
       watering: {
         kind: "overdue",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("4"),
         elapsed: Journal.milliseconds("6"),
       },
@@ -142,13 +147,13 @@ describe("plant attention ordering", () => {
     const redAlertPlant = { ...referencePlant, id: Journal.plantId("red-alert") };
     const unavailable: Journal.PlantAttention = {
       plant: unavailablePlant,
-      watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
     };
     const current: Journal.PlantAttention = {
       plant: currentPlant,
       watering: {
         kind: "current",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("86400000"),
         elapsed: Journal.milliseconds("43200000"),
       },
@@ -157,7 +162,7 @@ describe("plant attention ordering", () => {
       plant: overduePlant,
       watering: {
         kind: "overdue",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("86400000"),
         elapsed: Journal.milliseconds("90000000"),
       },
@@ -166,7 +171,7 @@ describe("plant attention ordering", () => {
       plant: redAlertPlant,
       watering: {
         kind: "redAlert",
-        sampleCount: 5,
+        sampleCount: Journal.nonNegativeInt(5),
         averageInterval: Journal.milliseconds("86400000"),
         elapsed: Journal.milliseconds("172800000"),
       },
@@ -182,7 +187,7 @@ describe("plant attention ordering", () => {
   it("should preserve input order for plants without a watering deadline", () => {
     const watering: Journal.WateringAttention = {
       kind: "unavailable",
-      sampleCount: 4,
+      sampleCount: Journal.nonNegativeInt(4),
       maybeElapsed: null,
     };
     const kitchenFicus = {

@@ -10,7 +10,7 @@ import {
   untrack,
 } from "solid-js";
 import type { Component } from "solid-js";
-import type * as Journal from "../domain/Journal";
+import * as Journal from "../domain/Journal";
 import type { OperationClient } from "../domain/Operation";
 import type { PesticideClient } from "../domain/PesticideCatalog";
 import type { PlantClient } from "../domain/Plant";
@@ -145,7 +145,7 @@ export const App: Component<AppProps> = (props) => {
       plantsResult.plants.map(async (plant) => {
         const [operationsResult, dormancyResult] = await Promise.all([
           operations.getOperations(plant.id, {
-            offset: 0,
+            offset: Journal.nonNegativeInt(0),
             size: recentOperationCount,
           }),
           plants.getDormancy(plant.id),
@@ -201,7 +201,7 @@ export const App: Component<AppProps> = (props) => {
         plant,
         datesResult: await operations.getOperationDates(plant.id),
         operationsResult: await operations.getOperations(plant.id, {
-          offset: 0,
+          offset: Journal.nonNegativeInt(0),
           size: recentOperationCount,
         }),
       })),

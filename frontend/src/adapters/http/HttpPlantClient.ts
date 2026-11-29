@@ -3,7 +3,7 @@ import createClient from "openapi-fetch";
 import * as Journal from "../../domain/Journal";
 import type { PlantClient } from "../../domain/Plant";
 import { fromWireSubstrate, toWireSubstrate } from "./Codecs";
-import { coerceToError } from "./HttpError";
+import { coerceToError, httpFailure } from "./HttpError";
 
 type Wire = components["schemas"];
 
@@ -15,11 +15,11 @@ export const makeHttpPlantClient = (
   return {
     async getDormancy(plantId) {
       try {
-        const { data, error } = await client.GET("/plants/{plantId}/dormancy", {
+        const { data, error, response } = await client.GET("/plants/{plantId}/dormancy", {
           params: { path: { plantId } },
         });
         return data === undefined
-          ? { kind: "failed", reason: requestFailure(error) }
+          ? { kind: "failed", reason: httpFailure(response.status, error) }
           : { kind: "read", periods: data.periods.map(toPeriod) };
       } catch (error) {
         return { kind: "failed", reason: requestFailure(error) };
@@ -33,7 +33,7 @@ export const makeHttpPlantClient = (
         });
         if (response.status === 422) return { kind: "invalid" };
         return data === undefined
-          ? { kind: "failed", reason: requestFailure(error) }
+          ? { kind: "failed", reason: httpFailure(response.status, error) }
           : { kind: "read", periods: data.periods.map(toPeriod) };
       } catch (error) {
         return { kind: "failed", reason: requestFailure(error) };
@@ -53,8 +53,8 @@ export const makeHttpPlantClient = (
           return { kind: "created", plant: toPlant(data) };
         if (response.status === 422) return { kind: "unknownComponent" };
         if (response.status === 503)
-          return { kind: "catalogReadFailed", reason: requestFailure(error) };
-        return { kind: "createFailed", reason: requestFailure(error) };
+          return { kind: "catalogReadFailed", reason: httpFailure(response.status, error) };
+        return { kind: "createFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "createFailed", reason: requestFailure(error) };
       }
@@ -62,11 +62,11 @@ export const makeHttpPlantClient = (
 
     async getPlants(status): Promise<Journal.GetPlantsResult> {
       try {
-        const { data, error } = await client.GET("/plants", {
+        const { data, error, response } = await client.GET("/plants", {
           params: { query: status === undefined ? {} : { status } },
         });
         return data === undefined
-          ? { kind: "readFailed", reason: requestFailure(error) }
+          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
           : { kind: "read", plants: data.map(toPlant) };
       } catch (error) {
         return { kind: "readFailed", reason: requestFailure(error) };
@@ -75,11 +75,10 @@ export const makeHttpPlantClient = (
 
     async getArchivedCount(): Promise<Journal.GetArchivedCountResult> {
       try {
-        const { data, error } = await client.GET("/plants/archived/count");
-        if (data === undefined) return { kind: "readFailed", reason: requestFailure(error) };
-        if (!Number.isSafeInteger(data.count) || data.count < 0)
-          return { kind: "readFailed", reason: new Error("invalid archived plant count") };
-        return { kind: "read", count: data.count };
+        const { data, error, response } = await client.GET("/plants/archived/count");
+        return data === undefined
+          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
+          : { kind: "read", count: Journal.nonNegativeInt(data.count) };
       } catch (error) {
         return { kind: "readFailed", reason: requestFailure(error) };
       }
@@ -95,7 +94,7 @@ export const makeHttpPlantClient = (
         if (response.status === 204) return { kind: "archived" };
         if (response.status === 404) return { kind: "plantMissing" };
         if (response.status === 409) return { kind: "alreadyArchived" };
-        return { kind: "archiveFailed", reason: requestFailure(error) };
+        return { kind: "archiveFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "archiveFailed", reason: requestFailure(error) };
       }
@@ -124,8 +123,8 @@ export const makeHttpPlantClient = (
         if (response.status === 409) return { kind: "plantArchived" };
         if (response.status === 422) return { kind: "unknownComponent" };
         if (response.status === 503)
-          return { kind: "catalogReadFailed", reason: requestFailure(error) };
-        return { kind: "editFailed", reason: requestFailure(error) };
+          return { kind: "catalogReadFailed", reason: httpFailure(response.status, error) };
+        return { kind: "editFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "editFailed", reason: requestFailure(error) };
       }

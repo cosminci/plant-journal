@@ -2,7 +2,7 @@ import type { components, paths } from "@contract";
 import createClient from "openapi-fetch";
 import * as Journal from "../../domain/Journal";
 import type { PesticideClient } from "../../domain/PesticideCatalog";
-import { coerceToError } from "./HttpError";
+import { coerceToError, httpFailure } from "./HttpError";
 
 type Wire = components["schemas"];
 
@@ -14,9 +14,9 @@ export const makeHttpPesticideClient = (
   return {
     async getPesticides(): Promise<Journal.CatalogReadResult<Journal.Pesticide>> {
       try {
-        const { data, error } = await client.GET("/pesticides");
+        const { data, error, response } = await client.GET("/pesticides");
         return data === undefined
-          ? { kind: "readFailed", reason: requestFailure(error) }
+          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
           : { kind: "read", entries: data.map(toPesticide) };
       } catch (error) {
         return { kind: "readFailed", reason: requestFailure(error) };
@@ -27,11 +27,11 @@ export const makeHttpPesticideClient = (
       value: Journal.PesticideData,
     ): Promise<Journal.CatalogAddResult<Journal.Pesticide>> {
       try {
-        const { data, error } = await client.POST("/pesticides", {
+        const { data, error, response } = await client.POST("/pesticides", {
           body: toWirePesticideData(value),
         });
         return data === undefined
-          ? { kind: "addFailed", reason: requestFailure(error) }
+          ? { kind: "addFailed", reason: httpFailure(response.status, error) }
           : { kind: "added", entry: toPesticide(data) };
       } catch (error) {
         return { kind: "addFailed", reason: requestFailure(error) };
@@ -47,7 +47,7 @@ export const makeHttpPesticideClient = (
         if (data !== undefined) return { kind: "edited", entry: toPesticide(data) };
         if (response.status === 404) return { kind: "pesticideMissing" };
         if (response.status === 409) return { kind: "pesticideArchived" };
-        return { kind: "editFailed", reason: requestFailure(error) };
+        return { kind: "editFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "editFailed", reason: requestFailure(error) };
       }
@@ -61,7 +61,7 @@ export const makeHttpPesticideClient = (
         if (data !== undefined) return { kind: "archived", entry: toPesticide(data) };
         if (response.status === 404) return { kind: "pesticideMissing" };
         if (response.status === 409) return { kind: "alreadyArchived" };
-        return { kind: "archiveFailed", reason: requestFailure(error) };
+        return { kind: "archiveFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "archiveFailed", reason: requestFailure(error) };
       }
@@ -85,4 +85,4 @@ const toWirePesticideData = (value: Journal.PesticideData): Wire["PesticideData"
   info: value.maybeInfo,
 });
 
-const requestFailure = (error: unknown): Error => coerceToError(error, "journal request failed");
+const requestFailure = (error: unknown): Error => coerceToError(error, "pesticide request failed");

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { App } from "../../src/app/App";
 import { instant } from "../../src/domain/Journal";
-import type * as Journal from "../../src/domain/Journal";
+import * as Journal from "../../src/domain/Journal";
 import * as JournalFixtures from "./JournalTestSupport";
 
 const bothPlantsAttention: Journal.AttentionProjection = {
@@ -10,11 +10,11 @@ const bothPlantsAttention: Journal.AttentionProjection = {
   plants: [
     {
       plant: JournalFixtures.ficus().id,
-      watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
     },
     {
       plant: JournalFixtures.monstera().id,
-      watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
     },
   ],
 };
@@ -118,7 +118,8 @@ describe("searching the journal", () => {
           kind: "read" as const,
           plants: status === "archived" ? [archivedFicus, archivedMonstera] : [],
         }),
-      getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: 2 }),
+      getArchivedCount: () =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(2) }),
     };
 
     renderJournal(journal);
@@ -157,7 +158,8 @@ describe("searching the journal", () => {
           kind: "read" as const,
           plants: status === "archived" ? [archivedPlant] : [JournalFixtures.ficus()],
         }),
-      getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: 1 }),
+      getArchivedCount: () =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
     };
 
     renderJournal(journal);

@@ -13,7 +13,12 @@ describe("plant search filtering", () => {
         species: Journal.species("Ficus"),
         maybeNickname: null,
         location: Journal.location("Office"),
-        substrate: Journal.substrate([]),
+        substrate: Journal.substrate([
+          {
+            component: Journal.substrateComponentId("00000000-0000-4000-8000-000000000003"),
+            share: Journal.percentage(100),
+          },
+        ]),
         status: "active",
         ...details,
       },

@@ -1,9 +1,11 @@
+import type { components } from "@contract";
 import { describe, expect, it } from "vitest";
 import { makeHttpPlantClient } from "../../../src/adapters/http/HttpPlantClient";
 import * as Journal from "../../../src/domain/Journal";
 import { jsonResponse, respondingWith } from "./HttpTestSupport";
 
 const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
+const wirePart = (share: number, componentId: string = perliteId) => ({ componentId, share });
 const plant = (id: string, nickname: string | null = null): Journal.Plant => ({
   id: Journal.plantId(id),
   registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
@@ -15,7 +17,7 @@ const plant = (id: string, nickname: string | null = null): Journal.Plant => ({
     status: "active",
   },
 });
-const wirePlant = (value: Journal.Plant) => ({
+const wirePlant = (value: Journal.Plant): components["schemas"]["Plant"] => ({
   id: value.id,
   registeredAt: value.registeredAt,
   details: {
@@ -126,14 +128,23 @@ describe("HttpPlantClient", () => {
     const offline = await client.createPlant(details);
 
     expect(unknown).toEqual({ kind: "unknownComponent" });
-    expect(catalogFailure).toMatchObject({ kind: "catalogReadFailed" });
-    expect(invalid).toMatchObject({ kind: "createFailed" });
-    expect(writeFailure).toMatchObject({ kind: "createFailed" });
-    expect(offline).toMatchObject({ kind: "createFailed" });
+    expect(catalogFailure).toEqual({
+      kind: "catalogReadFailed",
+      reason: expect.objectContaining({ status: 503, message: "catalog unavailable" }) as unknown,
+    });
+    expect(invalid).toEqual({
+      kind: "createFailed",
+      reason: expect.objectContaining({ status: 400, message: "invalid plant" }) as unknown,
+    });
+    expect(writeFailure).toEqual({
+      kind: "createFailed",
+      reason: expect.objectContaining({ status: 500, message: "write unavailable" }) as unknown,
+    });
+    expect(offline).toEqual({ kind: "createFailed", reason: new Error("offline") });
   });
 
   it("should read current plants with active default and archived status filtering", async () => {
-    const activePlant = plant("p1", "Fern");
+    const activePlant = plant("p1", "\u00a0");
     const archivedPlant = {
       ...plant("p2"),
       details: { ...plant("p2").details, status: "archived" as const },
@@ -163,8 +174,96 @@ describe("HttpPlantClient", () => {
     );
     const networkClient = makeHttpPlantClient(respondingWith([reason]));
 
-    await expect(httpClient.getPlants()).resolves.toMatchObject({ kind: "readFailed" });
+    await expect(httpClient.getPlants()).resolves.toEqual({
+      kind: "readFailed",
+      reason: expect.objectContaining({ status: 503, message: "plants unavailable" }) as unknown,
+    });
     await expect(networkClient.getPlants()).resolves.toEqual({ kind: "readFailed", reason });
+  });
+
+  it.each([
+    ["blank species", { species: " " }, "invalid text"],
+    ["invalid component ID", { substrate: [wirePart(100, "not-a-uuid")] }, "invalid UUID"],
+    ...[0, 1.5, 101].map(
+      (share) =>
+        [`share ${String(share)}`, { substrate: [wirePart(share)] }, "invalid percentage"] as const,
+    ),
+    ["empty substrate", { substrate: [] }, "empty substrate"],
+    [
+      "repeated component",
+      { substrate: [wirePart(20), wirePart(30)] },
+      "duplicate substrate component",
+    ],
+    [
+      "excess total",
+      { substrate: [wirePart(90), wirePart(20, "00000000-0000-4000-8000-000000000004")] },
+      "substrate total exceeds 100",
+    ],
+  ] as const)("should reject a plant response with %s", async (_scenario, details, message) => {
+    const valid = wirePlant(plant("p1"));
+    const client = makeHttpPlantClient(
+      respondingWith([jsonResponse([{ ...valid, details: { ...valid.details, ...details } }])]),
+    );
+
+    const result = await client.getPlants();
+
+    expect(result).toEqual({ kind: "readFailed", reason: new RangeError(message) });
+  });
+
+  it.each([
+    ["2026-03-01T00:00:00+99:00", "invalid instant"],
+    ["March 1, 2026", "invalid instant"],
+  ])("should reject a malformed registration instant %s", async (registeredAt, message) => {
+    const client = makeHttpPlantClient(
+      respondingWith([jsonResponse([{ ...wirePlant(plant("p1")), registeredAt }])]),
+    );
+
+    const result = await client.getPlants();
+
+    expect(result).toEqual({ kind: "readFailed", reason: new RangeError(message) });
+  });
+
+  it("should reject a dormancy period without a calendar date", async () => {
+    const client = makeHttpPlantClient(
+      respondingWith([
+        jsonResponse({ periods: [{ id: "winter", startedAt: "March", endedAt: null }] }),
+      ]),
+    );
+
+    const result = await client.getDormancy(Journal.plantId("p1"));
+
+    expect(result).toEqual({ kind: "failed", reason: new RangeError("invalid calendar date") });
+  });
+
+  it.each([
+    [new Response("unavailable", { status: 503 }), "unavailable"],
+    [new Response(null, { status: 503 }), "HTTP 503"],
+    [jsonResponse({ message: "" }, 503), "HTTP 503"],
+  ])(
+    "should keep HTTP status when an API error message is unavailable",
+    async (response, message) => {
+      const client = makeHttpPlantClient(respondingWith([response]));
+
+      const result = await client.getPlants();
+
+      expect(result).toEqual({
+        kind: "readFailed",
+        reason: expect.objectContaining({ status: 503, message }) as unknown,
+      });
+    },
+  );
+
+  it("should preserve a transport rejection that is not an Error", async () => {
+    const client = makeHttpPlantClient((request) =>
+      fetch(request, { signal: AbortSignal.abort("offline") }),
+    );
+
+    const result = await client.getPlants();
+
+    expect(result).toEqual({
+      kind: "readFailed",
+      reason: new Error("plant request failed", { cause: "offline" }),
+    });
   });
 
   it("should read the archived count without fetching the archived plant list", async () => {

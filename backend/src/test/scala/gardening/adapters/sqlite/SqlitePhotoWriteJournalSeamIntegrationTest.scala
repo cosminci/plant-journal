@@ -1,5 +1,6 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoWriteJournal

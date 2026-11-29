@@ -1,5 +1,8 @@
 package gardening.usecases
 
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
@@ -280,6 +283,20 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     assertEquals(monitor.refreshAll, RefreshAttentionResult.RefreshFailed(failure))
     assertEquals(monitor.current, previous)
 
+  test("should preserve the projection if dormancy periods cannot be read"):
+    val failure  = RuntimeException("dormancy read failed")
+    val readings = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector.empty)))
+    val monitor  = buildMonitor(
+      getAttentionSamplesResults = Vector(GetAttentionSamplesResult.Read(Vector.empty), readings),
+      dormancyReadFailure = Some(failure)
+    )
+    val previous = monitor.current
+
+    val result = monitor.refreshAll
+
+    assertEquals(result, RefreshAttentionResult.RefreshFailed(failure))
+    assertEquals(monitor.current, previous)
+
   test("skips the gap between touching periods and subtracts both periods from cadence"):
     val end     = referenceTime.minusSeconds(86400)
     val middle  = end.minusSeconds(86400)
@@ -326,7 +343,8 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       now: () => Instant = () => referenceTime,
       getAttentionSamplesResults: Vector[GetAttentionSamplesResult] = Vector(GetAttentionSamplesResult.Read(Vector.empty)),
       periods: Map[PlantId, Vector[DormancyPeriod]] = Map.empty,
-      wateringReadError: Option[Throwable] = None
+      wateringReadError: Option[Throwable] = None,
+      dormancyReadFailure: Option[Throwable] = None
   ) =
     val readIndex = AtomicInteger()
     val samples   = AtomicReference(Vector.empty[PlantAttentionSample])
@@ -338,16 +356,18 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
           .getOrElse(fail("missing sample fixture")) match
           case GetAttentionSamplesResult.Read(found) =>
             samples.set(found)
-            Right(found.map(sample => AttentionPlant(sample.plantId, Instant.EPOCH)))
-          case GetAttentionSamplesResult.ReadFailed(reason) => Left(reason)
+            ListAttentionPlantsResult.Read(found.map(sample => AttentionPlant(sample.plantId, Instant.EPOCH)))
+          case GetAttentionSamplesResult.ReadFailed(reason) => ListAttentionPlantsResult.ReadFailed(reason)
       override def readWaterings(plant: PlantId, window: WateringWindow, limit: WateringSampleSize): ReadWateringsResult =
-        val _ = refs.getAttentionSamplesRequests.updateAndGet(_ :+ limit)
-        wateringReadError.toLeft(samples.get().find(_.plantId.value.equals(plant.value)).toVector.flatMap(_.wateringDates).filter(date =>
+        val _     = refs.getAttentionSamplesRequests.updateAndGet(_ :+ limit)
+        val dates = samples.get().find(_.plantId.value.equals(plant.value)).toVector.flatMap(_.wateringDates).filter(date =>
           window.maybeFromInclusive.forall(from => !date.isBefore(from)) &&
             window.maybeUntilExclusive.forall(date.isBefore)
-        ).take(limit))
+        ).take(limit)
+        wateringReadError.fold(ReadWateringsResult.Read(dates))(ReadWateringsResult.ReadFailed.apply)
     val dormancy = new gardening.ports.DormancyStore:
-      def listPeriods(plant: PlantId): ListDormancyPeriodsResult                           = Right(periods.getOrElse(plant, Vector.empty))
-      def insertPeriod(plant: PlantId, period: DormancyPeriod): InsertDormancyPeriodResult = fail("unexpected write")
-      def updatePeriods(plant: PlantId, updates: cats.data.NonEmptyList[DormancyPeriod]): UpdateDormancyPeriodsResult = fail("unexpected write")
+      def listPeriods(plant: PlantId): ListDormancyPeriodsResult =
+        dormancyReadFailure.fold(ListDormancyPeriodsResult.Read(periods.getOrElse(plant, Vector.empty)))(ListDormancyPeriodsResult.ReadFailed.apply)
+      def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult                           = fail("unexpected write")
+      def updatePeriods(plant: PlantId, updates: cats.data.NonEmptyList[DormancyPeriod]): WriteDormancyResult = fail("unexpected write")
     PlantAttentionMonitor.make(PlantAttentionMonitor.Settings(minSampleCount, historySize, overdueGracePeriod))(using store, dormancy, () => now())

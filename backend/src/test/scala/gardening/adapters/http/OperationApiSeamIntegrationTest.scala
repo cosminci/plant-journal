@@ -1,5 +1,7 @@
 package gardening.adapters.http
 
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationsResult, EditOperationResult, InvalidOperationReferences}
+import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.operations.*

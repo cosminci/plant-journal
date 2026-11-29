@@ -1,5 +1,6 @@
 package gardening.adapters.file
 
+import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
 import munit.FunSuite

@@ -1,5 +1,6 @@
 package gardening.ports
 
+import PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
 import gardening.domain.PlantId
 import gardening.domain.plants.*
 
@@ -12,3 +13,18 @@ trait PhotoWriteJournal:
   def discard(key: String): PhotoJournalWriteResult
   def findByKey(key: String): PhotoJournalFindResult
   def list(): PhotoJournalListResult
+
+object PhotoWriteJournal:
+
+  enum PhotoJournalWriteResult:
+    case Recorded
+    case RecordFailed(reason: Throwable)
+
+  enum PhotoJournalFindResult:
+    case NotFound
+    case Found(intent: PhotoWriteIntent)
+    case FindFailed(reason: Throwable)
+
+  enum PhotoJournalListResult:
+    case Listed(intents: Vector[PhotoWriteIntent])
+    case ListFailed(reason: Throwable)

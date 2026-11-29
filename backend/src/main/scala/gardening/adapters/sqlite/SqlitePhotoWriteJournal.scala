@@ -1,5 +1,6 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
 import cats.syntax.either.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*

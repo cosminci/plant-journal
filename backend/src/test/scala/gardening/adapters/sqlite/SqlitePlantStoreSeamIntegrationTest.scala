@@ -1,5 +1,8 @@
 package gardening.adapters.sqlite
 
+import gardening.ports.OperationStore.{GetOperationsResult, AddOperationResult}
+import gardening.ports.PlantAttentionStore.ListAttentionPlantsResult
+import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.operations.*
@@ -212,8 +215,8 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
         case GetPlantsResult.ReadFailed(_) => ()
         case other                         => fail(s"expected ReadFailed, got $other")
       plantStore.listActivePlants() match
-        case Left(_) => ()
-        case other   => fail(s"expected ReadFailed, got $other")
+        case ListAttentionPlantsResult.ReadFailed(_) => ()
+        case other                                   => fail(s"expected ReadFailed, got $other")
       plantStore.getArchivedCount match
         case ArchivedCountResult.ReadFailed(_) => ()
         case other                             => fail(s"expected ReadFailed, got $other")

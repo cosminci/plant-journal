@@ -1,8 +1,9 @@
 package gardening.usecases
 
+import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
+import SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
 import cats.syntax.eq.*
 import gardening.domain.*
-import gardening.domain.substrate.*
 import gardening.ports.{SubstrateStore, SubstrateCatalogMetricsApi}
 import gardening.capabilities.{IdGenerator, Logger}
 
@@ -12,22 +13,28 @@ import language.experimental.captureChecking
 
 import scala.util.chaining.scalaUtilChainingOps
 
-enum AddSubstrateMixResult:
-  case Added(entry: SubstrateMix)
-  case DuplicateSubstrate
-  case AddFailed(reason: Throwable)
-
 trait SubstrateCatalog:
   def getSubstrateComponents: GetSubstrateComponentsResult
   def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult
-  def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): SubstrateComponentUpdateResult
-  def archiveSubstrateComponent(id: SubstrateComponentId): SubstrateComponentUpdateResult
+  def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult
+  def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult
   def getSubstrateMixes: GetSubstrateMixesResult
   def addSubstrateMix(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate): AddSubstrateMixResult
   def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult
   def warmDisplayNames(): Unit
 
 object SubstrateCatalog:
+
+  enum ChangeSubstrateComponentResult:
+    case Updated(component: SubstrateComponent)
+    case ComponentMissing
+    case ComponentArchived
+    case UpdateFailed(reason: Throwable)
+
+  enum AddSubstrateMixResult:
+    case Added(entry: SubstrateMix)
+    case DuplicateSubstrate
+    case AddFailed(reason: Throwable)
 
   def make(using
       store: SubstrateStore^,
@@ -54,29 +61,29 @@ object SubstrateCatalog:
           case AddSubstrateComponentResult.Added(entry)      => log.info(s"substrate component added $entry")
           case AddSubstrateComponentResult.AddFailed(reason) => log.error("add substrate component", reason)
 
-    override def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): SubstrateComponentUpdateResult =
+    override def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult =
       update(id)(editFn = _.copy(data = data)).tap:
-        case SubstrateComponentUpdateResult.Updated(component)   => log.info(s"substrate component edited $component")
-        case SubstrateComponentUpdateResult.UpdateFailed(reason) => log.error("edit substrate component", reason)
+        case ChangeSubstrateComponentResult.Updated(component)   => log.info(s"substrate component edited $component")
+        case ChangeSubstrateComponentResult.UpdateFailed(reason) => log.error("edit substrate component", reason)
         case _                                                   => ()
 
-    override def archiveSubstrateComponent(id: SubstrateComponentId): SubstrateComponentUpdateResult =
+    override def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult =
       update(id)(editFn = _.copy(status = SubstrateComponentStatus.Archived)).tap:
-        case SubstrateComponentUpdateResult.Updated(component)   => log.info(s"substrate component archived $component")
-        case SubstrateComponentUpdateResult.UpdateFailed(reason) => log.error("archive substrate component", reason)
+        case ChangeSubstrateComponentResult.Updated(component)   => log.info(s"substrate component archived $component")
+        case ChangeSubstrateComponentResult.UpdateFailed(reason) => log.error("archive substrate component", reason)
         case _                                                   => ()
 
-    private def update(id: SubstrateComponentId)(editFn: SubstrateComponent => SubstrateComponent): SubstrateComponentUpdateResult =
+    private def update(id: SubstrateComponentId)(editFn: SubstrateComponent => SubstrateComponent): ChangeSubstrateComponentResult =
       store.getSubstrateComponent(id) match
-        case GetSubstrateComponentResult.RecordMissing      => SubstrateComponentUpdateResult.ComponentMissing
-        case GetSubstrateComponentResult.ReadFailed(reason) => SubstrateComponentUpdateResult.UpdateFailed(reason)
+        case GetSubstrateComponentResult.RecordMissing      => ChangeSubstrateComponentResult.ComponentMissing
+        case GetSubstrateComponentResult.ReadFailed(reason) => ChangeSubstrateComponentResult.UpdateFailed(reason)
         case GetSubstrateComponentResult.Read(component) if component.status === SubstrateComponentStatus.Archived =>
-          SubstrateComponentUpdateResult.ComponentArchived
+          ChangeSubstrateComponentResult.ComponentArchived
         case GetSubstrateComponentResult.Read(component) =>
           val edited = editFn(component)
           store.updateSubstrateComponent(edited) match
-            case UpdateSubstrateComponentResult.Updated              => SubstrateComponentUpdateResult.Updated(edited)
-            case UpdateSubstrateComponentResult.UpdateFailed(reason) => SubstrateComponentUpdateResult.UpdateFailed(reason)
+            case UpdateSubstrateComponentResult.Updated              => ChangeSubstrateComponentResult.Updated(edited)
+            case UpdateSubstrateComponentResult.UpdateFailed(reason) => ChangeSubstrateComponentResult.UpdateFailed(reason)
 
     override def getSubstrateMixes: GetSubstrateMixesResult =
       store.getSubstrateMixes.tap:

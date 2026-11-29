@@ -55,8 +55,11 @@ object Programs:
     val attention = PlantAttentionMonitor.make(config.attention.watering)(using plantStore, dormancyStore, SystemClock)
     forkDiscard:
       Iterator.continually { sleep(config.attention.recomputeInterval); attention.refreshAll.discard }.foreach(identity)
+    val plants =
+      PlantManager.make(using plantStore, dormancyStore, substrateStore, UuidIdGenerator, SystemClock, plantLock, () => attention.refreshAll.discard)
+    plants.warmDisplayNames()
     Programs(
-      PlantManager.make(using plantStore, dormancyStore, substrateStore, UuidIdGenerator, SystemClock, plantLock).tap(_.warmDisplayNames()),
+      plants,
       PhotoManager.make(using photoStore, contentStore, photoWriteJournal, thumbnailGenerator, UuidIdGenerator, SystemClock),
       OperationLedger.make(using operationStore, plantStore, substrateStore, pesticideStore, UuidIdGenerator, plantLock),
       attention,

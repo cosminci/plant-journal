@@ -1,9 +1,10 @@
 package gardening.usecases
 
+import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
+import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
 import gardening.domain.*
-import gardening.domain.substrate.*
 import gardening.ports.{SubstrateStore, SubstrateCatalogMetricsApi}
 import gardening.capabilities.{IdGenerator, TestImplicits}
 
@@ -35,8 +36,8 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(readResult, GetSubstrateComponentsResult.Read(Vector(component)))
     assertEquals(addResult, AddSubstrateComponentResult.Added(component))
-    assertEquals(editResult, SubstrateComponentUpdateResult.ComponentMissing)
-    assertEquals(archiveResult, SubstrateComponentUpdateResult.ComponentMissing)
+    assertEquals(editResult, ChangeSubstrateComponentResult.ComponentMissing)
+    assertEquals(archiveResult, ChangeSubstrateComponentResult.ComponentMissing)
     assertEquals(refs.addedComponents.get(), Vector(component))
     assertEquals(refs.updatedComponents.get(), Vector.empty)
 
@@ -44,14 +45,14 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val refs       = Refs()
     val editResult = buildCatalog(refs, getResult = GetSubstrateComponentResult.Read(component)).editSubstrateComponent(componentId, componentData)
 
-    assertEquals(editResult, SubstrateComponentUpdateResult.Updated(component))
+    assertEquals(editResult, ChangeSubstrateComponentResult.Updated(component))
     assertEquals(refs.updatedComponents.get(), Vector(component))
 
   test("should archive an active substrate component"):
     val refs          = Refs()
     val archiveResult = buildCatalog(refs, getResult = GetSubstrateComponentResult.Read(component)).archiveSubstrateComponent(componentId)
 
-    assertEquals(archiveResult, SubstrateComponentUpdateResult.Updated(archived))
+    assertEquals(archiveResult, ChangeSubstrateComponentResult.Updated(archived))
     assertEquals(refs.updatedComponents.get(), Vector(archived))
 
   test("should reject editing or re-archiving an already-archived substrate component without writing"):
@@ -60,8 +61,8 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val editResult    = catalog.editSubstrateComponent(componentId, componentData)
     val archiveResult = catalog.archiveSubstrateComponent(componentId)
 
-    assertEquals(editResult, SubstrateComponentUpdateResult.ComponentArchived)
-    assertEquals(archiveResult, SubstrateComponentUpdateResult.ComponentArchived)
+    assertEquals(editResult, ChangeSubstrateComponentResult.ComponentArchived)
+    assertEquals(archiveResult, ChangeSubstrateComponentResult.ComponentArchived)
     assertEquals(refs.updatedComponents.get(), Vector.empty)
 
   test("should preserve substrate component catalog failures"):
@@ -84,10 +85,10 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(readResult, GetSubstrateComponentsResult.ReadFailed(readFailure))
     assertEquals(addResult, AddSubstrateComponentResult.AddFailed(readFailure))
-    assertEquals(editResult, SubstrateComponentUpdateResult.UpdateFailed(readFailure))
-    assertEquals(archiveResult, SubstrateComponentUpdateResult.UpdateFailed(readFailure))
-    assertEquals(writeFailingEdit, SubstrateComponentUpdateResult.UpdateFailed(writeFailure))
-    assertEquals(writeFailingArchive, SubstrateComponentUpdateResult.UpdateFailed(writeFailure))
+    assertEquals(editResult, ChangeSubstrateComponentResult.UpdateFailed(readFailure))
+    assertEquals(archiveResult, ChangeSubstrateComponentResult.UpdateFailed(readFailure))
+    assertEquals(writeFailingEdit, ChangeSubstrateComponentResult.UpdateFailed(writeFailure))
+    assertEquals(writeFailingArchive, ChangeSubstrateComponentResult.UpdateFailed(writeFailure))
 
   test("should delegate substrate mix reads"):
     val readResult = buildCatalog(mixReadResult = GetSubstrateMixesResult.Read(Vector(mix))).getSubstrateMixes

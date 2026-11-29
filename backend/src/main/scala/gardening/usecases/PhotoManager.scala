@@ -1,5 +1,10 @@
 package gardening.usecases
 
+import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
+import gardening.ports.PhotoStore.{DeletePhotoResult, GetPhotosResult, InsertPhotoResult}
+import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult}
+import PhotoManager.{AddPhotoResult, RemovePhotoResult}
+import gardening.usecases.PhotoThumbnailGenerator.ThumbnailDerivationResult
 import cats.syntax.either.*
 import gardening.domain.*
 import gardening.domain.plants.*
@@ -18,6 +23,16 @@ trait PhotoManager:
   def getPhotoContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult
 
 object PhotoManager:
+
+  enum AddPhotoResult:
+    case Added(photo: PlantPhoto)
+    case PlantMissing
+    case AddFailed(reason: Throwable)
+
+  enum RemovePhotoResult:
+    case Removed(photo: PlantPhoto)
+    case PhotoMissing
+    case RemoveFailed(reason: Throwable)
 
   def make(using
       store: PhotoStore^,
@@ -88,14 +103,14 @@ object PhotoManager:
 
     private def persistMetadata(photo: PlantPhoto, content: PhotoContent, key: String): Either[AddPhotoResult, AddPhotoResult] =
       store.addPhoto(photo) match
-        case result @ AddPhotoResult.Added(added) =>
+        case InsertPhotoResult.Added(added) =>
           logJournalFailure("mark photo write intent done")(journal.markDone(key))
           log.info(s"photo added $added mediaType=${content.mediaType}")
-          result.asRight
-        case AddPhotoResult.PlantMissing =>
+          AddPhotoResult.Added(added).asRight
+        case InsertPhotoResult.PlantMissing =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
           compensateContentDeleteAfterMissingPlant(photo.id).asLeft
-        case AddPhotoResult.AddFailed(reason) =>
+        case InsertPhotoResult.AddFailed(reason) =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
           compensateContentDeleteAfterAddFailed(photo.id, reason).asLeft
 
@@ -116,13 +131,13 @@ object PhotoManager:
 
     private def removeMetadata(photo: PhotoId): Either[RemovePhotoResult, PlantPhoto] =
       store.removePhoto(photo) match
-        case RemovePhotoResult.PhotoMissing =>
+        case DeletePhotoResult.PhotoMissing =>
           logJournalFailure("discard photo write intent")(journal.discard(photo.value.toString))
           RemovePhotoResult.PhotoMissing.asLeft
-        case RemovePhotoResult.RemoveFailed(reason) =>
+        case DeletePhotoResult.RemoveFailed(reason) =>
           logJournalFailure("discard photo write intent")(journal.discard(photo.value.toString))
           RemovePhotoResult.RemoveFailed(reason).tap(_ => log.error("remove photo", reason)).asLeft
-        case RemovePhotoResult.Removed(removed) => removed.asRight
+        case DeletePhotoResult.Removed(removed) => removed.asRight
 
     private def deleteContent(photo: PhotoId, removed: PlantPhoto): Either[RemovePhotoResult, RemovePhotoResult] =
       contentStore.delete(removed.id) match
@@ -166,14 +181,14 @@ object PhotoManager:
 
     private def compensateMetadataRestore(photo: PlantPhoto, contentDeleteReason: Throwable) =
       store.addPhoto(photo) match
-        case _: AddPhotoResult.Added =>
+        case _: InsertPhotoResult.Added =>
           RemovePhotoResult.RemoveFailed(contentDeleteReason).tap(_ => log.error("remove photo", contentDeleteReason))
-        case AddPhotoResult.PlantMissing =>
+        case InsertPhotoResult.PlantMissing =>
           val compensationCause = RuntimeException("plant missing while restoring photo metadata")
           val wrapped           = RuntimeException("photo metadata removed but content deletion failed and compensation failed", contentDeleteReason)
           wrapped.addSuppressed(compensationCause)
           RemovePhotoResult.RemoveFailed(wrapped).tap(_ => log.error("remove photo", wrapped))
-        case AddPhotoResult.AddFailed(compensationCause) =>
+        case InsertPhotoResult.AddFailed(compensationCause) =>
           val wrapped = RuntimeException("photo metadata removed but content deletion failed and compensation failed", contentDeleteReason)
           wrapped.addSuppressed(compensationCause)
           RemovePhotoResult.RemoveFailed(wrapped).tap(_ => log.error("remove photo", wrapped))

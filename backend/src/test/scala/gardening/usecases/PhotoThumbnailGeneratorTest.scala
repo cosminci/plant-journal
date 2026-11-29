@@ -1,5 +1,6 @@
 package gardening.usecases
 
+import gardening.usecases.PhotoThumbnailGenerator.ThumbnailDerivationResult
 import gardening.domain.plants.*
 import munit.FunSuite
 import scodec.bits.ByteVector

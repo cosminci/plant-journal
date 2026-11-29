@@ -1,8 +1,9 @@
 package gardening.adapters.http
 
+import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult}
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
 import cats.syntax.either.*
 import gardening.domain.*
-import gardening.domain.pesticide.{AddPesticideResult, GetPesticidesResult, PesticideUpdateResult}
 import gardening.usecases.PesticideCatalog
 import io.circe.derivation.{Configuration as CirceConfiguration, ConfiguredCodec, ConfiguredEnumCodec}
 import io.circe.{Codec, Decoder, Encoder}
@@ -64,17 +65,17 @@ object PesticideApi:
       editPesticideEndpoint.handle: (encodedId, data) =>
         PesticideId.parse(encodedId).fold(invalidId.asLeft): id =>
           catalog.editPesticide(id, data) match
-            case PesticideUpdateResult.Updated(pesticide) => pesticide.asRight
-            case PesticideUpdateResult.PesticideMissing   => recordMissing.asLeft
-            case PesticideUpdateResult.PesticideArchived  => pesticideArchived.asLeft
-            case _: PesticideUpdateResult.UpdateFailed    => writeFailed.asLeft,
+            case ChangePesticideResult.Updated(pesticide) => pesticide.asRight
+            case ChangePesticideResult.PesticideMissing   => recordMissing.asLeft
+            case ChangePesticideResult.PesticideArchived  => pesticideArchived.asLeft
+            case _: ChangePesticideResult.UpdateFailed    => writeFailed.asLeft,
       archivePesticideEndpoint.handle: encodedId =>
         PesticideId.parse(encodedId).fold(invalidId.asLeft): id =>
           catalog.archivePesticide(id) match
-            case PesticideUpdateResult.Updated(pesticide) => pesticide.asRight
-            case PesticideUpdateResult.PesticideMissing   => recordMissing.asLeft
-            case PesticideUpdateResult.PesticideArchived  => alreadyArchived.asLeft
-            case _: PesticideUpdateResult.UpdateFailed    => archiveFailed.asLeft
+            case ChangePesticideResult.Updated(pesticide) => pesticide.asRight
+            case ChangePesticideResult.PesticideMissing   => recordMissing.asLeft
+            case ChangePesticideResult.PesticideArchived  => alreadyArchived.asLeft
+            case _: ChangePesticideResult.UpdateFailed    => archiveFailed.asLeft
     )
 
   private given Codec[PesticideName] = Codec.from(Decoder.decodeString.map(PesticideName.apply), Encoder.encodeString.contramap(_.value))

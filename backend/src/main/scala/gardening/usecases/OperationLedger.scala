@@ -1,5 +1,11 @@
 package gardening.usecases
 
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, OperationCompensationResult}
+import gardening.ports.OperationStore.{InvalidOperationReferences, EditOperationResult}
+import gardening.ports.PesticideStore.GetPesticidesResult
+import gardening.ports.PlantStore.GetPlantResult
+import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
+import OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import gardening.domain.*
@@ -7,8 +13,6 @@ import gardening.domain.operations.*
 import gardening.ports.{OperationStore, PlantStore, SubstrateStore, PesticideStore, OperationLedgerMetricsApi}
 import gardening.capabilities.{IdGenerator, PlantUpdateLock, Logger}
 import gardening.domain.plants.*
-import gardening.domain.pesticide.GetPesticidesResult
-import gardening.domain.substrate.GetSubstrateComponentsResult
 
 import language.experimental.captureChecking
 
@@ -23,6 +27,19 @@ trait OperationLedger:
   def deleteOperation(operation: OperationId): DeleteOperationResult
 
 object OperationLedger:
+
+  enum LogOperationResult:
+    case Logged(id: OperationId)
+    case PlantMissing
+    case PlantArchived
+    case InvalidReferences(reason: InvalidOperationReferences)
+    case LoggingFailed(reason: Throwable)
+
+  enum DeleteOperationResult:
+    case Deleted
+    case OperationMissing
+    case CannotDeleteLatestRepot
+    case DeleteFailed(reason: Throwable)
 
   def make(using
       store: OperationStore^,
@@ -101,7 +118,7 @@ object OperationLedger:
                 case failure: EditOperationResult.EditFailed => failure.tap(_ => log.error("edit operation", failure.reason))
                 case other                                   => other
 
-    private def amendOperation(operation: OperationId, details: OperationDetails): EditOperationResult =
+    private def amendOperation(operation: OperationId, details: OperationDetails) =
       details match
         case care: OperationDetails.Care   => store.updateOperation(operation, care)
         case repot: OperationDetails.Repot => store.editRepot(operation, repot)

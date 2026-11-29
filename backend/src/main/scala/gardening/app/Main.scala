@@ -46,7 +46,7 @@ object Main:
         SqlitePlantStore.checkDormancyBackfill(resources.transactor)
         val programs  = Programs.make(resources, config, registry)
         val endpoints = List(HealthApi.serverEndpoint, prometheusMetrics.metricsEndpoint) ++
-          PlantApi.serverEndpoints(using programs.plants, programs.plantAttentionMonitor) ++
+          PlantApi.serverEndpoints(using programs.plants) ++
           AttentionApi.serverEndpoints(using programs.plantAttentionMonitor, feedHeartbeats) ++
           OperationApi.serverEndpoints(using programs.operations) ++
           SubstrateApi.serverEndpoints(using programs.substrateCatalog) ++

@@ -1,5 +1,6 @@
 package gardening.usecases
 
+import PhotoThumbnailGenerator.ThumbnailDerivationResult
 import gardening.domain.plants.*
 import net.coobird.thumbnailator.Thumbnails
 import scodec.bits.ByteVector
@@ -15,6 +16,10 @@ trait PhotoThumbnailGenerator:
   def derive(original: PhotoContent): ThumbnailDerivationResult
 
 object PhotoThumbnailGenerator:
+
+  enum ThumbnailDerivationResult:
+    case Derived(thumbnail: PhotoContent)
+    case DerivationFailed(reason: Throwable)
 
   def make(maxThumbnailSize: Information): PhotoThumbnailGenerator = LivePhotoThumbnailGenerator(maxThumbnailSize)
 

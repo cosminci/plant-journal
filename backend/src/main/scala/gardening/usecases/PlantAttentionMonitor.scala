@@ -1,5 +1,8 @@
 package gardening.usecases
 
+import gardening.ports.DormancyStore.ListDormancyPeriodsResult
+import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
+import PlantAttentionMonitor.RefreshAttentionResult
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
@@ -26,6 +29,10 @@ trait PlantAttentionMonitor:
   def refreshAll: RefreshAttentionResult
 
 object PlantAttentionMonitor:
+
+  enum RefreshAttentionResult:
+    case Refreshed(projection: AttentionProjection)
+    case RefreshFailed(reason: Throwable)
 
   final case class Settings(minSampleCount: WateringSampleCount, historySize: WateringSampleSize, overdueGracePeriod: FiniteDuration)
 
@@ -58,15 +65,16 @@ object PlantAttentionMonitor:
 
     private def computeProjection: Either[Throwable, AttentionProjection] =
       val measuredAt = clock.now()
-      for
-        plants      <- store.listActivePlants()
-        assessments <- plants.traverse(assessPlant(_, measuredAt))
-      yield AttentionProjection(measuredAt, assessments.flatten)
+      store.listActivePlants() match
+        case ListAttentionPlantsResult.Read(plants) =>
+          plants.traverse(assessPlant(_, measuredAt)).map(assessments => AttentionProjection(measuredAt, assessments.flatten))
+        case ListAttentionPlantsResult.ReadFailed(reason) => reason.asLeft
 
     private def assessPlant(plant: AttentionPlant, measuredAt: Instant): Either[Throwable, Option[PlantAttention]] =
-      dormancy.listPeriods(plant.id).flatMap: periods =>
-        if periods.exists(_.maybeEndedAt.isEmpty) then none[PlantAttention].asRight
-        else
+      dormancy.listPeriods(plant.id) match
+        case ListDormancyPeriodsResult.ReadFailed(reason)                                      => reason.asLeft
+        case ListDormancyPeriodsResult.Read(periods) if periods.exists(_.maybeEndedAt.isEmpty) => none[PlantAttention].asRight
+        case ListDormancyPeriodsResult.Read(periods)                                           =>
           val closed = periods.flatMap(period => period.maybeEndedAt.map(end => DormancyDay.midnight(period.startedAt) -> DormancyDay.midnight(end)))
           sampleWaterings(plant.id, windows(closed), Vector.empty).map: dates =>
             attentionFor(PlantAttentionSample(plant.id, dates), measuredAt, closed).some
@@ -79,13 +87,13 @@ object PlantAttentionMonitor:
           WateringWindow(maybeStart, maybeEnd)
       .toList
 
-    private def sampleWaterings(plant: PlantId, remaining: List[WateringWindow], dates: WateringHistory): ReadWateringsResult =
+    private def sampleWaterings(plant: PlantId, remaining: List[WateringWindow], dates: WateringHistory): Either[Throwable, WateringHistory] =
       val size = settings.historySize - dates.size
       remaining match
         case window :: rest if size > 0 =>
           store.readWaterings(plant, window, size.assume[Positive]) match
-            case Right(found) => sampleWaterings(plant, rest, dates ++ found)
-            case Left(reason) => reason.asLeft
+            case ReadWateringsResult.Read(found)        => sampleWaterings(plant, rest, dates ++ found)
+            case ReadWateringsResult.ReadFailed(reason) => reason.asLeft
         case _ => dates.asRight
 
     private def attentionFor(sample: PlantAttentionSample, measuredAt: Instant, closed: Vector[(Instant, Instant)]): PlantAttention =

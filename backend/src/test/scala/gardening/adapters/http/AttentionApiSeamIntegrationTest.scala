@@ -1,5 +1,6 @@
 package gardening.adapters.http
 
+import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*

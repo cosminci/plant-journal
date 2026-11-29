@@ -1,8 +1,9 @@
 package gardening.usecases
 
+import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
+import PesticideCatalog.ChangePesticideResult
 import cats.syntax.eq.*
 import gardening.domain.*
-import gardening.domain.pesticide.*
 import gardening.ports.{PesticideStore, PesticideCatalogMetricsApi}
 import gardening.capabilities.{IdGenerator, Logger}
 
@@ -15,11 +16,17 @@ import scala.util.chaining.scalaUtilChainingOps
 trait PesticideCatalog:
   def getPesticides: GetPesticidesResult
   def addPesticide(data: PesticideData): AddPesticideResult
-  def editPesticide(id: PesticideId, data: PesticideData): PesticideUpdateResult
-  def archivePesticide(id: PesticideId): PesticideUpdateResult
+  def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult
+  def archivePesticide(id: PesticideId): ChangePesticideResult
   def warmDisplayNames(): Unit
 
 object PesticideCatalog:
+
+  enum ChangePesticideResult:
+    case Updated(pesticide: Pesticide)
+    case PesticideMissing
+    case PesticideArchived
+    case UpdateFailed(reason: Throwable)
 
   def make(using
       store: PesticideStore^,
@@ -44,26 +51,26 @@ object PesticideCatalog:
         case AddPesticideResult.Added(entry)      => log.info(s"pesticide added $entry")
         case AddPesticideResult.AddFailed(reason) => log.error("add pesticide", reason)
 
-    override def editPesticide(id: PesticideId, data: PesticideData): PesticideUpdateResult =
+    override def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult =
       update(id)(editFn = _.copy(data = data)).tap:
-        case PesticideUpdateResult.Updated(pesticide)   => log.info(s"pesticide edited $pesticide")
-        case PesticideUpdateResult.UpdateFailed(reason) => log.error("edit pesticide", reason)
+        case ChangePesticideResult.Updated(pesticide)   => log.info(s"pesticide edited $pesticide")
+        case ChangePesticideResult.UpdateFailed(reason) => log.error("edit pesticide", reason)
         case _                                          => ()
 
-    override def archivePesticide(id: PesticideId): PesticideUpdateResult =
+    override def archivePesticide(id: PesticideId): ChangePesticideResult =
       update(id)(editFn = _.copy(status = PesticideStatus.Archived)).tap:
-        case PesticideUpdateResult.Updated(pesticide)   => log.info(s"pesticide archived $pesticide")
-        case PesticideUpdateResult.UpdateFailed(reason) => log.error("archive pesticide", reason)
+        case ChangePesticideResult.Updated(pesticide)   => log.info(s"pesticide archived $pesticide")
+        case ChangePesticideResult.UpdateFailed(reason) => log.error("archive pesticide", reason)
         case _                                          => ()
 
-    private def update(id: PesticideId)(editFn: Pesticide => Pesticide): PesticideUpdateResult =
+    private def update(id: PesticideId)(editFn: Pesticide => Pesticide): ChangePesticideResult =
       store.getPesticide(id) match
-        case GetPesticideResult.RecordMissing                                                    => PesticideUpdateResult.PesticideMissing
-        case GetPesticideResult.ReadFailed(reason)                                               => PesticideUpdateResult.UpdateFailed(reason)
+        case GetPesticideResult.RecordMissing                                                    => ChangePesticideResult.PesticideMissing
+        case GetPesticideResult.ReadFailed(reason)                                               => ChangePesticideResult.UpdateFailed(reason)
         case GetPesticideResult.Read(pesticide) if pesticide.status === PesticideStatus.Archived =>
-          PesticideUpdateResult.PesticideArchived
+          ChangePesticideResult.PesticideArchived
         case GetPesticideResult.Read(pesticide) =>
           val edited = editFn(pesticide)
           store.updatePesticide(edited) match
-            case UpdatePesticideResult.Updated              => PesticideUpdateResult.Updated(edited)
-            case UpdatePesticideResult.UpdateFailed(reason) => PesticideUpdateResult.UpdateFailed(reason)
+            case UpdatePesticideResult.Updated              => ChangePesticideResult.Updated(edited)
+            case UpdatePesticideResult.UpdateFailed(reason) => ChangePesticideResult.UpdateFailed(reason)

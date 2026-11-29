@@ -1,10 +1,7 @@
 import { type Container, dag, type Directory } from "@dagger.io/dagger";
 import { NODE_IMAGE, PYTHON_IMAGE } from "../buildEnv";
 
-/** Runs the pipeline module's own tests (Vitest, 100% on the pure selection/version logic) in a
- * Node container. The module's type/lint gates need the generated Dagger SDK and run on the host,
- * so they are not repeated here.
- */
+/** Runs the pipeline module's typecheck, lint, format and tests (100% on the pure selection/version logic). */
 export function pipelineCheck(source: Directory): Container {
   return dag
     .container()
@@ -13,7 +10,7 @@ export function pipelineCheck(source: Directory): Container {
     .withDirectory("/ci", source.directory(".dagger"))
     .withWorkdir("/ci")
     .withExec(["npm", "ci", "--no-audit", "--no-fund"])
-    .withExec(["npx", "vitest", "run", "--coverage"]);
+    .withExec(["npm", "run", "verify"]);
 }
 
 export function localSetupCheck(source: Directory): Container {

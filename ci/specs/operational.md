@@ -28,7 +28,7 @@ flowchart LR
   Snapshot -->|Save within budget| Actions
 ```
 
-The snapshot contains Coursier, sbt boot, frontend/contract npm downloads, sbt 2's native task store and separate coverage/contract compiler targets. `testFull` reruns every backend test, old measurements are deleted, and the transient scoverage report task computes current-run coverage. Contract generation still executes and compares regenerated outputs; release compilation uses neither coverage nor contract targets. SDK generation and engine layers remain disposable.
+The snapshot contains Coursier, sbt boot, frontend/contract npm downloads, sbt 2's native task store and separate coverage/contract compiler targets. `testFull` reruns every backend test, old measurements are deleted, and the transient scoverage report task computes current-run coverage. Contract generation still executes and compares regenerated outputs; release compilation uses neither coverage nor contract targets. Engine layers remain disposable.
 
 Snapshots above 1.5 GB emit a warning and are not saved. All immutable generations share GitHub's free default [10 GB repository allowance](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy), with native LRU eviction and seven-day idle expiry; paid storage is not enabled. Keys include OS, architecture, month, toolchain/build definitions, both dependency locks and commit SHA. No fallback crosses dependency or monthly generations, so obsolete dependencies stop being restored and expire. Native branch/PR scope isolates untrusted saves from main; concurrent saves of the same key use the first successful upload.
 

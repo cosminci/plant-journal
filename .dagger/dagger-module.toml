@@ -1,0 +1,5 @@
+name = "gardening"
+
+[entrypoint]
+kind = "dang"
+source = "./entrypoint"

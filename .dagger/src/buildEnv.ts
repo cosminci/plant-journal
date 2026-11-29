@@ -27,6 +27,5 @@ export const WORKSPACE_IGNORE = [
   "**/.bsp",
   "**/.scala-build",
   "**/__pycache__",
-  ".dagger/sdk",
   ".local",
 ];

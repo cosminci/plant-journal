@@ -40,21 +40,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-
       - name: Install Dagger
         run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open(".mise.toml", "rb"))["tools"]["http:dagger"]["version"])')
           cd "$RUNNER_TEMP"
-          curl -fsSL https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=0.21.9 sh
+          curl -fsSL https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION="$version" sh
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Select cache generation
         if: env.CACHE_ENABLED == 'true'
         id: cache-generation
         env:
-          FINGERPRINT: ${{ hashFiles('dagger.lock', 'dagger.json', '.dagger/src/buildEnv.ts', '.dagger/src/hooks/cache.ts', 'backend/build.sbt', 'backend/.jvmopts', 'backend/.sbtopts', 'backend/project/**/*.sbt', 'backend/project/**/*.scala', 'backend/project/**/*.properties', 'frontend/package-lock.json', 'contract/package-lock.json') }}
+          FINGERPRINT: ${{ hashFiles('.mise.toml', 'dagger.lock', 'dagger.toml', '.dagger/dagger-module.toml', '.dagger/src/buildEnv.ts', '.dagger/src/hooks/cache.ts', 'backend/build.sbt', 'backend/.jvmopts', 'backend/.sbtopts', 'backend/project/**/*.sbt', 'backend/project/**/*.scala', 'backend/project/**/*.properties', 'frontend/package-lock.json', 'contract/package-lock.json') }}
         run: |
           echo "ACTIONS_BUILD_CACHE=$RUNNER_TEMP/plant-build-cache" >> "$GITHUB_ENV"
           echo "prefix=plant-build-v1-$RUNNER_OS-$RUNNER_ARCH-$(date -u +%Y-%m)-$FINGERPRINT-" >> "$GITHUB_OUTPUT"
@@ -72,22 +69,24 @@ jobs:
         id: verify
         shell: bash scripts/with_dagger_engine bash --noprofile --norc -euo pipefail {0}
         run: |
-          npm ci --prefix .dagger --no-audit --no-fund
-          dagger develop
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
-            npm --prefix .dagger run verify
+            dagger generate -y
+            git add --intent-to-add -- dagger.toml dagger.lock .dagger
+            git diff --exit-code -- dagger.toml dagger.lock .dagger
             args=(--all)
           else
             base="origin/$GITHUB_BASE_REF"
             args=(--base="$base")
-            components=$(dagger call changed --base="$base")
+            components=$(dagger api call changed --base="$base")
             if [[ ",$components," == *,pipeline,* ]]; then
-              npm --prefix .dagger run verify
+              dagger generate -y
+              git add --intent-to-add -- dagger.toml dagger.lock .dagger
+              git diff --exit-code -- dagger.toml dagger.lock .dagger
             fi
           fi
           if [[ -n "${ACTIONS_BUILD_CACHE:-}" ]]; then
             mkdir -p "$ACTIONS_BUILD_CACHE"
-            dagger call verify-cached --state="$ACTIONS_BUILD_CACHE" "${args[@]}" \
+            dagger api call verify-cached --state="$ACTIONS_BUILD_CACHE" "${args[@]}" \
               export --path="$ACTIONS_BUILD_CACHE" --wipe=true
             read -r bytes _ < <(du -sb "$ACTIONS_BUILD_CACHE")
             if [[ "$bytes" -le 1500000000 ]]; then
@@ -96,7 +95,7 @@ jobs:
               echo "::warning::Build cache is $bytes bytes; skipping save above the 1.5 GB snapshot budget."
             fi
           else
-            dagger call verify "${args[@]}"
+            dagger api call verify "${args[@]}"
           fi
 
       - name: Save build cache

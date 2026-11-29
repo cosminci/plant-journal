@@ -18,7 +18,9 @@ export function componentsForPath(path: string): readonly Component[] {
   if (path.startsWith("backend/")) return ["backend"];
   if (path.startsWith("frontend/")) return ["frontend"];
   if (
-    path === "dagger.json" ||
+    path === "dagger.toml" ||
+    path === "dagger.lock" ||
+    path === ".mise.toml" ||
     path.startsWith(".dagger/") ||
     path.startsWith("scripts/") ||
     path.startsWith(".github/workflows/")

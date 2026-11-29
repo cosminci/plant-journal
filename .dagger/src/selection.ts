@@ -2,28 +2,27 @@ import type { Component, Selection } from "./domain";
 import { ALL_COMPONENTS } from "./domain";
 import { isLivingDoc } from "./livingDocs";
 
-/** Split a comma/newline-separated `git diff --name-only` payload into clean paths. */
 export function parseChangedPaths(raw: string): readonly string[] {
-  return raw
-    .split(/[\n,]/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
+  return raw.split("\0").filter((path) => path !== "");
 }
 
-/** Components a single changed path affects. The contract sits between the two app components, so
- * a contract change affects both.
- */
 export function componentsForPath(path: string): readonly Component[] {
+  if (
+    path === "dagger.toml" ||
+    path === "dagger.lock" ||
+    path === ".dagger/src/buildEnv.ts" ||
+    path.startsWith(".dagger/src/hooks/")
+  )
+    return ALL_COMPONENTS;
   if (isLivingDoc(path)) return ["pipeline"];
   if (path.startsWith("contract/")) return ["backend", "frontend"];
   if (path.startsWith("backend/")) return ["backend"];
   if (path.startsWith("frontend/")) return ["frontend"];
   if (
-    path === "dagger.toml" ||
-    path === "dagger.lock" ||
     path === ".mise.toml" ||
     path.startsWith(".dagger/") ||
     path.startsWith("scripts/") ||
+    path.startsWith(".githooks/") ||
     path.startsWith(".github/workflows/")
   )
     return ["pipeline"];
@@ -56,9 +55,13 @@ export function componentsOf(selection: Selection): readonly Component[] {
   }
 }
 
-/** The contract is regenerated from the backend, so drift is checked whenever the backend (or the
- * committed contract, which maps to both app components) is affected.
- */
-export function shouldCheckContract(selection: Selection): boolean {
-  return componentsOf(selection).includes("backend");
+export function describeSelection(selection: Selection): string {
+  return componentsOf(selection).join(",") || "none";
+}
+
+export async function resolveSelection(
+  all: boolean,
+  changedPaths: () => Promise<string>,
+): Promise<Selection> {
+  return all ? { kind: "all" } : selectAffected(parseChangedPaths(await changedPaths()));
 }

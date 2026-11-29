@@ -14,6 +14,10 @@ The garbage-collection target is not a hard disk quota. OverlayFS avoids full-fi
 
 SIGKILL or Docker failure can leave resources behind. Inspect containers labelled `dagger.ephemeral=true` and remove only idle containers and their attached volumes.
 
+## Dependency maintenance
+
+Refresh container image pins with `dagger lock update` during maintenance.
+
 ## Actions cache
 
 ```mermaid
@@ -28,10 +32,10 @@ Verification reruns tests for current-run coverage and regenerates the contract 
 
 Oversized snapshots are not saved. Snapshots share GitHub's [repository cache allowance and eviction policy](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy).
 
-Restore does not cross dependency or monthly generations. GitHub's branch scope isolates PR saves from `main`. Publication restores trusted `main` state and does not save it.
+Restore does not cross dependency or monthly generations. GitHub's branch scope isolates PR saves from `main`. Release verification restores trusted `main` state and does not save it.
 
 ## Publishing
 
-GitHub Actions uses its job token to publish the package and push the provenance tag. It does not use a personal access token.
+GitHub Actions uses separate job tokens to publish the package and push the provenance tag. It does not use a personal access token.
 
 GHCR package visibility is set outside the workflow. Public packages allow anonymous pulls. If the package is private, configure a read-only package credential on each puller. Keep credentials out of the Unraid template.

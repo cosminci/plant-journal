@@ -33,78 +33,67 @@ type Entrypoint implements ModuleEntrypoint {
   pub types: [TypeDef!]! {
     [
       typeDef
-        .withObject("Gardening", description: "CI pipeline for the plant-journal app. One composable module over three components — backend,\nfrontend, and the pipeline itself — plus the contract that binds the app halves. Verifying and\nreleasing are separate concerns: `verify` runs the affected checks; `buildImage`/`publish` build\nand ship and do NOT re-run the checks, so a release runs `verify --all` first (see ci/specs).", sourceMap: sourceMap("src/index.ts", 20, 14))
+        .withObject("Gardening", sourceMap: sourceMap("src/index.ts", 16, 14))
         .withFunction(
           function("backendCheck", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 78, 3))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 79, 63)),
+            .withSourceMap(sourceMap("src/index.ts", 55, 3))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 56, 63)),
         )
         .withFunction(
           function("buildImage", typeDef.withObject("Container"))
-            .withDescription("Builds the versioned, slim, non-root runtime image (linux/amd64, the NAS arch). It does not\nrun the checks — run `verify --all` first for a release.")
-            .withSourceMap(sourceMap("src/index.ts", 117, 9))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 118, 63)),
+            .withSourceMap(sourceMap("src/index.ts", 83, 9))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 84, 63)),
         )
         .withFunction(
           function("changed", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withDescription("Maps changed paths (vs `base`; default merge-base with origin/main) to affected components.")
-            .withSourceMap(sourceMap("src/index.ts", 35, 9))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 36, 63))
-            .withArg("base", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 37, 5)),
+            .withSourceMap(sourceMap("src/index.ts", 30, 9))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 31, 63))
+            .withArg("base", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 32, 5)),
         )
         .withFunction(
           function("contractDrift", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 92, 3))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 93, 63)),
+            .withSourceMap(sourceMap("src/index.ts", 69, 3))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 70, 63)),
         )
         .withFunction(
           function("frontendCheck", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 85, 3))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 86, 63)),
+            .withSourceMap(sourceMap("src/index.ts", 62, 3))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 63, 63)),
         )
         .withFunction(
           function("pipelineCheck", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withSourceMap(sourceMap("src/index.ts", 99, 3))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 100, 63)),
+            .withSourceMap(sourceMap("src/index.ts", 76, 3))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 77, 63)),
         )
         .withFunction(
           function("publish", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withDescription("Publishes the selected version; the manual release check verifies first and refuses existing tags.")
-            .withSourceMap(sourceMap("src/index.ts", 135, 9))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 136, 63))
-            .withArg("tag", typeDef.withKind(TypeDefKind.STRING_KIND), sourceMap: sourceMap("src/index.ts", 137, 5))
-            .withArg("token", typeDef.withObject("Secret"), sourceMap: sourceMap("src/index.ts", 138, 5))
-            .withArg("registryUser", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"cosminci\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 139, 5))
+            .withSourceMap(sourceMap("src/index.ts", 98, 9))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 99, 63))
+            .withArg("tag", typeDef.withKind(TypeDefKind.STRING_KIND), sourceMap: sourceMap("src/index.ts", 100, 5))
+            .withArg("token", typeDef.withObject("Secret"), sourceMap: sourceMap("src/index.ts", 101, 5))
+            .withArg("registryUser", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"cosminci\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 102, 5))
             .withCachePolicy(FunctionCachePolicy.NEVER),
         )
         .withFunction(
           function("releaseVersion", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withDescription("Creates a UTC release version, once per manually dispatched publish.")
-            .withSourceMap(sourceMap("src/index.ts", 129, 3))
+            .withSourceMap(sourceMap("src/index.ts", 93, 3))
             .withCachePolicy(FunctionCachePolicy.NEVER),
         )
         .withFunction(
           function("verify", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withDescription("Runs the checks for the affected components only; `all=true` runs everything.")
-            .withSourceMap(sourceMap("src/index.ts", 47, 9))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 48, 63))
-            .withArg("base", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 49, 5))
-            .withArg("all", typeDef.withKind(TypeDefKind.BOOLEAN_KIND), defaultValue: ("false" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 50, 5)),
+            .withSourceMap(sourceMap("src/index.ts", 40, 9))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 41, 63))
+            .withArg("base", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 42, 5))
+            .withArg("all", typeDef.withKind(TypeDefKind.BOOLEAN_KIND), defaultValue: ("false" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 43, 5)),
         )
         .withFunction(
           function("verifyCached", typeDef.withObject("Directory"))
-            .withSourceMap(sourceMap("src/index.ts", 22, 9))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 23, 63))
-            .withArg("state", typeDef.withObject("Directory"), sourceMap: sourceMap("src/index.ts", 24, 5))
-            .withArg("base", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 25, 5))
-            .withArg("all", typeDef.withKind(TypeDefKind.BOOLEAN_KIND), defaultValue: ("false" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 26, 5))
+            .withSourceMap(sourceMap("src/index.ts", 18, 9))
+            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local", ".agent-work"], sourceMap: sourceMap("src/index.ts", 19, 63))
+            .withArg("state", typeDef.withObject("Directory"), sourceMap: sourceMap("src/index.ts", 20, 5))
+            .withArg("base", typeDef.withKind(TypeDefKind.STRING_KIND), defaultValue: ("\"\"" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 21, 5))
+            .withArg("all", typeDef.withKind(TypeDefKind.BOOLEAN_KIND), defaultValue: ("false" :: Dagger.JSON), sourceMap: sourceMap("src/index.ts", 22, 5))
             .withCachePolicy(FunctionCachePolicy.NEVER),
-        )
-        .withFunction(
-          function("version", typeDef.withKind(TypeDefKind.STRING_KIND))
-            .withDescription("Derives the version string from git.")
-            .withSourceMap(sourceMap("src/index.ts", 107, 9))
-            .withArg("source", typeDef.withObject("Directory"), defaultPath: "/", ignore: ["**/node_modules", "**/target", "**/dist", "**/.bsp", "**/.scala-build", "**/__pycache__", ".local"], sourceMap: sourceMap("src/index.ts", 108, 63)),
         )
         .withConstructor(
           function("", typeDef.withObject("Gardening")),

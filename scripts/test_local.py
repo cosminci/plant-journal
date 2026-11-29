@@ -1,11 +1,11 @@
 import importlib.util
-from pathlib import Path
 import sqlite3
 import subprocess
 import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
-
 
 spec = importlib.util.spec_from_file_location("local", Path(__file__).with_name("local.py"))
 local = importlib.util.module_from_spec(spec)
@@ -27,7 +27,7 @@ class LocalDevelopmentTest(unittest.TestCase):
         self.addCleanup(database_patch.stop)
 
     def create_journal(self, path, value):
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection, connection:
             for table in ("plant", "operation", "pesticide", "substrate_component", "flyway_schema_history", "dormancy_period"):
                 connection.execute(f"CREATE TABLE {table} (value TEXT)")
             connection.execute("INSERT INTO plant VALUES (?)", (value,))
@@ -35,7 +35,7 @@ class LocalDevelopmentTest(unittest.TestCase):
             connection.execute("ALTER TABLE operation ADD COLUMN is_watering INTEGER")
 
     def mock_ssh(self, command, input, stdout, stderr, timeout, check):
-        with sqlite3.connect(self.source) as source, sqlite3.connect(stdout.name) as destination:
+        with closing(sqlite3.connect(self.source)) as source, closing(sqlite3.connect(stdout.name)) as destination:
             source.backup(destination)
         return subprocess.CompletedProcess(command, 0)
 
@@ -47,7 +47,7 @@ class LocalDevelopmentTest(unittest.TestCase):
             with patch.object(local.subprocess, "run", side_effect=self.mock_ssh):
                 local.refresh(confirm=True)
 
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("NAS value",))
         self.assertEqual(list(self.data.glob(".snapshot-*.db")), [])
 
@@ -63,14 +63,14 @@ class LocalDevelopmentTest(unittest.TestCase):
                 with self.assertRaises(sqlite3.DatabaseError):
                     local.refresh(confirm=True)
 
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("local edit",))
         self.assertEqual(list(self.data.glob(".snapshot-*.db")), [])
 
     def test_refresh_preserves_local_journal_before_the_nas_backfill(self):
         self.create_journal(self.database, "local edit")
         self.create_journal(self.source, "NAS value")
-        with sqlite3.connect(self.source) as connection:
+        with closing(sqlite3.connect(self.source)) as connection, connection:
             connection.execute("INSERT INTO operation (value) VALUES ('old operation')")
 
         with patch.dict(local.os.environ, {"GARDENING_NAS_DB_PATH": "/data/gardening.db", "GARDENING_NAS_SSH": "nas"}):
@@ -78,7 +78,7 @@ class LocalDevelopmentTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "missing the dormancy backfill"):
                     local.refresh(confirm=True)
 
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("local edit",))
 
     def test_refresh_requires_confirmation_before_replacing_edits(self):
@@ -88,7 +88,7 @@ class LocalDevelopmentTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Refresh cancelled"):
                 local.refresh(confirm=False)
 
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("local edit",))
 
     def test_refresh_accepts_explicit_confirmation(self):
@@ -100,7 +100,7 @@ class LocalDevelopmentTest(unittest.TestCase):
                 with patch.object(local.subprocess, "run", side_effect=self.mock_ssh):
                     local.refresh(confirm=False)
 
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("NAS value",))
 
     def test_preflight_rejects_missing_nas_configuration(self):
@@ -130,7 +130,7 @@ class LocalDevelopmentTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "NAS snapshot failed"):
                     local.refresh(confirm=True)
 
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("local edit",))
         self.assertEqual(list(self.data.glob(".snapshot-*.db")), [])
 

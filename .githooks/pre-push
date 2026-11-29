@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Runs the affected component checks before a push (build and deploy paths run `--all`).
-# Requires Docker (the Dagger engine) and the pinned toolchain (`mise install`).
-
 echo "pre-push: running affected checks — dagger api call verify"
 
 run() {

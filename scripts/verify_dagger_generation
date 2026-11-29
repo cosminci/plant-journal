@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dagger generate -y
+git add --intent-to-add -- dagger.toml dagger.lock .dagger
+git diff --exit-code -- dagger.toml dagger.lock .dagger

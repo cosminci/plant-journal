@@ -4,7 +4,6 @@
 import argparse
 import fcntl
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
@@ -17,7 +16,8 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-
+from contextlib import closing
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / ".local"
@@ -55,12 +55,10 @@ def host() -> str:
 
 
 def loopback(bind_host: str) -> str:
-    """The address to probe or print for a bind host; wildcards map to loopback."""
     return "127.0.0.1" if bind_host in ("0.0.0.0", "::") else bind_host
 
 
 def lan_address() -> str:
-    """Best-effort primary LAN IPv4 for the printed URL when bound to a wildcard."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         try:
             probe.connect(("8.8.8.8", 80))
@@ -92,7 +90,7 @@ def preflight(refresh: bool) -> None:
 
 
 def validate_snapshot(path: Path) -> None:
-    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as connection:
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as connection:
         require(connection.execute("PRAGMA integrity_check").fetchone() == ("ok",), "NAS snapshot failed integrity check.")
         require(not connection.execute("PRAGMA foreign_key_check").fetchone(), "NAS snapshot has invalid foreign keys.")
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -131,7 +129,7 @@ def refresh(confirm: bool) -> None:
             os.fsync(temporary.fileno())
             validate_snapshot(snapshot)
             if DATABASE.exists():
-                with sqlite3.connect(DATABASE) as connection:
+                with closing(sqlite3.connect(DATABASE)) as connection:
                     checkpoint = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
                     require(checkpoint is not None and checkpoint[0] == 0, "Local journal is in use; stop it before refreshing.")
                 for suffix in ("-wal", "-shm"):
@@ -188,7 +186,6 @@ def start() -> None:
     processes: list[subprocess.Popen[bytes]] = []
     backend_port = port()
     bind_host = host()
-    # The fixed-tier paths take no env override, so local dev redirects them with -Dgardening.* system properties.
     backend_environment = {
         **os.environ,
         "HOST": bind_host,
@@ -201,13 +198,9 @@ def start() -> None:
                     f"-Dgardening.storage.db-path={DATABASE}",
                     f"-Dgardening.storage.photos-dir={DATA / 'photos'}",
                     f"-Dgardening.server.static-dir={STATIC_DIR}",
-                    # slf4j-simple prints no timestamp and an empty [thread] for unnamed
-                    # Loom virtual threads; give local logs a real clock and drop the [].
                     "-Dorg.slf4j.simpleLogger.showDateTime=true",
                     "-Dorg.slf4j.simpleLogger.dateTimeFormat=HH:mm:ss.SSS",
                     "-Dorg.slf4j.simpleLogger.showThreadName=false",
-                    # Netty logs the IPv6 wildcard bind (0:0:0:0:0:0:0:0); local.py prints
-                    # the reachable URLs instead, so quiet that redundant line.
                     "-Dorg.slf4j.simpleLogger.log.sttp.tapir.server.netty.sync.NettySyncServer=warn",
                 ],
             )

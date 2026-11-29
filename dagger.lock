@@ -6,6 +6,7 @@
 ["","git-latest",["github.com/dagger/typescript-sdk"],"refs/tags/v1.3.0"]
 ["","git-sha",["github.com/dagger/sdk-helpers","refs/tags/v1.0.13"],"7472f0a11f0e7adfbe3241bf5275c85d0afec378"]
 ["","git-sha",["github.com/dagger/typescript-sdk","refs/tags/v1.3.0"],"aa3bf2689a8b12a6034b4f68251d18006507197e"]
+["","oci-sha",["docker.io/alpine/git:latest"],"sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7"]
 ["","oci-sha",["docker.io/library/golang:1.25-alpine"],"sha256:1ae0735f00daffa3aaf1363a5184c0d2dc55c78e3db4ec70241cdac97bf84b59"]
 ["","oci-sha",["docker.io/library/node:24-slim"],"sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530"]
 ["","oci-sha",["docker.io/library/python:3.14-slim"],"sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604"]

@@ -69,20 +69,13 @@ jobs:
         id: verify
         shell: bash scripts/with_dagger_engine bash --noprofile --norc -euo pipefail {0}
         run: |
+          dagger generate -y
+          git add --intent-to-add -- dagger.toml dagger.lock .dagger
+          git diff --exit-code -- dagger.toml dagger.lock .dagger
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
-            dagger generate -y
-            git add --intent-to-add -- dagger.toml dagger.lock .dagger
-            git diff --exit-code -- dagger.toml dagger.lock .dagger
             args=(--all)
           else
-            base="origin/$GITHUB_BASE_REF"
-            args=(--base="$base")
-            components=$(dagger api call changed --base="$base")
-            if [[ ",$components," == *,pipeline,* ]]; then
-              dagger generate -y
-              git add --intent-to-add -- dagger.toml dagger.lock .dagger
-              git diff --exit-code -- dagger.toml dagger.lock .dagger
-            fi
+            args=(--base="origin/$GITHUB_BASE_REF")
           fi
           if [[ -n "${ACTIONS_BUILD_CACHE:-}" ]]; then
             mkdir -p "$ACTIONS_BUILD_CACHE"

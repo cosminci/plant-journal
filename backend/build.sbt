@@ -75,11 +75,6 @@ lazy val root = (project in file("."))
     coverageFailOnMinimum      := true,
     coverageMinimumStmtTotal   := 100,
     coverageMinimumBranchTotal := 100,
-    coverageExcludedPackages   := List(
-      "gardening\\.app\\.(Main|Programs|AppResources|GenerateOpenApi)(\\$.*)?",
-      "gardening\\.adapters\\.http\\.OpenApiDocs", // build-time OpenAPI projection
-      "gardening\\.adapters\\.prometheus\\.Prometheus(?!StorageMetrics|PlantManagerMetrics|OperationLedgerMetrics).*"
-    ).mkString(";"),
     Test / fork := true,
     Test / javaOptions ++= nativeAccessJavaOptions,
     Compile / run / javaOptions ++= nativeAccessJavaOptions,

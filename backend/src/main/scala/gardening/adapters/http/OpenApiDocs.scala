@@ -3,6 +3,8 @@ package gardening.adapters.http
 import sttp.apispec.openapi.circe.yaml.*
 import sttp.tapir.docs.openapi.{OpenAPIDocsInterpreter, OpenAPIDocsOptions}
 
+// Build-time OpenAPI projection.
+// $COVERAGE-OFF$
 object OpenApiDocs:
 
   private val endpoints =
@@ -13,3 +15,4 @@ object OpenApiDocs:
   private val options = OpenAPIDocsOptions.default.copy(markOptionsAsNullable = true)
 
   val yaml: String = OpenAPIDocsInterpreter(options).toOpenAPI(endpoints, title = "Gardening API", version = "0.1.0").toYaml
+// $COVERAGE-ON$

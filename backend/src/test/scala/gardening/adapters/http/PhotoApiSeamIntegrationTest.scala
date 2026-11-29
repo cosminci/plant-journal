@@ -1,5 +1,6 @@
 package gardening.adapters.http
 
+import gardening.TestIds.buildUuid
 import gardening.ports.PhotoContentStore.PhotoReadResult
 import gardening.ports.PhotoStore.GetPhotosResult
 import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
@@ -32,7 +33,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
   private val date          = Instant.parse("2026-01-01T00:00:00Z")
   private val plantId       = PlantId("p1")
-  private val photoUuid     = UUID.fromString("00000000-0000-4000-8002-000000000001")
+  private val photoUuid     = buildUuid(21)
   private val photoId       = PhotoId(photoUuid)
   private val photo         = PlantPhoto(photoId, plantId, date)
   private val jpegBytes     = Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)
@@ -76,10 +77,12 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
         assertEquals(observedIdemKey.get(), Some("upload-1"))
 
         val pngResponse = uploadPhoto(plantId.value, pngBytes, "image/png")(binding.port)
-        assertEquals(pngResponse.code, StatusCode.Created)
+        assertEquals(pngResponse.code -> jsonBody(pngResponse), StatusCode.Created -> json(addedJson))
+        assertEquals(observedContent.get(), Some(PhotoContent(ByteVector(pngBytes), Png)))
 
         val jpgAliasResponse = uploadPhoto(plantId.value, jpegBytes, "image/jpg")(binding.port)
-        assertEquals(jpgAliasResponse.code, StatusCode.Created)
+        assertEquals(jpgAliasResponse.code -> jsonBody(jpgAliasResponse), StatusCode.Created -> json(addedJson))
+        assertEquals(observedContent.get(), Some(PhotoContent(ByteVector(jpegBytes), Jpeg)))
 
         val webpResponse = uploadPhoto(plantId.value, webpBytes, "image/webp")(binding.port)
         assertEquals(webpResponse.code, StatusCode.UnsupportedMediaType)

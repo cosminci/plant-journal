@@ -1,5 +1,6 @@
 package gardening.adapters.sqlite
 
+import gardening.TestIds.buildUuid
 import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
 import cats.syntax.option.*
 import com.augustnagro.magnum.Transactor
@@ -14,7 +15,7 @@ import scala.util.Using
 
 class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
 
-  private val pesticideId   = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000002"))
+  private val pesticideId   = PesticideId(buildUuid(32))
   private val pesticideData = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("apply weekly").some)
   private val pesticide     = Pesticide(pesticideId, pesticideData, PesticideStatus.Active)
 

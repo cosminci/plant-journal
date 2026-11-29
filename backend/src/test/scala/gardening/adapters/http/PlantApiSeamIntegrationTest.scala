@@ -1,5 +1,6 @@
 package gardening.adapters.http
 
+import gardening.TestIds.buildUuid
 import gardening.ports.PlantStore.{GetPlantsResult, ArchivedCountResult}
 import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
 import cats.syntax.option.*
@@ -14,13 +15,12 @@ import sttp.model.{StatusCode, Uri}
 import sttp.shared.Identity
 import sttp.tapir.server.stub.TapirStubInterpreter
 
-import java.time.Instant
-import java.util.UUID
+import java.time.{Instant, LocalDate}
 import java.util.concurrent.atomic.AtomicReference
 
 class PlantApiSeamIntegrationTest extends munit.FunSuite:
 
-  private val perliteId = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000003"))
+  private val perliteId = SubstrateComponentId(buildUuid(3))
   private val substrate = Substrate.of(List(SubstratePart(perliteId, 100))).getOrElse(fail("invalid substrate"))
   private val plant     = Plant(
     PlantId("p1"),
@@ -200,7 +200,7 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(refs.archivedPlants.get(), Vector.empty)
 
   test("should preserve stable period IDs in dormancy responses"):
-    val day    = java.time.LocalDate.of(2026, 1, 1)
+    val day    = LocalDate.of(2026, 1, 1)
     val period = DormancyPeriod(DormancyPeriodId("winter"), day, maybeEndedAt = None)
     val server = buildPlantApi(
       dormancyRead = GetDormancyHistoryResult.Read(Vector(period)),
@@ -220,13 +220,13 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
   test("should report dormancy read and edit failures"):
     val offline = RuntimeException("offline")
     val cases   = List(
-      (GetDormancyHistoryResult.PlantMissing, EditDormancyResult.PlantMissing, StatusCode.NotFound),
-      (GetDormancyHistoryResult.ReadFailed(offline), EditDormancyResult.EditFailed(offline), StatusCode.InternalServerError)
+      (read = GetDormancyHistoryResult.PlantMissing, edit = EditDormancyResult.PlantMissing, status = StatusCode.NotFound),
+      (read = GetDormancyHistoryResult.ReadFailed(offline), edit = EditDormancyResult.EditFailed(offline), status = StatusCode.InternalServerError)
     )
-    cases.foreach: (read, edit, status) =>
-      val server = buildPlantApi(dormancyRead = read, dormancyEdit = edit)
-      assertEquals(get("/plants/p1/dormancy", server).code, status)
-      assertEquals(patchDormancy("""{"kind":"start"}""", server).code, status)
+    cases.foreach: row =>
+      val server = buildPlantApi(dormancyRead = row.read, dormancyEdit = row.edit)
+      assertEquals(get("/plants/p1/dormancy", server).code, row.status)
+      assertEquals(patchDormancy("""{"kind":"start"}""", server).code, row.status)
 
   test("should report an archived plant separately from invalid dormancy dates"):
     val server = buildPlantApi(dormancyEdit = EditDormancyResult.PlantArchived)

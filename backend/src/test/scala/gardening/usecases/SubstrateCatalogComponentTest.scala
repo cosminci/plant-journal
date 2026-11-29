@@ -14,12 +14,12 @@ import scala.util.chaining.scalaUtilChainingOps
 
 class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
 
-  private val componentId   = SubstrateComponentId(UUID.fromString("10000000-0000-4000-8000-000000000001"))
+  private val componentId   = SubstrateComponentId(buildUuid(31))
   private val componentData = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
   private val component     = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
   private val archived      = component.copy(status = SubstrateComponentStatus.Archived)
 
-  private val mixId     = UUID.fromString("20000000-0000-4000-8000-000000000001")
+  private val mixId     = buildUuid(41)
   private val substrate = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
   private val mixName   = SubstrateMixName("Cactus mix")
   private val mixNotes  = SubstrateMixNotes("Free-draining").some
@@ -141,7 +141,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(addResult, AddSubstrateMixResult.AddFailed(failure))
 
-  test("should hydrate display names from the store at startup and surface read failures"):
+  test("should publish display names after reading the catalog"):
     val refs    = Refs()
     val catalog = buildCatalog(refs)
 

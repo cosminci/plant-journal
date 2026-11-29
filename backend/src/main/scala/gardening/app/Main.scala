@@ -19,6 +19,8 @@ import java.nio.file.Paths
 import scala.util.Using
 import scala.util.chaining.scalaUtilChainingOps
 
+// Process entry point and server lifecycle wiring.
+// $COVERAGE-OFF$
 object Main:
 
   def main(args: Array[String]): Unit =
@@ -59,3 +61,4 @@ object Main:
 
     serverResult.left.foreach(log.error("startup", _))
     if serverResult.isLeft then sys.exit(1)
+// $COVERAGE-ON$

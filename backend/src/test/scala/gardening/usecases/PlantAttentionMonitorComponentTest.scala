@@ -5,19 +5,18 @@ import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
 import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
-import cats.syntax.eq.*
+import cats.data.NonEmptyList
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.{PlantAttentionStore, PlantAttentionMonitorMetricsApi}
+import gardening.ports.{DormancyStore, PlantAttentionStore, PlantAttentionMonitorMetricsApi}
 import gardening.capabilities.TestImplicits
 import io.github.iltotore.iron.autoRefine
 
 import language.experimental.captureChecking
 
-import java.time.Instant
-import java.util.UUID
+import java.time.{Instant, LocalDate}
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 import scala.concurrent.duration.*
 import scala.jdk.DurationConverters.*
@@ -29,10 +28,11 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     def setWateringCadence(plant: PlantId, cadence: FiniteDuration): Unit = ()
 
   private val referenceTime = Instant.parse("2026-01-01T00:00:00Z")
-  private val componentId   = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000001"))
+  private val componentId   = SubstrateComponentId(buildUuid(1))
   private val substrate     = Substrate.of(List(SubstratePart(componentId, 100))).toOption.getOrElse(fail("invalid substrate"))
   private val plant         =
-    Plant(PlantId("p1"), PlantDetails(Species("Ficus"), none, Location("Office"), substrate, PlantStatus.Active), java.time.Instant.EPOCH)
+    Plant(PlantId(buildUuid(1).toString), PlantDetails(Species("Ficus"), none, Location("Office"), substrate, PlantStatus.Active), Instant.EPOCH)
+  private val unbounded = WateringWindow(maybeFromInclusive = None, maybeUntilExclusive = None)
 
   test(s"should return ${WateringAttention.Unavailable} when a plant has fewer than five recorded waterings"):
     val measurementTime      = referenceTime
@@ -234,7 +234,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
 
   test("should exclude an archived plant after refreshing attention from active samples"):
     val wateringHistory = Vector.empty
-    val remainingPlant  = plant.copy(id = PlantId("still-active"))
+    val remainingPlant  = plant.copy(id = PlantId(buildUuid(2).toString))
     val initialSamples  = GetAttentionSamplesResult.Read(
       Vector(PlantAttentionSample(plant.id, wateringHistory), PlantAttentionSample(remainingPlant.id, wateringHistory))
     )
@@ -254,34 +254,47 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     assertEquals(refreshed, RefreshAttentionResult.Refreshed(expectedProjection))
     assertEquals(currentProjection, expectedProjection)
 
-  test("skips an open period and excludes both closed dormancy time and its waterings"):
+  test("should exclude the waterings in a closed dormancy period"):
     val end     = referenceTime.minusSeconds(86400)
     val start   = end.minusSeconds(86400)
-    val id      = DormancyPeriodId("winter")
-    val closed  = DormancyPeriod(id, java.time.LocalDate.of(2025, 12, 30), Some(java.time.LocalDate.of(2025, 12, 31)))
-    val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector(end, start, start.minusSeconds(1)))))
-    val refs    = Refs()
-    val awake   = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> Vector(closed)))
+    val id      = DormancyPeriodId(buildUuid(1).toString)
+    val closed  = DormancyPeriod(id, LocalDate.of(2025, 12, 30), Some(LocalDate.of(2025, 12, 31)))
+    val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector.empty)))
+    val windows = Map(
+      unbounded.copy(maybeFromInclusive = Some(end))    -> ReadWateringsResult.Read(Vector(end)),
+      unbounded.copy(maybeUntilExclusive = Some(start)) -> ReadWateringsResult.Read(Vector(start.minusSeconds(1)))
+    )
+    val refs  = Refs()
+    val awake = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> Vector(closed)), windowResults = windows)
+
     assertEquals(awake.current.plants.map(_.watering), Vector(WateringAttention.Unavailable(2, Some(86400.seconds))))
     assertEquals(refs.getAttentionSamplesRequests.get(), Vector(20, 19))
-    val open = buildMonitor(getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> Vector(closed.copy(maybeEndedAt = None))))
-    assertEquals(open.current.plants, Vector.empty)
+
+  test("should omit a plant while its dormancy period is open"):
+    val open    = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), LocalDate.of(2025, 12, 30), maybeEndedAt = None)
+    val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector.empty)))
+    val refs    = Refs()
+
+    val monitor = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> Vector(open)))
+
+    assertEquals(monitor.current.plants, Vector.empty)
+    assertEquals(refs.getAttentionSamplesRequests.get(), Vector.empty)
 
   test("should fail construction when the initial projection cannot be materialized"):
     val failure           = RuntimeException("store down")
     val samplesReadFailed = GetAttentionSamplesResult.ReadFailed(failure)
 
     val result =
-      startMonitor(Refs(), () => referenceTime, Vector(samplesReadFailed), periods = Map.empty, wateringReadError = None, dormancyReadFailure = None)
+      startMonitor(Refs(), () => referenceTime, Vector(samplesReadFailed), _ => ListDormancyPeriodsResult.Read(Vector.empty), Map.empty)
 
     assertEquals(result, StartAttentionResult.StartFailed(failure))
 
-  test("preserves the last projection if an eligible watering window cannot be read"):
+  test("should preserve the last projection if an eligible watering window cannot be read"):
     val failure  = RuntimeException("watering read failed")
     val readings = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector.empty)))
     val monitor  = buildMonitor(
       getAttentionSamplesResults = Vector(GetAttentionSamplesResult.Read(Vector.empty), readings),
-      wateringReadError = Some(failure)
+      windowResults = Map(unbounded -> ReadWateringsResult.ReadFailed(failure))
     )
     val previous = monitor.current
     assertEquals(monitor.refreshAll(), RefreshAttentionResult.RefreshFailed(failure))
@@ -292,7 +305,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val readings = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector.empty)))
     val monitor  = buildMonitor(
       getAttentionSamplesResults = Vector(GetAttentionSamplesResult.Read(Vector.empty), readings),
-      dormancyReadFailure = Some(failure)
+      readDormancy = _ => ListDormancyPeriodsResult.ReadFailed(failure)
     )
     val previous = monitor.current
 
@@ -301,28 +314,23 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     assertEquals(result, RefreshAttentionResult.RefreshFailed(failure))
     assertEquals(monitor.current, previous)
 
-  test("skips the gap between touching periods and subtracts both periods from cadence"):
+  test("should subtract touching dormancy periods from watering cadence"):
     val end     = referenceTime.minusSeconds(86400)
     val middle  = end.minusSeconds(86400)
     val old     = middle.minusSeconds(86420)
-    val endDay  = java.time.LocalDate.of(2025, 12, 31)
+    val endDay  = LocalDate.of(2025, 12, 31)
     val periods = Vector(
-      DormancyPeriod(DormancyPeriodId("first"), endDay.minusDays(2), Some(endDay.minusDays(1))),
-      DormancyPeriod(DormancyPeriodId("second"), endDay.minusDays(1), Some(endDay))
+      DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), endDay.minusDays(2), Some(endDay.minusDays(1))),
+      DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), endDay.minusDays(1), Some(endDay))
     )
-    val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(
-      plant.id,
-      Vector(
-        end.plusSeconds(20),
-        end.plusSeconds(10),
-        end,
-        middle,
-        old,
-        old.minusSeconds(10)
-      )
-    )))
+    val samples = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(plant.id, Vector.empty)))
+    val windows = Map(
+      unbounded.copy(maybeFromInclusive = Some(end)) -> ReadWateringsResult.Read(Vector(end.plusSeconds(20), end.plusSeconds(10), end)),
+      unbounded.copy(maybeUntilExclusive = Some(middle.minusSeconds(86400))) -> ReadWateringsResult.Read(Vector(old, old.minusSeconds(10)))
+    )
     val refs    = Refs()
-    val monitor = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> periods))
+    val monitor = buildMonitor(refs, getAttentionSamplesResults = Vector(samples), periods = Map(plant.id -> periods), windowResults = windows)
+
     assertEquals(refs.getAttentionSamplesRequests.get(), Vector(20, 17))
     assertEquals(monitor.current.plants.map(_.watering), Vector(WateringAttention.Overdue(5, 12500.millis, 86380.seconds)))
 
@@ -347,10 +355,11 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       now: () => Instant = () => referenceTime,
       getAttentionSamplesResults: Vector[GetAttentionSamplesResult] = Vector(GetAttentionSamplesResult.Read(Vector.empty)),
       periods: Map[PlantId, Vector[DormancyPeriod]] = Map.empty,
-      wateringReadError: Option[Throwable] = None,
-      dormancyReadFailure: Option[Throwable] = None
+      windowResults: Map[WateringWindow, ReadWateringsResult] = Map.empty,
+      readDormancy: PlantId => ListDormancyPeriodsResult = _ => ListDormancyPeriodsResult.Read(Vector.empty)
   ) =
-    startMonitor(refs, now, getAttentionSamplesResults, periods, wateringReadError, dormancyReadFailure) match
+    val listPeriods = (id: PlantId) => periods.get(id).fold(readDormancy(id))(ListDormancyPeriodsResult.Read.apply)
+    startMonitor(refs, now, getAttentionSamplesResults, listPeriods, windowResults) match
       case StartAttentionResult.Started(monitor)    => monitor
       case StartAttentionResult.StartFailed(reason) => fail(s"expected attention monitor to start: $reason")
 
@@ -358,9 +367,8 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       refs: Refs,
       now: () => Instant,
       getAttentionSamplesResults: Vector[GetAttentionSamplesResult],
-      periods: Map[PlantId, Vector[DormancyPeriod]],
-      wateringReadError: Option[Throwable],
-      dormancyReadFailure: Option[Throwable]
+      readDormancy: PlantId => ListDormancyPeriodsResult,
+      windowResults: Map[WateringWindow, ReadWateringsResult]
   ) =
     val readIndex = AtomicInteger()
     val samples   = AtomicReference(Vector.empty[PlantAttentionSample])
@@ -375,15 +383,13 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
             ListAttentionPlantsResult.Read(found.map(sample => AttentionPlant(sample.plantId, Instant.EPOCH)))
           case GetAttentionSamplesResult.ReadFailed(reason) => ListAttentionPlantsResult.ReadFailed(reason)
       override def readWaterings(plant: PlantId, window: WateringWindow, limit: WateringSampleSize): ReadWateringsResult =
-        val _     = refs.getAttentionSamplesRequests.updateAndGet(_ :+ limit)
-        val dates = samples.get().find(_.plantId.value === plant.value).toVector.flatMap(_.wateringDates).filter(date =>
-          window.maybeFromInclusive.forall(from => !date.isBefore(from)) &&
-            window.maybeUntilExclusive.forall(date.isBefore)
-        ).take(limit)
-        wateringReadError.fold(ReadWateringsResult.Read(dates))(ReadWateringsResult.ReadFailed.apply)
-    val dormancy = new gardening.ports.DormancyStore:
-      def listPeriods(plant: PlantId): ListDormancyPeriodsResult =
-        dormancyReadFailure.fold(ListDormancyPeriodsResult.Read(periods.getOrElse(plant, Vector.empty)))(ListDormancyPeriodsResult.ReadFailed.apply)
-      def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult                           = fail("unexpected write")
-      def updatePeriods(plant: PlantId, updates: cats.data.NonEmptyList[DormancyPeriod]): WriteDormancyResult = fail("unexpected write")
+        val _ = refs.getAttentionSamplesRequests.updateAndGet(_ :+ limit)
+        windowResults.get(window).getOrElse:
+          assertEquals(window, unbounded)
+          val dates = samples.get().find(_.plantId.equals(plant)).toVector.flatMap(_.wateringDates)
+          ReadWateringsResult.Read(dates)
+    val dormancy = new DormancyStore:
+      def listPeriods(plant: PlantId): ListDormancyPeriodsResult                                    = readDormancy(plant)
+      def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult                 = fail("unexpected write")
+      def updatePeriods(plant: PlantId, updates: NonEmptyList[DormancyPeriod]): WriteDormancyResult = fail("unexpected write")
     PlantAttentionMonitor.make(PlantAttentionMonitor.Settings(minSampleCount, historySize, overdueGracePeriod))(using store, dormancy, () => now())

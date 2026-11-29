@@ -19,7 +19,7 @@ import language.experimental.captureChecking
 
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.TimeUnit.{MILLISECONDS, SECONDS}
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 import java.util.concurrent.CountDownLatch
 import scala.util.chaining.scalaUtilChainingOps
@@ -34,19 +34,19 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     def incrementPesticide(pesticide: PesticideId): Unit                   = ()
 
   private val date       = Instant.parse("2026-01-01T00:00:00Z")
-  private val perliteId  = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000003"))
-  private val pineBarkId = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000004"))
-  private val sand3to5Id = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000005"))
-  private val lecaId     = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000007"))
-  private val vertabId   = PesticideId(UUID.fromString("00000000-0000-4000-8001-000000000003"))
-  private val neemOilId  = PesticideId(UUID.fromString("00000000-0000-4000-8001-000000000007"))
+  private val perliteId  = SubstrateComponentId(buildUuid(3))
+  private val pineBarkId = SubstrateComponentId(buildUuid(4))
+  private val sand3to5Id = SubstrateComponentId(buildUuid(5))
+  private val lecaId     = SubstrateComponentId(buildUuid(7))
+  private val vertabId   = PesticideId(buildUuid(13))
+  private val neemOilId  = PesticideId(buildUuid(17))
 
   private def substrateOf(parts: SubstratePart*) = Substrate.of(parts.toList).getOrElse(fail("invalid test substrate"))
 
   private val substrate = substrateOf(SubstratePart(perliteId, share = 100))
 
   private val plant = Plant(
-    id = PlantId("p1"),
+    id = PlantId(buildUuid(1).toString),
     details = PlantDetails(
       species = Species("Ficus lyrata"),
       maybeNickname = Nickname("Fern").some,
@@ -54,7 +54,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       substrate = substrate,
       status = PlantStatus.Active
     ),
-    registeredAt = java.time.Instant.EPOCH
+    registeredAt = Instant.EPOCH
   )
 
   private val care = OperationDetails.Care(
@@ -67,7 +67,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
   private val repot         = OperationDetails.Repot(substrate, maybeNote = Note("repotted").some)
   private val pesticideCare = care.copy(actions = Set(ActionType.Pesticide))
 
-  private val operation        = Operation(OperationId("o1"), PlantId("p1"), date, care)
+  private val operation        = Operation(OperationId(buildUuid(11).toString), PlantId(buildUuid(1).toString), date, care)
   private val firstPage        = OperationWindow(offset = 0, size = 3)
   private val seededComponents = Vector(perliteId, pineBarkId, sand3to5Id, lecaId)
     .map(id => SubstrateComponent(id, SubstrateComponentData(SubstrateComponentName(id.value.toString), none), SubstrateComponentStatus.Active))
@@ -82,7 +82,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(result, getOperationsResult)
     assertEquals(failedResult, GetOperationsResult.ReadFailed(readFailure))
-    assertEquals(refs.requestedOperationWindows.get(), Vector(PlantId("p1") -> firstPage))
+    assertEquals(refs.requestedOperationWindows.get(), Vector(PlantId(buildUuid(1).toString) -> firstPage))
 
   test("should read an ordered recorded date range independently of operation pages"):
     val firstRecorded = date
@@ -234,8 +234,11 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val refs         = Refs()
     val selectedDate = date.plusSeconds(120)
 
-    assertEquals(buildLedger(refs).logOperation(PlantId("p1"), selectedDate, care), LogOperationResult.Logged(OperationId(buildUuid(1).toString)))
-    assertEquals(refs.recordedOperations.get(), Vector(Operation(OperationId(buildUuid(1).toString), PlantId("p1"), selectedDate, care)))
+    val result = buildLedger(refs).logOperation(plant.id, selectedDate, care)
+
+    val id = OperationId(buildUuid(1).toString)
+    assertEquals(result, LogOperationResult.Logged(id))
+    assertEquals(refs.recordedOperations.get(), Vector(Operation(id, plant.id, selectedDate, care)))
 
   test("should reject new care and repot for an archived plant without recording history"):
     val archivedPlant  = plant.copy(details = plant.details.copy(status = PlantStatus.Archived))
@@ -302,7 +305,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val readFailure            = RuntimeException("store down")
     val latestRepotFailure     = RuntimeException("latest repot unavailable")
     val removeFailure          = RuntimeException("remove failed")
-    val existingRepot          = Operation(OperationId("o1"), plant.id, date, repot)
+    val existingRepot          = Operation(OperationId(buildUuid(11).toString), plant.id, date, repot)
     val getExistingRepotResult = GetOperationResult.Read(existingRepot)
     val getLatestRepotFailure  = GetLatestRepotResult.ReadFailed(latestRepotFailure)
     val getOperationReadResult = GetOperationResult.Read(operation)
@@ -373,8 +376,8 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.updatedOperations.get(), Vector.empty)
 
   test("should finish concurrent operation logs one at a time"):
-    val firstOperation  = Operation(OperationId(buildUuid(1).toString), PlantId("p1"), date, care)
-    val secondOperation = Operation(OperationId(buildUuid(2).toString), PlantId("p1"), date.plusNanos(1), care)
+    val firstOperation  = Operation(OperationId(buildUuid(1).toString), PlantId(buildUuid(1).toString), date, care)
+    val secondOperation = Operation(OperationId(buildUuid(2).toString), PlantId(buildUuid(1).toString), date.plusNanos(1), care)
     val firstIdCall     = CountDownLatch(1)
     val releaseFirst    = CountDownLatch(1)
     val secondIdCall    = CountDownLatch(1)
@@ -393,10 +396,10 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val ledger = buildLedger(refs, nextId = () => idGen.nextId())
 
     val firstThread = Thread.ofVirtual().start: () =>
-      val _ = ledger.logOperation(PlantId("p1"), date, care)
-    assert(firstIdCall.await(1, java.util.concurrent.TimeUnit.SECONDS))
+      val _ = ledger.logOperation(PlantId(buildUuid(1).toString), date, care)
+    assert(firstIdCall.await(1, SECONDS))
     val secondThread = Thread.ofVirtual().start: () =>
-      val _ = ledger.logOperation(PlantId("p1"), date.plusNanos(1), care)
+      val _ = ledger.logOperation(PlantId(buildUuid(1).toString), date.plusNanos(1), care)
     val overtook = secondIdCall.await(100, MILLISECONDS)
     releaseFirst.countDown()
     firstThread.join()
@@ -406,7 +409,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.recordedOperations.get(), Vector(firstOperation, secondOperation))
 
   test("should delete a non-latest repot"):
-    val olderRepot           = Operation(OperationId("o1"), plant.id, date, repot)
+    val olderRepot           = Operation(OperationId(buildUuid(11).toString), plant.id, date, repot)
     val newerRepot           = Operation(OperationId("o2"), plant.id, date.plusSeconds(60), repot)
     val getOperationResult   = GetOperationResult.Read(olderRepot)
     val getLatestRepotResult = GetLatestRepotResult.Found(newerRepot)
@@ -418,7 +421,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.removedOperations.get(), Vector(olderRepot.id))
 
   test("should reject deleting a plant's latest repot"):
-    val onlyRepot            = Operation(OperationId("o1"), plant.id, date, repot)
+    val onlyRepot            = Operation(OperationId(buildUuid(11).toString), plant.id, date, repot)
     val getOperationResult   = GetOperationResult.Read(onlyRepot)
     val getLatestRepotResult = GetLatestRepotResult.Found(onlyRepot)
     val refs                 = Refs()
@@ -429,7 +432,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.removedOperations.get(), Vector.empty)
 
   test("should allow deleting a repot when its plant has no latest repot on record"):
-    val orphanRepot        = Operation(OperationId("o1"), plant.id, date, repot)
+    val orphanRepot        = Operation(OperationId(buildUuid(11).toString), plant.id, date, repot)
     val getOperationResult = GetOperationResult.Read(orphanRepot)
     val refs               = Refs()
 

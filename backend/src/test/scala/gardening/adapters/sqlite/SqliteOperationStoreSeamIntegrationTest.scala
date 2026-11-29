@@ -1,5 +1,6 @@
 package gardening.adapters.sqlite
 
+import gardening.TestIds.buildUuid
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult}
 import gardening.ports.PlantStore.{GetPlantResult, UpdatePlantResult}
 import cats.syntax.option.*
@@ -7,12 +8,13 @@ import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
 import gardening.ports.{OperationStore, PlantStore}
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly, perliteId, seedPlant}
+import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import com.augustnagro.magnum.Transactor
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway
 
+import java.sql.SQLException
 import java.time.Instant
 import java.util.UUID
 import javax.sql.DataSource
@@ -20,11 +22,13 @@ import scala.util.Using
 
 class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
 
+  private val perliteId = SubstrateComponentId(buildUuid(3))
+
   private val date       = Instant.parse("2026-01-01T00:00:00Z")
-  private val sand3to5Id = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000005"))
-  private val lecaId     = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000007"))
-  private val vertabId   = PesticideId(UUID.fromString("00000000-0000-4000-8001-000000000003"))
-  private val neemOilId  = PesticideId(UUID.fromString("00000000-0000-4000-8001-000000000007"))
+  private val sand3to5Id = SubstrateComponentId(buildUuid(5))
+  private val lecaId     = SubstrateComponentId(buildUuid(7))
+  private val vertabId   = PesticideId(buildUuid(13))
+  private val neemOilId  = PesticideId(buildUuid(17))
   private val fullWindow = OperationWindow(offset = 0, size = 10)
 
   private val perliteSubstrate    = Substrate.of(List(SubstratePart(perliteId, share = 100))).getOrElse(fail("invalid perlite substrate"))
@@ -146,7 +150,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
 
       val logged   = operationStore.addOperation(single, maybePlantSubstrate = None)
       val archived =
-        plantStore.updatePlant(Plant(single.plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), SqliteHelpers.registeredAt))
+        plantStore.updatePlant(Plant(single.plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), Instant.EPOCH))
       val actual = operationStore.getOperationDateRange(single.plantId)
 
       assertEquals(logged, AddOperationResult.Logged(single.id))
@@ -247,9 +251,9 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       def insertOperation(id: String, at: String, kind: String, payload: String): Unit =
         execute(dataSource, insertQuery, id, "p1", at, kind, payload)
 
-      val unknownKind           = intercept[java.sql.SQLException](insertOperation("unknown-kind", recordedAt, "Unknown", "{}"))
-      val malformedCarePayload  = intercept[java.sql.SQLException](insertOperation("malformed-payload", recordedAt, "Care", "not-json"))
-      val malformedRepotPayload = intercept[java.sql.SQLException](insertOperation("malformed-repot", repotAt, "Repot", "not-json"))
+      val unknownKind           = intercept[SQLException](insertOperation("unknown-kind", recordedAt, "Unknown", "{}"))
+      val malformedCarePayload  = intercept[SQLException](insertOperation("malformed-payload", recordedAt, "Care", "not-json"))
+      val malformedRepotPayload = intercept[SQLException](insertOperation("malformed-repot", repotAt, "Repot", "not-json"))
 
       assert(unknownKind.getMessage.contains("CHECK constraint failed"))
       assert(malformedCarePayload.getMessage.contains("CHECK constraint failed"))
@@ -522,3 +526,14 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
         finally result.close()
       finally statement.close()
     finally connection.close()
+
+  private def seedPlant(source: DataSource, id: String, status: PlantStatus = PlantStatus.Active): Unit =
+    val substrate = s"""[{"component":"${perliteId.value}","share":100}]"""
+    execute(
+      source,
+      "insert into plant (id, species, location, status, substrate, registered_at) values (?, 'Ficus lyrata', 'Balcony', ?, ?, ?)",
+      id,
+      status.toString,
+      substrate,
+      sqliteInstant.format(Instant.EPOCH)
+    )

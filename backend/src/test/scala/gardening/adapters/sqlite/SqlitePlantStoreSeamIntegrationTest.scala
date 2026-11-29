@@ -1,5 +1,6 @@
 package gardening.adapters.sqlite
 
+import gardening.TestIds.buildUuid
 import gardening.ports.OperationStore.{GetOperationsResult, AddOperationResult}
 import gardening.ports.PlantAttentionStore.ListAttentionPlantsResult
 import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
@@ -8,12 +9,13 @@ import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
 import gardening.ports.{PlantStore, PlantAttentionStore, OperationStore}
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly, perliteId, seedPlant}
+import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import com.augustnagro.magnum.Transactor
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway
 
+import java.sql.Types
 import java.time.Instant
 import java.util.UUID
 import javax.sql.DataSource
@@ -21,8 +23,10 @@ import scala.util.Using
 
 class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
 
+  private val perliteId = SubstrateComponentId(buildUuid(3))
+
   private val date       = Instant.parse("2026-01-01T00:00:00Z")
-  private val lecaId     = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000007"))
+  private val lecaId     = SubstrateComponentId(buildUuid(7))
   private val fullWindow = OperationWindow(offset = 0, size = 10)
 
   private val perliteSubstrate    = Substrate.of(List(SubstratePart(perliteId, share = 100))).getOrElse(fail("invalid perlite substrate"))
@@ -34,7 +38,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
     Using.resource(storeResource): resource =>
       val plantStore     = resource.plantStore
       val operationStore = resource.operationStore
-      val created        = Plant(PlantId("new"), defaultPlantDetails, java.time.Instant.EPOCH)
+      val created        = Plant(PlantId("new"), defaultPlantDetails, Instant.EPOCH)
 
       val result     = plantStore.addPlant(created)
       val plants     = plantStore.getPlants(PlantStatus.Active)
@@ -55,7 +59,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val found   = plantStore.getPlant(PlantId("p1"))
       val missing = plantStore.getPlant(PlantId("missing"))
 
-      assertEquals(found, GetPlantResult.Read(Plant(PlantId("p1"), expectedDetails, java.time.Instant.EPOCH)))
+      assertEquals(found, GetPlantResult.Read(Plant(PlantId("p1"), expectedDetails, Instant.EPOCH)))
       assertEquals(missing, GetPlantResult.RecordMissing)
 
   test("should list plants by status without decoding records in the other view"):
@@ -65,8 +69,8 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "active")
       seedPlant(dataSource, id = "archived", status = PlantStatus.Archived)
 
-      val activePlant   = Plant(PlantId("active"), defaultPlantDetails, java.time.Instant.EPOCH)
-      val archivedPlant = Plant(PlantId("archived"), defaultPlantDetails.copy(status = PlantStatus.Archived), java.time.Instant.EPOCH)
+      val activePlant   = Plant(PlantId("active"), defaultPlantDetails, Instant.EPOCH)
+      val archivedPlant = Plant(PlantId("archived"), defaultPlantDetails.copy(status = PlantStatus.Archived), Instant.EPOCH)
 
       val activeBefore   = plantStore.getPlants(PlantStatus.Active)
       val archivedBefore = plantStore.getPlants(PlantStatus.Archived)
@@ -102,7 +106,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val plantResult = plantStore.getPlants(PlantStatus.Active)
 
       assertEquals(countResult, ArchivedCountResult.Counted(1L))
-      assertEquals(plantResult, GetPlantsResult.Read(Vector(Plant(PlantId("active"), defaultPlantDetails, java.time.Instant.EPOCH))))
+      assertEquals(plantResult, GetPlantsResult.Read(Vector(Plant(PlantId("active"), defaultPlantDetails, Instant.EPOCH))))
 
   test("should persist an active plant's archived status and retain readable operation history"):
     Using.resource(storeResource): resource =>
@@ -114,10 +118,10 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val operationStore = resource.operationStore
       val firstLog       = operationStore.addOperation(operation, maybePlantSubstrate = None)
 
-      val archivedPlant = Plant(plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), java.time.Instant.EPOCH)
+      val archivedPlant = Plant(plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), Instant.EPOCH)
       val archived      = plantStore.updatePlant(archivedPlant)
       val missing       = plantStore.updatePlant(archivedPlant.copy(id = PlantId("unknown")))
-      val staleUpdate   = plantStore.updatePlant(Plant(plantId, defaultPlantDetails, java.time.Instant.EPOCH))
+      val staleUpdate   = plantStore.updatePlant(Plant(plantId, defaultPlantDetails, Instant.EPOCH))
       val archivedCount = plantStore.getArchivedCount
       val history       = operationStore.getOperations(plantId, fullWindow)
       val activePlants  = plantStore.getPlants(PlantStatus.Active)
@@ -153,7 +157,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val updatedNickname  = Nickname("Monty").some
       val updatedDetails   =
         PlantDetails(Species("Monstera deliciosa"), updatedNickname, Location("Living room"), updatedSubstrate, PlantStatus.Active)
-      val updatedPlant = Plant(PlantId("p1"), updatedDetails, java.time.Instant.EPOCH)
+      val updatedPlant = Plant(PlantId("p1"), updatedDetails, Instant.EPOCH)
 
       val plantStore = resource.plantStore
       val updated    = plantStore.updatePlant(updatedPlant)
@@ -168,7 +172,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
     Using.resource(storeResource): resource =>
       val dataSource = resource.dataSource
       seedPlant(dataSource, id = "p1", status = PlantStatus.Archived)
-      val activePlant   = Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)
+      val activePlant   = Plant(PlantId("p1"), defaultPlantDetails, Instant.EPOCH)
       val archivedPlant = activePlant.copy(details = activePlant.details.copy(substrate = lecaSubstrate, status = PlantStatus.Archived))
 
       val plantStore     = resource.plantStore
@@ -190,14 +194,14 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       seedPlant(dataSource, id = "p1")
       val readOnlyStore = SqlitePlantStore.make(Transactor(dataSource, connectionConfig = makeReadOnly))
 
-      readOnlyStore.updatePlant(Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)) match
+      readOnlyStore.updatePlant(Plant(PlantId("p1"), defaultPlantDetails, Instant.EPOCH)) match
         case UpdatePlantResult.UpdateFailed(_) => ()
         case other                             => fail(s"expected UpdateFailed, got $other")
 
   test("should return read failures for plants, attention samples, and archived count when the schema is unavailable"):
     Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
       val plantStore = SqlitePlantStore.make(connection.transactor)
-      plantStore.addPlant(Plant(PlantId("new"), defaultPlantDetails, java.time.Instant.EPOCH)) match
+      plantStore.addPlant(Plant(PlantId("new"), defaultPlantDetails, Instant.EPOCH)) match
         case AddPlantResult.AddFailed(_) => ()
         case other                       => fail(s"expected AddFailed, got $other")
       plantStore.getPlant(PlantId("p1")) match
@@ -225,3 +229,27 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
     val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, SqlitePlantStore.make(connection.transactor), SqliteOperationStore.make(connection.transactor))
+
+  private def seedPlant(
+      dataSource: DataSource,
+      id: String,
+      maybeNickname: Option[String] = None,
+      status: PlantStatus = PlantStatus.Active,
+      substrate: List[(SubstrateComponentId, Int)] = List(perliteId -> 100)
+  ): Unit =
+    val connection = dataSource.getConnection()
+    try
+      val statement = connection.prepareStatement(
+        "insert into plant (id, species, nickname, location, status, substrate, registered_at) values (?, ?, ?, ?, ?, ?, ?)"
+      )
+      statement.setString(1, id)
+      statement.setString(2, "Ficus lyrata")
+      maybeNickname.fold(statement.setNull(3, Types.VARCHAR))(nickname => statement.setString(3, nickname))
+      statement.setString(4, "Balcony")
+      statement.setString(5, status.toString)
+      val substrateJson = substrate.map((component, share) => s"""{"component":"${component.value}","share":$share}""").mkString("[", ",", "]")
+      statement.setString(6, substrateJson)
+      statement.setString(7, sqliteInstant.format(Instant.EPOCH))
+      val _ = statement.executeUpdate()
+      statement.close()
+    finally connection.close()

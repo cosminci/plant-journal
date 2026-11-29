@@ -4,13 +4,7 @@ import munit.FunSuite
 
 import java.nio.file.Files
 import java.util.UUID
-import scala.util.{Try, Using}
-
-extension [A](result: Try[A])
-  // A failure here is a test assertion failing inside a Using.Manager block; letting it surface
-  // as the test's own exception is exactly the desired behavior.
-  @SuppressWarnings(Array("org.wartremover.warts.TryPartial"))
-  private[sqlite] def orFail: A = result.get
+import scala.util.Using
 
 class SqliteSeamIntegrationTest extends FunSuite:
 
@@ -29,7 +23,7 @@ class SqliteSeamIntegrationTest extends FunSuite:
 
       assert(result.next())
       assertEquals(result.getString("value"), "watered")
-    }.orFail
+    }.fold(reason => fail("SQLite resource block failed", reason), identity)
 
   test("should retain a file-backed database after its resource is reopened"):
     val databasePath = Files.createTempFile("gardening-sqlite-suite", ".sqlite")
@@ -47,7 +41,7 @@ class SqliteSeamIntegrationTest extends FunSuite:
 
         assert(result.next())
         assertEquals(result.getString("value"), "repotted")
-      }.orFail
+      }.fold(reason => fail("SQLite resource block failed", reason), identity)
     finally Files.delete(databasePath)
 
   private def buildSqlite = Sqlite.make(SqliteHelpers.lockTimeout)

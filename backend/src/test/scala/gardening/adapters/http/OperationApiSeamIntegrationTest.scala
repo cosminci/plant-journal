@@ -1,5 +1,6 @@
 package gardening.adapters.http
 
+import gardening.TestIds.buildUuid
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationsResult, EditOperationResult, InvalidOperationReferences}
 import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.option.*
@@ -15,16 +16,15 @@ import sttp.shared.Identity
 import sttp.tapir.server.stub.TapirStubInterpreter
 
 import java.time.Instant
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.*
 
 class OperationApiSeamIntegrationTest extends munit.FunSuite:
 
   private val date           = Instant.parse("2026-01-01T00:00:00Z")
-  private val perliteId      = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000003"))
-  private val pesticideId    = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000002"))
-  private val otherPesticide = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000001"))
+  private val perliteId      = SubstrateComponentId(buildUuid(3))
+  private val pesticideId    = PesticideId(buildUuid(32))
+  private val otherPesticide = PesticideId(buildUuid(31))
   private val substrate      = Substrate.of(List(SubstratePart(perliteId, 100))).getOrElse(fail("invalid substrate"))
   private val plantId        = PlantId("p1")
   private val care           = OperationDetails.Care(Set(ActionType.Watered, ActionType.Pruned), Set.empty, MoistureLevel.Wet, Note("dry").some)
@@ -33,12 +33,12 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
   private val repotOperation = Operation(OperationId("repot"), plantId, date.plusSeconds(1), repot)
   private val careRequest    = """{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}"""
   private val repotRequest   =
-    """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}"""
+    s"""{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":100}],"notes":"fresh"}"""
   private val loggedCareRequest = s"""{"plantId":"${plantId.value}","date":"$date","details":$careRequest}"""
   private val operationsJson    =
-    s"""{"operations":[{"id":"care","plantId":"p1","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["pruned","watered"],"pesticides":["${otherPesticide.value}","${pesticideId.value}"],"moisture":"wet","notes":"dry"}},{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}}],"hasNextPage":true}"""
+    s"""{"operations":[{"id":"care","plantId":"p1","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["pruned","watered"],"pesticides":["${otherPesticide.value}","${pesticideId.value}"],"moisture":"wet","notes":"dry"}},{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":100}],"notes":"fresh"}}],"hasNextPage":true}"""
   private val repotJson =
-    """{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}}"""
+    s"""{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":100}],"notes":"fresh"}}"""
   test("should return the requested plant's care history"):
     val refs        = Refs()
     val getOpResult = GetOperationsResult.Read(OperationPage(Vector(careOperation, repotOperation), hasNextPage = true))
@@ -133,9 +133,9 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
       """{"kind":"care","actions":["misted"],"pesticides":[],"moisture":"wet","notes":null}""",
       """{"kind":"care","actions":[],"pesticides":["not-a-uuid"],"moisture":"wet","notes":null}""",
       """{"kind":"repot","substrate":[],"notes":null}""",
-      """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":0}],"notes":null}""",
-      """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":50},{"componentId":"00000000-0000-4000-8000-000000000003","share":50}],"notes":null}""",
-      """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":60},{"componentId":"00000000-0000-4000-8000-000000000004","share":60}],"notes":null}""",
+      s"""{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":0}],"notes":null}""",
+      s"""{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":50},{"componentId":"${perliteId.value}","share":50}],"notes":null}""",
+      s"""{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":60},{"componentId":"${buildUuid(4)}","share":60}],"notes":null}""",
       """{"kind":"fertilize","actions":[],"pesticides":[],"moisture":"wet","notes":null}"""
     )
     val malformedDate = s"""{"plantId":"${plantId.value}","date":"tomorrow","details":$careRequest}"""

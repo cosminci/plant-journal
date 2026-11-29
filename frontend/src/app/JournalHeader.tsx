@@ -1,6 +1,7 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 import type { Component } from "solid-js";
 import type { FeedConnectionState } from "../domain/PlantAttention";
+import { addPlantControlId, gardenToggleControlId } from "./ControlIds";
 
 interface JournalHeaderProps {
   readonly loaded: boolean;
@@ -61,7 +62,7 @@ export const JournalHeader: Component<JournalHeaderProps> = (props) => {
       <div class="masthead__actions">
         <Show when={props.loaded}>
           <button
-            id="add-plant"
+            id={addPlantControlId}
             class="primary-action"
             type="button"
             onClick={() => {
@@ -83,7 +84,7 @@ export const JournalHeader: Component<JournalHeaderProps> = (props) => {
           />
           <div class="plant-views" role="group" aria-label="Plant views">
             <button
-              id="garden-toggle"
+              id={gardenToggleControlId}
               class="plant-views__button"
               type="button"
               aria-pressed={props.selected === "garden"}

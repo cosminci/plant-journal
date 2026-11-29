@@ -13,30 +13,31 @@ export const makeHttpPlantClient = (
   const client = createClient<paths>({ baseUrl: globalThis.location.origin, fetch });
 
   return {
-    async getDormancy(plantId) {
+    async getDormancy(plantId): Promise<Journal.GetDormancyResult> {
       try {
         const { data, error, response } = await client.GET("/plants/{plantId}/dormancy", {
           params: { path: { plantId } },
         });
         return data === undefined
-          ? { kind: "failed", reason: httpFailure(response.status, error) }
+          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
           : { kind: "read", periods: data.periods.map(toPeriod) };
       } catch (error) {
-        return { kind: "failed", reason: requestFailure(error) };
+        return { kind: "readFailed", reason: requestFailure(error) };
       }
     },
-    async editDormancy(plantId, edit) {
+    async editDormancy(plantId, edit): Promise<Journal.EditDormancyResult> {
       try {
         const { data, error, response } = await client.PATCH("/plants/{plantId}/dormancy", {
           params: { path: { plantId } },
-          body: edit,
+          body: toWireDormancyEdit(edit),
         });
         if (response.status === 422) return { kind: "invalid" };
+        if (response.status === 404) return { kind: "plantMissing" };
         return data === undefined
-          ? { kind: "failed", reason: httpFailure(response.status, error) }
-          : { kind: "read", periods: data.periods.map(toPeriod) };
+          ? { kind: "editFailed", reason: httpFailure(response.status, error) }
+          : { kind: "edited", periods: data.periods.map(toPeriod) };
       } catch (error) {
-        return { kind: "failed", reason: requestFailure(error) };
+        return { kind: "editFailed", reason: requestFailure(error) };
       }
     },
     async createPlant(details): Promise<Journal.CreatePlantResult> {
@@ -146,9 +147,23 @@ const toPlant = (value: Wire["Plant"]): Journal.Plant => ({
 });
 
 const toPeriod = (period: Wire["DormancyPeriod"]): Journal.DormancyPeriod => ({
-  id: period.id,
+  id: Journal.dormancyPeriodId(period.id),
   startedAt: Journal.calendarDate(period.startedAt),
   endedAt: period.endedAt === null ? null : Journal.calendarDate(period.endedAt),
 });
+
+const toWireDormancyEdit = (edit: Journal.DormancyEdit): Wire["DormancyPatchBody"] => {
+  switch (edit.kind) {
+    case "start":
+      return { kind: "start" };
+    case "end":
+      return { kind: "end" };
+    case "correctDates":
+      return {
+        kind: "correctDates",
+        periods: edit.periods.map(({ id, startedAt, endedAt }) => ({ id, startedAt, endedAt })),
+      };
+  }
+};
 
 const requestFailure = (error: unknown): Error => coerceToError(error, "plant request failed");

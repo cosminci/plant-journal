@@ -4,7 +4,7 @@ import solid from "eslint-plugin-solid/configs/typescript";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/**", "coverage/**", "node_modules/**", "*.config.ts", "*.config.js", "*.cjs"] },
+  { ignores: ["dist/**", "coverage/**", "node_modules/**"] },
   eslint.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
@@ -33,7 +33,25 @@ export default tseslint.config(
     },
   },
   {
+    ...tseslint.configs.disableTypeChecked,
+    files: ["*.config.js", "*.cjs"],
+    languageOptions: {
+      parserOptions: { projectService: false },
+      globals: {
+        module: "readonly",
+        require: "readonly",
+        process: "readonly",
+        __dirname: "readonly",
+      },
+    },
+    rules: {
+      ...tseslint.configs.disableTypeChecked.rules,
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}"],
     ...solid,
+    rules: { ...solid.rules, "solid/prefer-show": "error" },
   },
 );

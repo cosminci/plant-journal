@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
-import { archivePesticideControlId } from "./OperationControlIds";
+import { archivePesticideControlId } from "./ControlIds";
 
 interface PesticideArchiveConfirmationProps {
   readonly pesticide: Journal.Pesticide;

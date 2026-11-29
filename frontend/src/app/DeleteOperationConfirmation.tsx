@@ -2,7 +2,7 @@ import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
 import * as Labels from "./JournalLabels";
-import { deleteOperationControlId } from "./OperationControlIds";
+import { deleteOperationControlId } from "./ControlIds";
 
 interface DeleteOperationConfirmationProps {
   readonly operation: Journal.Operation;

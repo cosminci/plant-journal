@@ -3,7 +3,7 @@ import type { Component } from "solid-js";
 import type { SubstrateComponent, SubstrateComponentId } from "../domain/Journal";
 import { InfoControl } from "./InfoControl";
 import { substrateComponentLabel } from "./JournalLabels";
-import * as Controls from "./OperationControlIds";
+import * as Controls from "./ControlIds";
 
 export interface SubstratePartInput {
   readonly component: SubstrateComponentId;

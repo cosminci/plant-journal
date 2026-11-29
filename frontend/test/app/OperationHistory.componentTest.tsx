@@ -2,7 +2,7 @@ import * as Testing from "@solidjs/testing-library";
 import * as Vitest from "vitest";
 import { createSignal } from "solid-js";
 import { OperationHistory, type OperationHistoryChange } from "../../src/app/OperationHistory";
-import { editOperationControlId } from "../../src/app/OperationControlIds";
+import { editOperationControlId } from "../../src/app/ControlIds";
 import * as Journal from "../../src/domain/Journal";
 import { care, operationsPage } from "./JournalTestSupport";
 

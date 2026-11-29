@@ -2,6 +2,7 @@ type Brand<Value, Name extends string> = Value & { readonly __brand: Name };
 
 export type PlantId = Brand<string, "PlantId">;
 export type OperationId = Brand<string, "OperationId">;
+export type DormancyPeriodId = Brand<string, "DormancyPeriodId">;
 export type Species = Brand<string, "Species">;
 export type Nickname = Brand<string, "Nickname">;
 export type Location = Brand<string, "Location">;
@@ -38,6 +39,7 @@ const uuid = <Name extends string>(value: string): Brand<string, Name> => {
 
 export const plantId = (value: unknown): PlantId => nonBlank(value);
 export const operationId = (value: string): OperationId => nonBlank(value);
+export const dormancyPeriodId = (value: string): DormancyPeriodId => text(value);
 export const species = (value: string): Species => nonBlank(value);
 export const nickname = (value: string): Nickname => nonBlank(value);
 export const location = (value: string): Location => nonBlank(value);
@@ -186,23 +188,25 @@ export interface Plant {
 }
 
 export interface DormancyPeriod {
-  readonly id: string;
+  readonly id: DormancyPeriodId;
   readonly startedAt: CalendarDate;
   readonly endedAt: CalendarDate | null;
 }
 
-export const openDormancyPeriod = (periods: readonly DormancyPeriod[]) =>
-  periods.find((period) => period.endedAt === null);
-
 export type DormancyEdit =
   | { readonly kind: "start" }
   | { readonly kind: "end" }
-  | { readonly kind: "correctDates"; readonly periods: DormancyPeriod[] };
+  | { readonly kind: "correctDates"; readonly periods: readonly DormancyPeriod[] };
 
-export type DormancyResult =
+export type GetDormancyResult =
   | { readonly kind: "read"; readonly periods: readonly DormancyPeriod[] }
+  | { readonly kind: "readFailed"; readonly reason: Error };
+
+export type EditDormancyResult =
+  | { readonly kind: "edited"; readonly periods: readonly DormancyPeriod[] }
   | { readonly kind: "invalid" }
-  | { readonly kind: "failed"; readonly reason: Error };
+  | { readonly kind: "plantMissing" }
+  | { readonly kind: "editFailed"; readonly reason: Error };
 
 export type NewPlantDetails = Pick<
   PlantDetails,
@@ -286,10 +290,6 @@ export type OperationDates =
   | { readonly kind: "empty" }
   | { readonly kind: "recorded"; readonly first: Instant; readonly last: Instant };
 
-export type GetAttentionResult =
-  | { readonly kind: "read"; readonly projection: AttentionProjection }
-  | { readonly kind: "readFailed"; readonly reason: Error };
-
 export type GetPlantsResult =
   | { readonly kind: "read"; readonly plants: readonly Plant[] }
   | { readonly kind: "readFailed"; readonly reason: Error };
@@ -350,11 +350,6 @@ export type CatalogReadResult<A> =
 export type CatalogAddResult<A> =
   | { readonly kind: "added"; readonly entry: A }
   | { readonly kind: "addFailed"; readonly reason: Error };
-
-export type CatalogEditResult<A> =
-  | { readonly kind: "edited"; readonly entry: A }
-  | { readonly kind: "recordMissing" }
-  | { readonly kind: "editFailed"; readonly reason: Error };
 
 export type SubstrateComponentEditResult =
   | { readonly kind: "edited"; readonly entry: SubstrateComponent }

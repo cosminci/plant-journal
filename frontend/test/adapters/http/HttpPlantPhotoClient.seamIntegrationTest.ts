@@ -73,7 +73,10 @@ describe("HttpPlantPhotoClient", () => {
       size: Journal.positiveInt(12),
     });
 
-    expect(httpResult).toMatchObject({ kind: "readFailed" });
+    expect(httpResult).toEqual({
+      kind: "readFailed",
+      reason: Object.assign(new Error("server error"), { status: 500 }),
+    });
     expect(networkResult).toEqual({ kind: "readFailed", reason });
   });
 
@@ -153,7 +156,10 @@ describe("HttpPlantPhotoClient", () => {
     expect(plantMissing).toEqual({ kind: "plantMissing" });
     expect(tooLarge).toEqual({ kind: "tooLarge" });
     expect(unsupported).toEqual({ kind: "unsupportedMediaType" });
-    expect(failed).toMatchObject({ kind: "addFailed" });
+    expect(failed).toEqual({
+      kind: "addFailed",
+      reason: Object.assign(new Error("server error"), { status: 500 }),
+    });
     expect(offline).toEqual({ kind: "addFailed", reason });
   });
 
@@ -179,7 +185,10 @@ describe("HttpPlantPhotoClient", () => {
 
     expect(removed).toEqual({ kind: "removed" });
     expect(missing).toEqual({ kind: "photoMissing" });
-    expect(failed).toMatchObject({ kind: "removeFailed" });
+    expect(failed).toEqual({
+      kind: "removeFailed",
+      reason: Object.assign(new Error("server error"), { status: 500 }),
+    });
     expect(offline).toEqual({ kind: "removeFailed", reason });
     const paths = requests.map((r) => `${r.method} ${new URL(r.url).pathname}`);
     expect(paths).toEqual([

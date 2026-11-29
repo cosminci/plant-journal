@@ -1,15 +1,13 @@
-import { For, Show, createMemo } from "solid-js";
+import { For, Match, Show, Switch, createMemo } from "solid-js";
 import type { Component, JSX } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { InfoControl } from "./InfoControl";
 import { formatLocalDate, formatSubstrate, plantDisplayName } from "./JournalLabels";
-import * as Controls from "./OperationControlIds";
+import * as Controls from "./ControlIds";
 import { OperationCell } from "./OperationCell";
 import { OperationHistory, type OperationHistoryChange } from "./OperationHistory";
 import { SleepIcon } from "./SleepIcon";
 import { useCardsView } from "./useCardsView";
-
-export const plantPhotosControlId = (id: Journal.PlantId) => `plant-photos-${String(id)}`;
 import "./plant-card.css";
 import "./plant-history.css";
 
@@ -173,45 +171,71 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
       aria-label={name()}
     >
       <div class="plant-card__row">
-        {props.kind === "cemetery" ? (
-          <aside class="recorded-life" aria-label={`Recorded care dates for ${name()}`}>
-            <span class="recorded-life__stone" aria-hidden="true">
-              RIP
-            </span>
-            <span class="recorded-life__dates">
-              <Show when={props.dates.kind === "recorded" && props.dates} fallback="Unknown">
-                {(dates) => (
-                  <>
-                    <time dateTime={dates().first}>{formatLocalDate(dates().first)}</time>
-                    <span aria-hidden="true">–</span>
-                    <time dateTime={dates().last}>{formatLocalDate(dates().last)}</time>
-                  </>
-                )}
-              </Show>
-            </span>
-          </aside>
-        ) : props.dormantSince !== undefined ? (
-          <aside class="watering-attention watering-attention--dormant" aria-label="Dormant">
-            <span class="watering-attention__icon" role="img" aria-label="Dormancy icon">
-              <SleepIcon class="dormancy-status__icon" />
-            </span>
-            <span class="watering-attention__delta">
-              {Math.max(0, Math.floor((Date.now() - Date.parse(props.dormantSince)) / 86_400_000))}{" "}
-              days
-            </span>
-          </aside>
-        ) : props.watering !== undefined && props.measuredAt !== undefined ? (
-          <WateringStatus
-            watering={props.watering}
-            measuredAt={props.measuredAt}
-            plantName={name()}
-            plant={props.plant.id}
-          />
-        ) : (
-          <aside class="attention-pending" aria-label={`Attention pending for ${name()}`}>
-            <span class="attention-pending__icon" aria-hidden="true" />
-          </aside>
-        )}
+        <Switch
+          fallback={
+            <aside class="attention-pending" aria-label={`Attention pending for ${name()}`}>
+              <span class="attention-pending__icon" aria-hidden="true" />
+            </aside>
+          }
+        >
+          <Match when={props.kind === "cemetery" && props}>
+            {(entry) => (
+              <aside class="recorded-life" aria-label={`Recorded care dates for ${name()}`}>
+                <span class="recorded-life__stone" aria-hidden="true">
+                  RIP
+                </span>
+                <span class="recorded-life__dates">
+                  <Show
+                    when={(() => {
+                      const dates = entry().dates;
+                      return dates.kind === "recorded" && dates;
+                    })()}
+                    fallback="Unknown"
+                  >
+                    {(dates) => (
+                      <>
+                        <time dateTime={dates().first}>{formatLocalDate(dates().first)}</time>
+                        <span aria-hidden="true">–</span>
+                        <time dateTime={dates().last}>{formatLocalDate(dates().last)}</time>
+                      </>
+                    )}
+                  </Show>
+                </span>
+              </aside>
+            )}
+          </Match>
+          <Match when={props.kind !== "cemetery" && props.dormantSince}>
+            {(since) => (
+              <aside class="watering-attention watering-attention--dormant" aria-label="Dormant">
+                <span class="watering-attention__icon" role="img" aria-label="Dormancy icon">
+                  <SleepIcon class="dormancy-status__icon" />
+                </span>
+                <span class="watering-attention__delta">
+                  {Math.max(0, Math.floor((Date.now() - Date.parse(since())) / 86_400_000))} days
+                </span>
+              </aside>
+            )}
+          </Match>
+          <Match
+            when={
+              props.kind !== "cemetery" &&
+              props.watering !== undefined &&
+              props.measuredAt !== undefined && {
+                watering: props.watering,
+                measuredAt: props.measuredAt,
+              }
+            }
+          >
+            {(attention) => (
+              <WateringStatus
+                watering={attention().watering}
+                measuredAt={attention().measuredAt}
+                plantName={name()}
+                plant={props.plant.id}
+              />
+            )}
+          </Match>
+        </Switch>
         <div class="plant-summary">
           <header class="plant-card__header">
             <div>
@@ -221,7 +245,7 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
             </div>
             <div class="plant-card__actions">
               <button
-                id={plantPhotosControlId(props.plant.id)}
+                id={Controls.plantPhotosControlId(props.plant.id)}
                 class="inline-icon-action inline-icon-action--photos"
                 type="button"
                 aria-label={`Photos for ${name()}`}
@@ -244,8 +268,8 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
                   <polyline points="21 15 16 10 5 21" />
                 </svg>
               </button>
-              {props.kind !== "cemetery" && (
-                <>
+              <Show when={props.kind !== "cemetery" && props}>
+                {(entry) => (
                   <button
                     id={Controls.editPlantControlId(props.plant.id)}
                     class="inline-icon-action inline-icon-action--edit"
@@ -253,11 +277,11 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
                     aria-label={`Edit ${name()}`}
                     title={`Edit ${name()}`}
                     onClick={() => {
-                      props.onEditPlant(props.plant);
+                      entry().onEditPlant(props.plant);
                     }}
                   />
-                </>
-              )}
+                )}
+              </Show>
             </div>
           </header>
           <dl class="plant-facts">
@@ -290,20 +314,22 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
             </For>
           </ol>
         </Show>
-        {props.kind !== "cemetery" && (
-          <button
-            id={Controls.logOperationControlId(props.plant.id)}
-            class="add-operation"
-            type="button"
-            aria-label={`Log operation for ${name()}`}
-            title={`Log operation for ${name()}`}
-            onClick={() => {
-              props.onLog();
-            }}
-          >
-            <span aria-hidden="true">+</span>
-          </button>
-        )}
+        <Show when={props.kind !== "cemetery" && props}>
+          {(entry) => (
+            <button
+              id={Controls.logOperationControlId(props.plant.id)}
+              class="add-operation"
+              type="button"
+              aria-label={`Log operation for ${name()}`}
+              title={`Log operation for ${name()}`}
+              onClick={() => {
+                entry().onLog();
+              }}
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          )}
+        </Show>
       </div>
       <Show when={props.operationPage.hasNextPage}>
         <OperationHistory

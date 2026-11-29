@@ -286,6 +286,7 @@ describe("WsPlantAttentionFeed", () => {
     sockets[0]?.onclose?.(new CloseEvent("close"));
     unsubscribe();
 
+    expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(5_000);
 
     expect(sockets).toHaveLength(1);

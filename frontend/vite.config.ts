@@ -6,10 +6,6 @@ import solid from "vite-plugin-solid";
 const backendPort = process.env["GARDENING_PORT"] ?? "8080";
 const host = process.env["GARDENING_HOST"] ?? "0.0.0.0";
 
-// local.py builds the frontend in watch mode with GARDENING_LIVE_RELOAD set. This
-// stamps each build into the served index.html and injects a poller that reloads
-// the page once a rebuild changes the stamp, so backend-served edits appear without
-// a manual refresh. Production builds omit the plugin entirely.
 const liveReload = (): Plugin => {
   let stamp = "";
   return {
@@ -35,9 +31,7 @@ const liveReload = (): Plugin => {
         location.reload();
         return;
       }
-    } catch {
-      // Backend is briefly unavailable mid-rebuild; keep polling.
-    }
+    } catch {}
     window.setTimeout(poll, 1000);
   };
   window.setTimeout(poll, 1000);
@@ -49,7 +43,7 @@ const liveReload = (): Plugin => {
 };
 
 export default defineConfig({
-  plugins: [solid(), process.env["GARDENING_LIVE_RELOAD"] ? liveReload() : false],
+  plugins: [solid(), (process.env["GARDENING_LIVE_RELOAD"] ?? "") !== "" && liveReload()],
   server: {
     host,
     strictPort: true,

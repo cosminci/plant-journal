@@ -28,7 +28,7 @@ const setup = (attention?: Journal.AttentionProjection) => {
       getPlants: () => Promise.resolve<Journal.GetPlantsResult>(readPlants),
       getArchivedCount: () =>
         Promise.resolve({ kind: "read", count: Journal.nonNegativeInt(1) } as const),
-      getDormancy: () => Promise.resolve<Journal.DormancyResult>({ kind: "read", periods: [] }),
+      getDormancy: () => Promise.resolve<Journal.GetDormancyResult>({ kind: "read", periods: [] }),
     },
     operations: {
       getOperations: () => Promise.resolve({ kind: "read", page } as const),
@@ -70,8 +70,7 @@ describe("JournalLoader", () => {
       if (stage === "mixes") ports.substrates.getSubstrateMixes = rejectRead;
       if (stage === "pesticides") ports.pesticideCatalog.getPesticides = rejectRead;
       if (stage === "page") ports.operations.getOperations = rejectRead;
-      if (stage === "dormancy")
-        ports.plants.getDormancy = () => Promise.resolve({ ...failed, kind: "failed" });
+      if (stage === "dormancy") ports.plants.getDormancy = rejectRead;
 
       await loader.loadGarden(display);
 
@@ -142,7 +141,7 @@ describe("JournalLoader", () => {
     const { loader, updates, savePeriods } = setup();
     const periods = [
       {
-        id: "00000000-0000-4000-8000-000000000003",
+        id: Journal.dormancyPeriodId("00000000-0000-4000-8000-000000000003"),
         startedAt: Journal.calendarDate("2026-02-01"),
         endedAt: null,
       },

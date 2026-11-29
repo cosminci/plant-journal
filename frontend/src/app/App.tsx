@@ -28,9 +28,9 @@ import { DeleteSubstrateMixConfirmation } from "./DeleteSubstrateMixConfirmation
 import { JournalHeader } from "./JournalHeader";
 import { JournalList } from "./JournalList";
 import { displayJournalUpdate } from "./JournalTransition";
-import * as Controls from "./OperationControlIds";
+import * as Controls from "./ControlIds";
 import type { OperationHistoryChange } from "./OperationHistory";
-import { OperationSheet, operationControlId } from "./OperationSheet";
+import { OperationSheet } from "./OperationSheet";
 import { filterHistoriesBySearch } from "./PlantSearch";
 import { createPesticideCatalogController } from "./PesticideCatalogController";
 import { PlantSheet, type PlantTarget } from "./PlantSheet";
@@ -48,6 +48,15 @@ interface AppProps {
 
 type ViewState = "loading" | "failed" | "loaded";
 type PlantView = "garden" | "cemetery";
+interface Editor<T> {
+  readonly target: T;
+  readonly error?: string;
+}
+
+const editorError =
+  <T,>(target: T, error: string) =>
+  (current: Editor<T> | undefined): Editor<T> | undefined =>
+    current?.target === target ? { target, error } : current;
 
 const operationSaveErrors = {
   plantArchived: "This plant is archived; new operations cannot be added.",
@@ -84,12 +93,12 @@ export const App: Component<AppProps> = (props) => {
   const [substrateMixes, setSubstrateMixes] = createSignal<readonly Journal.SubstrateMix[]>([]);
   const deleteMix = createConfirmation<Journal.SubstrateMix>();
   const [pesticides, setPesticides] = createSignal<readonly Journal.Pesticide[]>([]);
-  const [formTarget, setFormTarget] = createSignal<OperationTarget>();
-  const [saveError, setSaveError] = createSignal<string>();
-  const [plantTarget, setPlantTarget] = createSignal<PlantTarget>();
+  const [operationEditor, setOperationEditor] = createSignal<Editor<OperationTarget>>();
+  const formTarget = () => operationEditor()?.target;
+  const [plantEditor, setPlantEditor] = createSignal<Editor<PlantTarget>>();
+  const plantTarget = () => plantEditor()?.target;
   const deleteOperation = createConfirmation<Journal.Operation>();
   const [plantSheetCompleted, setPlantSheetCompleted] = createSignal(false);
-  const [plantSaveError, setPlantSaveError] = createSignal<string>();
   const [creationReloadFailed, setCreationReloadFailed] = createSignal(false);
   const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
   let initialViewLoaded = false;
@@ -175,7 +184,7 @@ export const App: Component<AppProps> = (props) => {
   const confirmArchive = async (plant: Journal.Plant) => {
     const result = await commands.archivePlant(plant.id, () => {
       attentionFeed.markRecentlyArchived(plant.id);
-      setPlantTarget(undefined);
+      setPlantEditor(undefined);
     });
     if (result.kind === "plantMissing") return "This plant no longer exists.";
     if (result.kind === "alreadyArchived") return "This plant was already archived.";
@@ -186,7 +195,7 @@ export const App: Component<AppProps> = (props) => {
 
   const saveDormancy = async (plant: Journal.PlantId, edit: Journal.DormancyEdit) => {
     const result = await commands.editDormancy(plant, edit);
-    if (result.kind === "read") {
+    if (result.kind === "edited") {
       setGardenHistories((entries) =>
         entries.map((entry) =>
           entry.plant.id === plant ? { ...entry, periods: result.periods } : entry,
@@ -211,32 +220,35 @@ export const App: Component<AppProps> = (props) => {
     string
   >;
 
-  const createNewPlant = async (details: Journal.NewPlantDetails) => {
-    setPlantSaveError(undefined);
+  const createNewPlant = async (target: PlantTarget, details: Journal.NewPlantDetails) => {
+    setPlantEditor({ target });
     const result = await commands.createPlant(details, () => {
       setPlantSheetCompleted(true);
-      setPlantTarget(undefined);
+      setPlantEditor(undefined);
       selectView("garden");
       setCreationReloadFailed(false);
     });
     if (result.kind !== "created") {
-      setPlantSaveError(plantSaveErrors[result.kind]);
+      setPlantEditor(editorError<PlantTarget>(target, plantSaveErrors[result.kind]));
       return;
     }
     if (view() === "failed") setCreationReloadFailed(true);
-    document.getElementById("garden-toggle")?.focus();
+    document.getElementById(Controls.gardenToggleControlId)?.focus();
   };
 
-  const editExistingPlant = async (plant: Journal.Plant, details: Journal.NewPlantDetails) => {
-    setPlantSaveError(undefined);
-    const result = await commands.editPlant(plant.id, details, () => {
-      setPlantTarget(undefined);
+  const editExistingPlant = async (
+    target: Extract<PlantTarget, { kind: "edit" }>,
+    details: Journal.NewPlantDetails,
+  ) => {
+    setPlantEditor({ target });
+    const result = await commands.editPlant(target.plant.id, details, () => {
+      setPlantEditor(undefined);
     });
     if (result.kind !== "edited") {
-      setPlantSaveError(plantSaveErrors[result.kind]);
+      setPlantEditor(editorError<PlantTarget>(target, plantSaveErrors[result.kind]));
       return;
     }
-    document.getElementById(Controls.editPlantControlId(plant.id))?.focus();
+    document.getElementById(Controls.editPlantControlId(target.plant.id))?.focus();
   };
 
   const saveOperation = async (
@@ -245,24 +257,21 @@ export const App: Component<AppProps> = (props) => {
     date: Journal.Instant,
   ) => {
     const result = await commands.saveOperation(target, details, date, () => {
-      if (untrack(formTarget) === target) {
-        setFormTarget(undefined);
-        setSaveError(undefined);
-      }
+      if (untrack(formTarget) === target) setOperationEditor(undefined);
     });
     if (result.kind !== "logged" && result.kind !== "edited") {
-      if (formTarget() === target) setSaveError(operationSaveErrors[result.kind]);
+      setOperationEditor(editorError(target, operationSaveErrors[result.kind]));
       return;
     }
     setOperationChange(result.kind === "edited" ? result : { kind: "logged" });
-    if (formTarget() === undefined) document.getElementById(operationControlId(target))?.focus();
+    if (formTarget() === undefined)
+      document.getElementById(Controls.operationControlId(target))?.focus();
   };
 
   const confirmDelete = async (operation: Journal.Operation) => {
     const result = await commands.deleteOperation(operation.id, () => {
       deleteOperation.complete();
-      setFormTarget(undefined);
-      setSaveError(undefined);
+      setOperationEditor(undefined);
     });
     if (result.kind === "operationMissing") return "This operation no longer exists.";
     if (result.kind === "cannotDeleteLatestRepot")
@@ -289,8 +298,6 @@ export const App: Component<AppProps> = (props) => {
   const pesticideCatalog = createPesticideCatalogController(pesticideCatalogClient, setPesticides);
   const { addPesticide, editPesticide, archivePesticide } = pesticideCatalog;
 
-  // Bound to a stable identifier so both sheets receive it as a static prop
-  // rather than a per-call-site reactive getter (a member expression would be).
   const requestDeleteMix = deleteMix.request;
 
   const confirmDeleteSubstrateMix = async (mix: Journal.SubstrateMix) => {
@@ -331,9 +338,8 @@ export const App: Component<AppProps> = (props) => {
         searchQuery={searchQuery()}
         onSelect={selectView}
         onAddPlant={() => {
-          setPlantSaveError(undefined);
           setPlantSheetCompleted(false);
-          setPlantTarget({ kind: "add" });
+          setPlantEditor({ target: { kind: "add" } });
         }}
         onSearchQuery={setSearchQuery}
       />
@@ -362,16 +368,13 @@ export const App: Component<AppProps> = (props) => {
               setPhotosTarget(plant);
             }}
             onLog={(plant) => {
-              setSaveError(undefined);
-              setFormTarget({ kind: "log", plant });
+              setOperationEditor({ target: { kind: "log", plant } });
             }}
             onEditPlant={(plant) => {
-              setPlantSaveError(undefined);
-              setPlantTarget({ kind: "edit", plant });
+              setPlantEditor({ target: { kind: "edit", plant } });
             }}
             onEdit={(operation) => {
-              setSaveError(undefined);
-              setFormTarget({ kind: "edit", operation });
+              setOperationEditor({ target: { kind: "edit", operation } });
             }}
           />
         </Match>
@@ -382,7 +385,7 @@ export const App: Component<AppProps> = (props) => {
             target={target}
             components={substrateComponents()}
             substrateMixes={substrateMixes()}
-            saveError={plantSaveError()}
+            saveError={plantEditor()?.error}
             completed={plantSheetCompleted()}
             dormancy={(() => {
               if (target.kind !== "edit") return undefined;
@@ -409,8 +412,8 @@ export const App: Component<AppProps> = (props) => {
             archiveConfirming={archive.target() !== undefined}
             onSubmit={(details) =>
               target.kind === "add"
-                ? createNewPlant(details)
-                : editExistingPlant(target.plant, details)
+                ? createNewPlant(target, details)
+                : editExistingPlant(target, details)
             }
             onAddComponent={addSubstrateComponent}
             onEditComponent={editSubstrateComponent}
@@ -418,7 +421,7 @@ export const App: Component<AppProps> = (props) => {
             onAddSubstrateMix={addSubstrateMix}
             onRequestDeleteSubstrateMix={requestDeleteMix}
             onCancel={() => {
-              setPlantTarget(undefined);
+              setPlantEditor(undefined);
             }}
             deleteMixConfirming={deleteMix.target() !== undefined}
           />
@@ -431,7 +434,7 @@ export const App: Component<AppProps> = (props) => {
             substrateComponents={substrateComponents()}
             substrateMixes={substrateMixes()}
             pesticides={pesticides()}
-            saveError={saveError()}
+            saveError={operationEditor()?.error}
             onSubmit={(details, date) => saveOperation(target, details, date)}
             onAddSubstrateComponent={addSubstrateComponent}
             onEditSubstrateComponent={editSubstrateComponent}
@@ -442,7 +445,7 @@ export const App: Component<AppProps> = (props) => {
             onEditPesticide={editPesticide}
             onArchivePesticide={archivePesticide}
             onCancel={() => {
-              setFormTarget(undefined);
+              setOperationEditor(undefined);
             }}
             onDelete={
               target.kind === "edit"

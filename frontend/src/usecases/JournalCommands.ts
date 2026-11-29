@@ -51,7 +51,7 @@ export const createJournalCommands = (
         beforeReload,
       ),
     editDormancy: (id: Journal.PlantId, edit: Journal.DormancyEdit) =>
-      portOutcome(() => ports.plants.editDormancy(id, edit), "failed"),
+      portOutcome(() => ports.plants.editDormancy(id, edit), "editFailed"),
     saveOperation: (
       target: OperationTarget,
       details: Journal.OperationDetails,

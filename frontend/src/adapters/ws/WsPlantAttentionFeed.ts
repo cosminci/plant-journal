@@ -7,15 +7,15 @@ export const makeWsPlantAttentionFeed = (
   subscribe(listener) {
     let stopped = false;
     let socket: WebSocket | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
     const reconnect = () => {
       if (stopped) return;
       listener({ kind: "connectionState", state: "disconnected" });
-      setTimeout(connect, 5_000);
+      retryTimer = setTimeout(connect, 5_000);
     };
 
     const connect = () => {
-      if (stopped) return;
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       listener({ kind: "connectionState", state: "connecting" });
       try {
@@ -41,6 +41,7 @@ export const makeWsPlantAttentionFeed = (
     connect();
     return () => {
       stopped = true;
+      clearTimeout(retryTimer);
       socket?.close();
     };
   },

@@ -2,7 +2,7 @@ import { For, Match, Show, Switch, untrack } from "solid-js";
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import * as Labels from "./JournalLabels";
-import { editOperationControlId } from "./OperationControlIds";
+import { editOperationControlId } from "./ControlIds";
 import { MoistureGauge } from "./MoistureGauge";
 import { ActionGlyph, ActionIcons } from "./ActionIcons";
 import { InfoControl } from "./InfoControl";

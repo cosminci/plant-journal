@@ -1,7 +1,11 @@
 import { Index, Show } from "solid-js";
 import type { Component } from "solid-js";
-import * as Journal from "../domain/Journal";
-import type { CemeteryHistory, GardenHistory } from "../usecases/JournalLoader";
+import type * as Journal from "../domain/Journal";
+import {
+  type CemeteryHistory,
+  type GardenHistory,
+  openDormancyPeriod,
+} from "../usecases/JournalLoader";
 import type { OperationHistoryChange } from "./OperationHistory";
 import { PlantCard } from "./PlantCard";
 
@@ -48,7 +52,7 @@ export const JournalList: Component<JournalListProps> = (props) => (
               {(entry) => (
                 <PlantCard
                   plant={entry().plant}
-                  dormantSince={Journal.openDormancyPeriod(entry().periods)?.startedAt}
+                  dormantSince={openDormancyPeriod(entry().periods)?.startedAt}
                   watering={
                     props.attentionProjection?.plants.find((s) => s.plant === entry().plant.id)
                       ?.watering

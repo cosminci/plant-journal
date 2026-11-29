@@ -29,17 +29,14 @@ export const pesticideTypeLabels: Record<Journal.PesticideType, string> = {
 export const substrateComponentLabel = (
   id: Journal.SubstrateComponentId,
   components: readonly Journal.SubstrateComponent[],
-) => components.find((component) => component.id === id)?.data.name ?? id;
+) => components.find((component) => component.id === id)?.data.name ?? "Unknown component";
 
 export const pesticideLabel = (id: Journal.PesticideId, pesticides: readonly Journal.Pesticide[]) =>
-  pesticides.find((pesticide) => pesticide.id === id)?.data.name ?? id;
+  pesticides.find((pesticide) => pesticide.id === id)?.data.name ?? "Unknown pesticide";
 
 export const operationKindLabel = (details: Journal.OperationDetails) =>
   details.kind === "care" ? "Care" : "Repot";
 
-// Both the plant sheet and the operation sheet archive substrate components and
-// must report each outcome identically; the mapping lives here so they cannot
-// drift. The failed-request message is shared with the thrown-exception path.
 export const substrateComponentArchiveFailedMessage =
   "The substrate component could not be archived.";
 

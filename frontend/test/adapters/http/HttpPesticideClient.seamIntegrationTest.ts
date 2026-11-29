@@ -141,12 +141,24 @@ describe("HttpPesticideClient", () => {
     const failed = await client.editPesticide(pesticideId, neem.data);
     const archiveFailed = await client.archivePesticide(pesticideId);
 
-    expect(read.kind).toBe("readFailed");
-    expect(added.kind).toBe("addFailed");
+    expect(read).toEqual({
+      kind: "readFailed",
+      reason: Object.assign(new Error("pesticides could not be read"), { status: 500 }),
+    });
+    expect(added).toEqual({
+      kind: "addFailed",
+      reason: Object.assign(new Error("pesticide could not be saved"), { status: 500 }),
+    });
     expect(missing).toEqual({ kind: "pesticideMissing" });
     expect(archived).toEqual({ kind: "pesticideArchived" });
-    expect(failed.kind).toBe("editFailed");
-    expect(archiveFailed.kind).toBe("archiveFailed");
+    expect(failed).toEqual({
+      kind: "editFailed",
+      reason: Object.assign(new Error("pesticide could not be saved"), { status: 500 }),
+    });
+    expect(archiveFailed).toEqual({
+      kind: "archiveFailed",
+      reason: Object.assign(new Error("pesticide could not be archived"), { status: 500 }),
+    });
   });
 
   it("should preserve network failure classifications", async () => {

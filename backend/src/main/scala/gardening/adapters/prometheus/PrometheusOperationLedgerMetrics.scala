@@ -8,11 +8,7 @@ import io.prometheus.metrics.model.registry.PrometheusRegistry
 
 object PrometheusOperationLedgerMetrics:
 
-  /**
-   * `substrateComponentUsageTotal` is built and registered by [[PrometheusPlantManagerMetrics]] and passed in here, since a repot increments the same
-   * counter an initial mix does.
-   */
-  def make(registry: PrometheusRegistry, substrateComponentUsageTotal: Counter): OperationLedgerMetricsApi =
+  def make(registry: PrometheusRegistry, recordSubstrateComponent: SubstrateComponentId => Unit): OperationLedgerMetricsApi =
     val operationsTotal = Counter
       .builder()
       .name("gardening_journal_operations_total")
@@ -37,13 +33,13 @@ object PrometheusOperationLedgerMetrics:
       .help("Pesticide applications logged, by pesticide")
       .labelNames("pesticide")
       .register(registry)
-    LiveOperationsMetrics(operationsTotal, moistureReadingsTotal, repotsTotal, substrateComponentUsageTotal, pesticideApplicationsTotal)
+    LiveOperationsMetrics(operationsTotal, moistureReadingsTotal, repotsTotal, recordSubstrateComponent, pesticideApplicationsTotal)
 
   private class LiveOperationsMetrics(
       operationsTotal: Counter,
       moistureReadingsTotal: Counter,
       repotsTotal: Counter,
-      substrateComponentUsageTotal: Counter,
+      recordSubstrateComponent: SubstrateComponentId => Unit,
       pesticideApplicationsTotal: Counter
   ) extends OperationLedgerMetricsApi:
 
@@ -52,7 +48,7 @@ object PrometheusOperationLedgerMetrics:
     override def incrementRepot(plant: PlantId): Unit          = repotsTotal.labelValues(plant.value).inc()
 
     override def incrementSubstrateComponent(component: SubstrateComponentId): Unit =
-      substrateComponentUsageTotal.labelValues(component.value.toString).inc()
+      recordSubstrateComponent(component)
 
     override def incrementPesticide(pesticide: PesticideId): Unit =
       pesticideApplicationsTotal.labelValues(pesticide.value.toString).inc()

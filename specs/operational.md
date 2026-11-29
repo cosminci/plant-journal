@@ -24,7 +24,7 @@ Opening the cemetery loads archived histories, so its cost grows with that histo
 
 `application.conf` defines defaults. Settings do not require overrides. Invalid settings prevent startup and identify the failing field.
 
-The service needs a writable SQLite journal and a separate writable photo directory. Startup refuses a journal whose dormancy backfill is incomplete. See the [one-time migration](../unraid/README.md#one-time-dormancy-migration).
+The service needs a writable SQLite journal and a separate writable photo directory. An upgrade that cannot complete leaves the journal unchanged. See the [legacy journal upgrade](../unraid/README.md#legacy-journal-upgrade).
 
 ## Local data and refresh
 

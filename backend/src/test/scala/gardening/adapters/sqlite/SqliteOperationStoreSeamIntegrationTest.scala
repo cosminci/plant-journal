@@ -235,7 +235,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       assertEquals(found, GetOperationResult.Read(operation))
       assertEquals(plant, GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)))
 
-  private val insertQuery = "insert into operation (id, plant_id, date, kind, payload) values (?, ?, ?, ?, ?)"
+  private val insertQuery = "insert into operation (id, plant_id, date, kind, payload, is_watering) values (?, ?, ?, ?, ?, 0)"
   test("should reject unknown operation kinds and malformed JSON payloads"):
     Using.resource(storeResource): resource =>
       val dataSource = resource.dataSource

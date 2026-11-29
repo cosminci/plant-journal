@@ -167,6 +167,7 @@ object PhotoManager:
 
     private def logJournalFailure(operation: String)(result: PhotoJournalWriteResult): Unit = result match
       case PhotoJournalWriteResult.RecordFailed(reason) => log.error(operation, reason)
+      case PhotoJournalWriteResult.IntentMissing        => log.error(s"$operation: photo write intent is missing")
       case PhotoJournalWriteResult.Recorded             => ()
 
     private def compensateContentDeleteAfterMissingPlant(photoId: PhotoId) =

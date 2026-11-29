@@ -38,5 +38,5 @@ object PlantStore:
     final case class ReadFailed(reason: Throwable) extends ArchivedCountResult
 
   enum UpdatePlantResult:
-    case Updated
+    case Updated, PlantMissing, TransitionRejected
     case UpdateFailed(reason: Throwable)

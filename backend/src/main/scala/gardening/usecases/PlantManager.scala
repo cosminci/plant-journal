@@ -25,7 +25,6 @@ trait PlantManager:
   def getArchivedCount: ArchivedCountResult
   def editPlant(plant: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): EditPlantResult
   def archivePlant(plant: PlantId): ArchivePlantResult
-  def warmDisplayNames(): Unit
   def getDormancyHistory(plant: PlantId): GetDormancyHistoryResult
   def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult
 
@@ -112,10 +111,6 @@ object PlantManager:
       store.getArchivedCount.tap:
         case ArchivedCountResult.ReadFailed(reason) => log.error("get archived count", reason)
         case ArchivedCountResult.Counted(count)     => metrics.setPlantsCount(PlantStatus.Archived, count)
-
-    override def warmDisplayNames(): Unit =
-      val _ = getPlants(PlantStatus.Active)
-      val _ = getPlants(PlantStatus.Archived)
 
     override def getDormancyHistory(plant: PlantId): GetDormancyHistoryResult =
       store.getPlant(plant) match
@@ -208,6 +203,8 @@ object PlantManager:
             val archived = found.focus(_.details.status).replace(PlantStatus.Archived)
             store.updatePlant(archived) match
               case UpdatePlantResult.Updated              => ArchivePlantResult.Archived
+              case UpdatePlantResult.PlantMissing         => ArchivePlantResult.PlantMissing
+              case UpdatePlantResult.TransitionRejected   => ArchivePlantResult.PlantArchived
               case UpdatePlantResult.UpdateFailed(reason) => ArchivePlantResult.ArchiveFailed(reason)
       result.tap:
         case ArchivePlantResult.Archived =>
@@ -245,4 +242,6 @@ object PlantManager:
     private def persistEdit(plant: Plant): Either[EditPlantResult, Plant] =
       store.updatePlant(plant) match
         case UpdatePlantResult.Updated              => plant.asRight
+        case UpdatePlantResult.PlantMissing         => EditPlantResult.PlantMissing.asLeft
+        case UpdatePlantResult.TransitionRejected   => EditPlantResult.PlantArchived.asLeft
         case UpdatePlantResult.UpdateFailed(reason) => EditPlantResult.EditFailed(reason).asLeft.tap(_ => log.error("edit plant", reason))

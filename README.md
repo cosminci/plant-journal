@@ -43,7 +43,7 @@ GARDENING_NAS_DB_PATH=/mnt/user/appdata/plant-journal/gardening.db \
 mise exec -- python3 scripts/local.py --refresh
 ```
 
-See [local data and refresh](specs/operational.md#local-data-and-refresh) for snapshot guarantees. For a journal created before dormancy, follow the [one-time migration](unraid/README.md#one-time-dormancy-migration).
+See [local data and refresh](specs/operational.md#local-data-and-refresh) for snapshot guarantees.
 
 ## Product commands
 

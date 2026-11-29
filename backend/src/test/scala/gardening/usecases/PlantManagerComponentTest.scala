@@ -97,7 +97,8 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val archivedRead = Some(GetPlantsResult.Read(Vector(archived)))
     val manager      = buildManager(refs, getPlantsResult = GetPlantsResult.Read(Vector(plant)), archivedPlantsResult = archivedRead)
 
-    manager.warmDisplayNames()
+    val _ = manager.getPlants(PlantStatus.Active)
+    val _ = manager.getPlants(PlantStatus.Archived)
 
     val expectedDisplayNames = Vector(PlantStatus.Active -> Vector(plant.id -> "Fern"), PlantStatus.Archived -> Vector(archived.id -> "Ficus lyrata"))
 
@@ -109,7 +110,8 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val archivedRead = Some(GetPlantsResult.ReadFailed(RuntimeException("archived read failed")))
     val manager      = buildManager(refs, getPlantsResult = GetPlantsResult.Read(Vector(plant)), archivedPlantsResult = archivedRead)
 
-    manager.warmDisplayNames()
+    val _ = manager.getPlants(PlantStatus.Active)
+    val _ = manager.getPlants(PlantStatus.Archived)
 
     assertEquals(refs.displayNameWrites.get(), Vector(PlantStatus.Active -> Vector(plant.id -> "Fern")))
 
@@ -162,6 +164,21 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(result, EditPlantResult.Edited(expectedPlant))
     assertEquals(refs.updatedPlants.get(), Vector(expectedPlant))
+
+  test("should preserve missing and rejected store outcomes during plant writes"):
+    val details  = plant.details
+    val missing  = buildManager(Refs(), updatePlantResult = UpdatePlantResult.PlantMissing)
+    val rejected = buildManager(Refs(), updatePlantResult = UpdatePlantResult.TransitionRejected)
+
+    val missingEdit     = missing.editPlant(plant.id, details.species, details.maybeNickname, details.location, details.substrate)
+    val rejectedEdit    = rejected.editPlant(plant.id, details.species, details.maybeNickname, details.location, details.substrate)
+    val missingArchive  = missing.archivePlant(plant.id)
+    val rejectedArchive = rejected.archivePlant(plant.id)
+
+    assertEquals(missingArchive, ArchivePlantResult.PlantMissing)
+    assertEquals(rejectedArchive, ArchivePlantResult.PlantArchived)
+    assertEquals(missingEdit, EditPlantResult.PlantMissing)
+    assertEquals(rejectedEdit, EditPlantResult.PlantArchived)
 
   test("should reject editing an archived plant regardless of the requested change, and preserve distinct failure results"):
     val failure       = RuntimeException("write unavailable")

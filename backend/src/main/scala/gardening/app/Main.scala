@@ -2,7 +2,7 @@ package gardening.app
 
 import cats.syntax.either.*
 import gardening.adapters.http.*
-import gardening.adapters.sqlite.{SqliteLocation, SqlitePlantStore}
+import gardening.adapters.sqlite.SqliteLocation
 import gardening.adapters.prometheus.{PrometheusAttentionFeedMetrics, PrometheusStorageMetrics}
 import gardening.adapters.system.SystemClock
 import gardening.capabilities.Logger
@@ -42,8 +42,7 @@ object Main:
 
     val serverResult = Using.resource(AppResources.acquire(SqliteLocation.File(config.storage.dbPath), config.storage.lockTimeout)): resources =>
       supervisedError(EitherMode[Throwable]()):
-        val _ = Flyway.configure().dataSource(resources.dataSource).load().migrate()
-        SqlitePlantStore.checkDormancyBackfill(resources.transactor)
+        val _         = Flyway.configure().dataSource(resources.dataSource).load().migrate()
         val programs  = Programs.make(resources, config, registry)
         val endpoints = List(HealthApi.serverEndpoint, prometheusMetrics.metricsEndpoint) ++
           PlantApi.serverEndpoints(using programs.plants) ++

@@ -23,14 +23,6 @@ object SqlitePlantStore:
 
   def make(transactor: Transactor): PlantStore & PlantAttentionStore = LiveSqlitePlantStore(transactor)
 
-  def checkDormancyBackfill(transactor: Transactor): Unit =
-    val missing = connect(transactor):
-      sql"""select 1 from plant where registered_at is null
-            union all select 1 from operation where is_watering is null
-            limit 1""".query[Int].run()
-    def incomplete = IllegalStateException("Complete the one-time dormancy backfill before starting the journal.")
-    trust(Either.cond(test = missing.isEmpty, right = (), left = incomplete))
-
   private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionStore:
 
     override def addPlant(plant: Plant): AddPlantResult =
@@ -82,9 +74,10 @@ object SqlitePlantStore:
 
     override def updatePlant(plant: Plant): UpdatePlantResult =
       try
-        transact(transactor)(updatePlantRow(plant).update.run()) match
-          case 1 => UpdatePlantResult.Updated
-          case _ => UpdatePlantResult.UpdateFailed(RuntimeException(s"plant not found while updating: ${plant.id.value}"))
+        transact(transactor):
+          if updatePlantRow(plant).update.run() === 1 then UpdatePlantResult.Updated
+          else if sql"select 1 from plant where id = ${plant.id.value}".query[Int].run().nonEmpty then UpdatePlantResult.TransitionRejected
+          else UpdatePlantResult.PlantMissing
       catch case error: SqlException => UpdatePlantResult.UpdateFailed(error)
 
     private def selectPlant(id: String) =
@@ -92,7 +85,7 @@ object SqlitePlantStore:
 
     private def toPlant(row: PlantRow) =
       for
-        registeredAt <- registration(row.maybeRegisteredAt)
+        registeredAt <- parseTimestamp(row.registeredAt)
         substrate    <- decode[Substrate](row.substrate).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))
         // The schema check constrains every stored status to a PlantStatus name.
         // $COVERAGE-OFF$
@@ -106,7 +99,7 @@ object SqlitePlantStore:
       try
         val rows = connect(transactor):
           sql"select id, registered_at from plant where status = 'Active' order by rowid".query[AttentionPlantRow].run()
-        rows.traverse(row => registration(row.maybeRegisteredAt).map(AttentionPlant(PlantId(row.id), _)))
+        rows.traverse(row => parseTimestamp(row.registeredAt).map(AttentionPlant(PlantId(row.id), _)))
           .fold(ListAttentionPlantsResult.ReadFailed.apply, ListAttentionPlantsResult.Read.apply)
       catch case error: SqlException => ListAttentionPlantsResult.ReadFailed(error)
 
@@ -122,11 +115,8 @@ object SqlitePlantStore:
         dates.traverse(parseTimestamp).fold(ReadWateringsResult.ReadFailed.apply, ReadWateringsResult.Read.apply)
       catch case error: SqlException => ReadWateringsResult.ReadFailed(error)
 
-    private def registration(maybeValue: Option[String]) =
-      maybeValue.toRight(IllegalStateException("missing plant registration timestamp")).flatMap(parseTimestamp)
-
     private def parseTimestamp(value: String) =
-      Try(Instant.parse(value)).toEither.left.map(_ => RuntimeException(s"invalid stored operation date: $value"))
+      Try(Instant.parse(value)).toEither.left.map(error => RuntimeException(s"invalid stored timestamp: $value", error))
 
     private def updatePlantRow(plant: Plant) =
       val details = plant.details
@@ -145,7 +135,7 @@ object SqlitePlantStore:
       location: String,
       substrate: String,
       status: String,
-      maybeRegisteredAt: Option[String]
+      registeredAt: String
   ) derives DbCodec
 
-  private case class AttentionPlantRow(id: String, maybeRegisteredAt: Option[String]) derives DbCodec
+  private case class AttentionPlantRow(id: String, registeredAt: String) derives DbCodec

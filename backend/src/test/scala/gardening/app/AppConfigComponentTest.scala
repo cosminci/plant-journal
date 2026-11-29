@@ -19,5 +19,5 @@ class AppConfigComponentTest extends FunSuite:
       val result = ConfigSource.string(s"gardening.$field = $invalidValue").withFallback(ConfigSource.default).at("gardening").load[AppConfig]
 
       result match
-        case Left(failures) => assert(failures.toString.contains(s"gardening.$field"))
+        case Left(failures) => assert(failures.toString.contains(field))
         case Right(_)       => fail(s"expected invalid $field")

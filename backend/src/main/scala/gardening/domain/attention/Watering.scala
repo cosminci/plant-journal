@@ -7,9 +7,10 @@ import io.github.iltotore.iron.constraint.numeric.{GreaterEqual, Positive}
 import java.time.Instant
 import scala.concurrent.duration.*
 
-type WateringSampleSize  = Int :| Positive
-type WateringSampleCount = Int :| GreaterEqual[0]
-type WateringHistory     = Vector[Instant]
+type WateringSampleSize     = Int :| Positive
+type WateringSampleCount    = Int :| GreaterEqual[0]
+type MinimumWateringSamples = Int :| GreaterEqual[2]
+type WateringHistory        = Vector[Instant]
 
 object WateringHistory:
   extension (history: WateringHistory)

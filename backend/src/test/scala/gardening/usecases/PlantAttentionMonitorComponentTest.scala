@@ -1,8 +1,11 @@
 package gardening.usecases
 
+import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
+
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
 import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
+import cats.syntax.eq.*
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
@@ -268,9 +271,10 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val failure           = RuntimeException("store down")
     val samplesReadFailed = GetAttentionSamplesResult.ReadFailed(failure)
 
-    val thrown = intercept[RuntimeException](buildMonitor(getAttentionSamplesResults = Vector(samplesReadFailed)))
+    val result =
+      startMonitor(Refs(), () => referenceTime, Vector(samplesReadFailed), periods = Map.empty, wateringReadError = None, dormancyReadFailure = None)
 
-    assertEquals(thrown, failure)
+    assertEquals(result, StartAttentionResult.StartFailed(failure))
 
   test("preserves the last projection if an eligible watering window cannot be read"):
     val failure  = RuntimeException("watering read failed")
@@ -346,6 +350,18 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       wateringReadError: Option[Throwable] = None,
       dormancyReadFailure: Option[Throwable] = None
   ) =
+    startMonitor(refs, now, getAttentionSamplesResults, periods, wateringReadError, dormancyReadFailure) match
+      case StartAttentionResult.Started(monitor)    => monitor
+      case StartAttentionResult.StartFailed(reason) => fail(s"expected attention monitor to start: $reason")
+
+  private def startMonitor(
+      refs: Refs,
+      now: () => Instant,
+      getAttentionSamplesResults: Vector[GetAttentionSamplesResult],
+      periods: Map[PlantId, Vector[DormancyPeriod]],
+      wateringReadError: Option[Throwable],
+      dormancyReadFailure: Option[Throwable]
+  ) =
     val readIndex = AtomicInteger()
     val samples   = AtomicReference(Vector.empty[PlantAttentionSample])
     val store     = new PlantAttentionStore:
@@ -360,7 +376,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
           case GetAttentionSamplesResult.ReadFailed(reason) => ListAttentionPlantsResult.ReadFailed(reason)
       override def readWaterings(plant: PlantId, window: WateringWindow, limit: WateringSampleSize): ReadWateringsResult =
         val _     = refs.getAttentionSamplesRequests.updateAndGet(_ :+ limit)
-        val dates = samples.get().find(_.plantId.value.equals(plant.value)).toVector.flatMap(_.wateringDates).filter(date =>
+        val dates = samples.get().find(_.plantId.value === plant.value).toVector.flatMap(_.wateringDates).filter(date =>
           window.maybeFromInclusive.forall(from => !date.isBefore(from)) &&
             window.maybeUntilExclusive.forall(date.isBefore)
         ).take(limit)

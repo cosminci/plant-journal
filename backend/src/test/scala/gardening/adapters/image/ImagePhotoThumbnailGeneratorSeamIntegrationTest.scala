@@ -1,10 +1,9 @@
-package gardening.usecases
+package gardening.adapters.image
 
-import gardening.usecases.PhotoThumbnailGenerator.ThumbnailDerivationResult
+import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
 import gardening.domain.plants.*
 import munit.FunSuite
 import scodec.bits.ByteVector
-import squants.information.Information
 import squants.information.InformationConversions.*
 
 import java.awt.Color
@@ -14,10 +13,10 @@ import java.util.Random
 import javax.imageio.ImageIO
 import scala.util.chaining.scalaUtilChainingOps
 
-class PhotoThumbnailGeneratorTest extends FunSuite:
+class ImagePhotoThumbnailGeneratorSeamIntegrationTest extends FunSuite:
 
-  private val maxThumbnailSize: Information = 100.kibibytes
-  private val generator                     = PhotoThumbnailGenerator.make(maxThumbnailSize)
+  private val maxThumbnailSize = 100.kibibytes
+  private val generator        = ImagePhotoThumbnailGenerator.make(maxThumbnailSize)
 
   private val budgetCases = Seq(
     "small, easily-compressed" -> solidImage(width = 300, height = 200, color = Color.BLUE).pipe(image => encode(image, format = "png")),
@@ -61,9 +60,7 @@ class PhotoThumbnailGeneratorTest extends FunSuite:
       case ThumbnailDerivationResult.DerivationFailed(reason) => fail(s"expected a derived thumbnail, got $reason")
 
   test("should orient the thumbnail to match how a browser renders the original, not how the camera stored it"):
-    // real phone photo, stored landscape (4000x3000) with EXIF orientation 6; a browser renders it
-    // portrait (3000x4000), and the thumbnail must match that, not the raw stored bytes
-    val original = PhotoContent(ByteVector(readResource("rozmarin-orientation-6.jpg")), PhotoMediaType.Jpeg)
+    val original = PhotoContent(ByteVector(readResource("/gardening/usecases/rozmarin-orientation-6.jpg")), PhotoMediaType.Jpeg)
 
     generator.derive(original) match
       case ThumbnailDerivationResult.Derived(thumbnail) =>

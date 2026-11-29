@@ -54,7 +54,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       val nonWatering      =
         Operation(OperationId("care-only"), firstPlantId, date.plusSeconds(30), care.copy(actions = Set(ActionType.Pruned, ActionType.Showered)))
       val operations = firstWaterings ++ secondWaterings :+ archivedWatering :+ nonWatering
-      val logged     = operations.map(operationStore.addOperation)
+      val logged     = operations.map(operation => operationStore.addOperation(operation, maybePlantSubstrate = None))
       val archived = plantStore.updatePlant(Plant(archivedPlantId, defaultPlantDetails.copy(status = PlantStatus.Archived), java.time.Instant.EPOCH))
       val firstWateringHistory  = firstWaterings.reverse.take(20).map(_.date)
       val secondWateringHistory = secondWaterings.reverse.map(_.date)
@@ -74,7 +74,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       val operationStore = resource.operationStore
       seedPlant(dataSource, id = "p1")
       val watering = Operation(OperationId("watering"), PlantId("p1"), date, care)
-      val logged   = operationStore.addOperation(watering)
+      val logged   = operationStore.addOperation(watering, maybePlantSubstrate = None)
       execute(dataSource, "update operation set date = 'today' where id = ?", watering.id.value)
       val actual = plantStore.readWaterings(watering.plantId, unbounded, 20)
 
@@ -186,7 +186,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
       val plant  = PlantId("p1")
       seedPlant(source, id = plant.value)
       val operation = Operation(OperationId("watering"), plant, date, care)
-      assertEquals(resource.operationStore.addOperation(operation), AddOperationResult.Logged(operation.id))
+      assertEquals(resource.operationStore.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
       SqlitePlantStore.checkDormancyBackfill(resource.connection.transactor)
       execute(source, "update operation set is_watering = null where id = ?", operation.id.value)
       val reason = intercept[DatabaseCorruption](SqlitePlantStore.checkDormancyBackfill(resource.connection.transactor))

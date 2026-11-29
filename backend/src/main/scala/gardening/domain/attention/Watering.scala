@@ -25,11 +25,6 @@ object WateringAttention:
     def averageInterval: FiniteDuration
     def elapsed: FiniteDuration
 
-    def assess(overdueGracePeriod: FiniteDuration): Available =
-      if elapsed >= averageInterval + overdueGracePeriod then RedAlert(sampleCount, averageInterval, elapsed)
-      else if elapsed > averageInterval then Overdue(sampleCount, averageInterval, elapsed)
-      else Current(sampleCount, averageInterval, elapsed)
-
   final case class Current(sampleCount: WateringSampleCount, averageInterval: FiniteDuration, elapsed: FiniteDuration)  extends Available
   final case class Overdue(sampleCount: WateringSampleCount, averageInterval: FiniteDuration, elapsed: FiniteDuration)  extends Available
   final case class RedAlert(sampleCount: WateringSampleCount, averageInterval: FiniteDuration, elapsed: FiniteDuration) extends Available

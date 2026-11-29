@@ -4,7 +4,8 @@ import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
 import gardening.ports.PhotoStore.{DeletePhotoResult, GetPhotosResult, InsertPhotoResult}
 import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult}
 import PhotoManager.{AddPhotoResult, RemovePhotoResult}
-import gardening.usecases.PhotoThumbnailGenerator.ThumbnailDerivationResult
+import gardening.ports.PhotoThumbnailGenerator
+import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
 import cats.syntax.either.*
 import gardening.domain.*
 import gardening.domain.plants.*

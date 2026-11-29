@@ -112,7 +112,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val operation      = Operation(OperationId("o1"), plantId, date, care)
       val plantStore     = resource.plantStore
       val operationStore = resource.operationStore
-      val firstLog       = operationStore.addOperation(operation)
+      val firstLog       = operationStore.addOperation(operation, maybePlantSubstrate = None)
 
       val archivedPlant = Plant(plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), java.time.Instant.EPOCH)
       val archived      = plantStore.updatePlant(archivedPlant)

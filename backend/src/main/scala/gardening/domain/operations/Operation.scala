@@ -16,20 +16,11 @@ object Note:
   def apply(value: String): Note           = value
   extension (note: Note) def value: String = note
 
-enum ActionType(val label: String):
-  case Watered    extends ActionType("Watered")
-  case Showered   extends ActionType("Showered")
-  case Fertilized extends ActionType("Fertilized")
-  case Pesticide  extends ActionType("Insecticide / H2O2")
-  case Pruned     extends ActionType("Pruned")
-  case NoAction   extends ActionType("None")
+enum ActionType:
+  case Watered, Showered, Fertilized, Pesticide, Pruned, NoAction
 
-enum MoistureLevel(val label: String):
-  case Wet           extends MoistureLevel("Wet")
-  case ModeratePlus  extends MoistureLevel("Moderate +")
-  case ModerateMinus extends MoistureLevel("Moderate -")
-  case Dry           extends MoistureLevel("Dry")
-  case NoReading     extends MoistureLevel("N/A")
+enum MoistureLevel:
+  case Wet, ModeratePlus, ModerateMinus, Dry, NoReading
 
 sealed trait OperationDetails:
   def maybeNote: Option[Note]

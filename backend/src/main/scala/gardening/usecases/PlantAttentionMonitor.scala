@@ -34,22 +34,30 @@ object PlantAttentionMonitor:
     case Refreshed(projection: AttentionProjection)
     case RefreshFailed(reason: Throwable)
 
+  enum StartAttentionResult[+Monitor]:
+    case Started(monitor: Monitor)
+    case StartFailed(reason: Throwable)
+
   final case class Settings(minSampleCount: WateringSampleCount, historySize: WateringSampleSize, overdueGracePeriod: FiniteDuration)
 
   def make(settings: Settings)(using
       store: PlantAttentionStore^,
       dormancy: DormancyStore^,
       clock: Clock^
-  )(using log: Logger^, metrics: PlantAttentionMonitorMetricsApi^): PlantAttentionMonitor^{store, dormancy, clock, log, metrics} =
-    LivePlantAttentionMonitor(settings)
+  )(using
+      log: Logger^,
+      metrics: PlantAttentionMonitorMetricsApi^
+  ): StartAttentionResult[PlantAttentionMonitor^{store, dormancy, clock, log, metrics}] =
+    val monitor = LivePlantAttentionMonitor(settings)
+    monitor.refreshAll match
+      case _: RefreshAttentionResult.Refreshed         => StartAttentionResult.Started(monitor)
+      case RefreshAttentionResult.RefreshFailed(cause) => StartAttentionResult.StartFailed(cause)
 
-  private class LivePlantAttentionMonitor(settings: Settings)(using store: PlantAttentionStore^, dormancy: DormancyStore^, clock: Clock^)(using
+  final private class LivePlantAttentionMonitor(settings: Settings)(using store: PlantAttentionStore^, dormancy: DormancyStore^, clock: Clock^)(using
       log: Logger^,
       metrics: PlantAttentionMonitorMetricsApi^
   ) extends PlantAttentionMonitor:
-    // A failed initial projection means the store is unreachable at startup; crash rather than serve stale data.
-    @SuppressWarnings(Array("org.wartremover.warts.TryPartial"))
-    private val currentProjection = computeProjection.toTry.get.tap(recordWateringMetrics).pipe(AtomicReference(_))
+    private val currentProjection = AtomicReference(AttentionProjection(Instant.EPOCH, Vector.empty))
 
     override def current: AttentionProjection = currentProjection.get()
 
@@ -117,7 +125,9 @@ object PlantAttentionMonitor:
       val intervals = dates.reverse.sliding(2).flatMap: window =>
         window.headOption.zip(window.lastOption).map((previous, current) => elapsed(previous, current, closed))
       val average = intervals.foldLeft(Duration.Zero)(_ + _) / (dates.size - 1L)
-      WateringAttention.Current(sampleCount, average, timeSinceWatering).assess(settings.overdueGracePeriod)
+      if timeSinceWatering >= average + settings.overdueGracePeriod then WateringAttention.RedAlert(sampleCount, average, timeSinceWatering)
+      else if timeSinceWatering > average then WateringAttention.Overdue(sampleCount, average, timeSinceWatering)
+      else WateringAttention.Current(sampleCount, average, timeSinceWatering)
 
     private def logLevelTransitions(projection: AttentionProjection, previousLevels: Map[PlantId, AttentionLevel]): Unit =
       val transitions = projection.plants.flatMap: plant =>

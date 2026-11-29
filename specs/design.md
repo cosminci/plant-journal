@@ -61,7 +61,7 @@ flowchart LR
   Browser -->|join by identity| Garden["Garden / cemetery"]
 ```
 
-- Operation mutations are serialized. A latest-repot change that fails to update the plant compensates the operation write and preserves both failures if compensation also fails.
+- Journal mutations and plant edits are serialized. A repot that changes the plant's substrate commits both changes together.
 
 - The garden shows care history during dormancy but suppresses watering attention, even if the latest projection still contains the plant.
 

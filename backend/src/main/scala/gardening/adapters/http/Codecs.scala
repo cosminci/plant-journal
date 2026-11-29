@@ -15,14 +15,23 @@ import scala.deriving.Mirror
 private[http] object Codecs:
 
   given CirceConfiguration =
+    circeConfiguration(encodedFieldName)
+
+  given TapirConfiguration =
+    tapirConfiguration(encodedFieldName)
+
+  val pesticideCirceConfiguration: CirceConfiguration = circeConfiguration(pesticideFieldName)
+  val pesticideTapirConfiguration: TapirConfiguration = tapirConfiguration(pesticideFieldName)
+
+  private def circeConfiguration(fieldName: String => String): CirceConfiguration =
     CirceConfiguration.default
-      .withTransformMemberNames(encodedFieldName)
+      .withTransformMemberNames(fieldName)
       .withTransformConstructorNames(lowerCamel)
       .withDiscriminator("kind")
 
-  given TapirConfiguration =
+  private def tapirConfiguration(fieldName: String => String): TapirConfiguration =
     TapirConfiguration.default.copy(
-      toEncodedName = encodedFieldName,
+      toEncodedName = fieldName,
       discriminator = "kind".some,
       toDiscriminatorValue = name => lowerCamel(name.fullName.split('.').last.stripSuffix("$"))
     )
@@ -70,9 +79,16 @@ private[http] object Codecs:
 
   private def encodedFieldName(name: String) =
     name match
-      case "maybeNickname" => "nickname"
-      case "maybeNote"     => "notes"
-      case "maybeEndedAt"  => "endedAt"
-      case _               => name
+      case "maybeNickname"            => "nickname"
+      case "maybeNote"                => "notes"
+      case "maybeEndedAt"             => "endedAt"
+      case "maybeInfo"                => "info"
+      case "maybeNotes"               => "notes"
+      case "maybeElapsed" | "elapsed" => "elapsedMillis"
+      case "averageInterval"          => "averageIntervalMillis"
+      case _                          => name
 
   def lowerCamel(name: String): String = name.substring(0, 1).toLowerCase + name.substring(1)
+
+  private def pesticideFieldName(name: String): String =
+    if name.equals("kind") then "type" else encodedFieldName(name)

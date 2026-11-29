@@ -33,6 +33,7 @@ object OperationApi:
   private val editFailed              = ApiError("operation could not be edited")
   private val cannotDeleteLatestRepot = ApiError("cannot delete the plant's current latest repot")
   private val deleteFailed            = ApiError("operation could not be deleted")
+  private val invalidReferences       = ApiError("operation references unknown or archived catalog entries")
   private val plantReadErrors         = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
@@ -40,11 +41,13 @@ object OperationApi:
   private val logOperationErrors = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
     oneOfVariantExactMatcher(StatusCode.Conflict, jsonBody[ApiError])(plantArchived),
+    oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(invalidReferences),
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
   private val editOperationErrors = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(operationMissing),
     oneOfVariantExactMatcher(StatusCode.Conflict, jsonBody[ApiError])(operationTypeMismatch),
+    oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(invalidReferences),
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
   private val deleteOperationErrors = oneOf[ApiError](
@@ -96,15 +99,17 @@ object OperationApi:
           case _: GetOperationDateRangeResult.ReadFailed => ApiError("operation dates could not be read").asLeft,
       logOperationEndpoint.handle: request =>
         operations.logOperation(PlantId(request.plantId), request.date, request.details) match
-          case LogOperationResult.Logged(id)       => LoggedOperation(id.value).asRight
-          case LogOperationResult.PlantMissing     => plantMissing.asLeft
-          case LogOperationResult.PlantArchived    => plantArchived.asLeft
-          case _: LogOperationResult.LoggingFailed => ApiError("operation could not be logged").asLeft,
+          case LogOperationResult.Logged(id)           => LoggedOperation(id.value).asRight
+          case LogOperationResult.PlantMissing         => plantMissing.asLeft
+          case LogOperationResult.PlantArchived        => plantArchived.asLeft
+          case _: LogOperationResult.InvalidReferences => invalidReferences.asLeft
+          case _: LogOperationResult.LoggingFailed     => ApiError("operation could not be logged").asLeft,
       editOperationEndpoint.handle: (operationId, details) =>
         operations.editOperation(OperationId(operationId), details) match
           case EditOperationResult.Edited(edited)        => edited.asRight
           case EditOperationResult.OperationMissing      => operationMissing.asLeft
           case EditOperationResult.OperationTypeMismatch => operationTypeMismatch.asLeft
+          case _: EditOperationResult.InvalidReferences  => invalidReferences.asLeft
           case _: EditOperationResult.EditFailed         => editFailed.asLeft,
       deleteOperationEndpoint.handle: operationId =>
         operations.deleteOperation(OperationId(operationId)) match

@@ -14,10 +14,11 @@ import sttp.client3.testing.SttpBackendStub
 import sttp.client3.{HttpClientSyncBackend, Response, SttpBackend, UriContext, basicRequest, multipart}
 import sttp.model.{HeaderNames, StatusCode, Uri}
 import sttp.shared.Identity
-import sttp.tapir.server.netty.sync.NettySyncServer
+import sttp.tapir.server.netty.sync.{NettySyncServer, NettySyncServerOptions}
 import sttp.tapir.server.stub.TapirStubInterpreter
 
 import java.time.Instant
+import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.*
@@ -59,7 +60,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
     supervised:
       val binding =
-        NettySyncServer()
+        NettySyncServer(NettySyncServerOptions.customiseInterceptors.decodeFailureHandler(PhotoApi.decodeFailureHandler).options)
           .modifyConfig(_.noGracefulShutdown)
           .host("127.0.0.1")
           .port(0)
@@ -90,6 +91,16 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
         val expectedOversized = StatusCode.PayloadTooLarge -> json("""{"message":"photo exceeds the maximum upload size"}""")
         assertEquals(oversizedResponse.code -> jsonBody(oversizedResponse), expectedOversized)
 
+        observedContent.set(None)
+        val oversizedKey  = "a" * (2 * maxUploadSize.toBytes.toInt)
+        val oversizedBody = uploadPhoto(plantId.value, jpegBytes, "image/jpeg", idempotencyKey = oversizedKey)(binding.port)
+        assertEquals(oversizedBody.code -> jsonBody(oversizedBody), expectedOversized)
+        assertEquals(observedContent.get(), None)
+
+        val malformed = basicRequest.post(uri"http://127.0.0.1:${binding.port}/plants/${plantId.value}/photos")
+          .multipartBody(multipart("idempotencyKey", "missing-file")).send(HttpClientSyncBackend())
+        assertEquals(malformed.code, StatusCode.BadRequest)
+
         addPhotoResultRef.set(AddPhotoResult.PlantMissing)
         val missingPlantResponse = uploadPhoto(plantId.value, jpegBytes, "image/jpeg")(binding.port)
         val expectedMissingPlant = StatusCode.NotFound -> json("""{"message":"plant not found"}""")
@@ -100,6 +111,10 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
         val expectedFailure = StatusCode.InternalServerError -> json("""{"message":"photo could not be added"}""")
         assertEquals(failedResponse.code -> jsonBody(failedResponse), expectedFailure)
       finally binding.stop()
+
+  test("should map a failed upload file read to the add failure"):
+    val missing = Path.of("target", s"missing-upload-${UUID.randomUUID()}").toFile
+    assertEquals(PhotoApi.readUpload(missing), Left(ApiError("photo could not be added")))
 
   test("should list photos for a plant"):
     val server   = buildPhotoApi(getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
@@ -122,6 +137,14 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val server   = buildPhotoApi(getPhotosResult = GetPhotosResult.ReadFailed(RuntimeException("store down")))
     val response = get(s"/plants/${plantId.value}/photos", server)
     assertEquals(response.code -> jsonBody(response), StatusCode.InternalServerError -> json("""{"message":"photos could not be read"}"""))
+
+  test("should reject malformed photo identifiers before calling the photo manager"):
+    val refs   = Refs()
+    val server = buildPhotoApi(refs)
+    assertEquals(delete("/photos/not-a-uuid", server).code, StatusCode.BadRequest)
+    assertEquals(get("/photos/not-a-uuid/content", server).code, StatusCode.BadRequest)
+    assertEquals(refs.removedIds.get(), Vector.empty)
+    assertEquals(refs.requestedVariants.get(), Vector.empty)
 
   test("should delete a photo"):
     val refs     = Refs()

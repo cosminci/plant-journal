@@ -8,13 +8,10 @@ import gardening.ports.PhotoStore
 import org.sqlite.{SQLiteErrorCode, SQLiteException}
 
 import java.time.Instant
-import java.time.format.DateTimeFormatterBuilder
 import java.util.UUID
 import scala.util.Try
 
 object SqlitePhotoStore:
-
-  private val timestampFormatter = DateTimeFormatterBuilder().appendInstant(9).toFormatter
 
   def make(transactor: Transactor): PhotoStore = LiveSqlitePhotoStore(transactor)
 
@@ -24,7 +21,7 @@ object SqlitePhotoStore:
       try
         transact(transactor):
           sql"""insert into plant_photo (id, plant_id, captured_at)
-                values (${photo.id.value.toString}, ${photo.plantId.value}, ${timestampFormatter.format(photo.capturedAt)})""".update.run()
+                values (${photo.id.value.toString}, ${photo.plantId.value}, ${sqliteInstant.format(photo.capturedAt)})""".update.run()
         AddPhotoResult.Added(photo)
       catch
         case error: SqlException =>

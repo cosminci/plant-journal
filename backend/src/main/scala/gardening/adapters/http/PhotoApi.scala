@@ -11,7 +11,7 @@ import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.{GreaterEqual, Interval}
 import scodec.bits.ByteVector
 import squants.information.Information
-import sttp.model.{HeaderNames, StatusCode}
+import sttp.model.{Header, HeaderNames, StatusCode}
 import sttp.model.Part
 import sttp.shared.Identity
 import sttp.tapir.*
@@ -19,8 +19,11 @@ import sttp.tapir.Codec as TapirCodec
 import sttp.tapir.generic.auto.*
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.ServerEndpoint
+import sttp.tapir.server.interceptor.decodefailure.DefaultDecodeFailureHandler
+import sttp.tapir.server.model.EndpointExtensions.*
+import sttp.tapir.server.model.ValuedEndpointOutput
 
-import java.io.File
+import java.io.{File, IOException}
 import java.nio.file.Files
 import java.time.Instant
 import java.util.UUID
@@ -30,12 +33,23 @@ import Codecs.given
 
 object PhotoApi:
 
-  private val plantMissing    = ApiError("plant not found")
-  private val photoMissing    = ApiError("photo not found")
-  private val contentMissing  = ApiError("photo content not found")
-  private val unsupportedType = ApiError("unsupported media type: only image/jpeg and image/png are accepted")
-  private val photoTooLarge   = ApiError("photo exceeds the maximum upload size")
-  private val addPhotoErrors  = oneOf[ApiError](
+  private val plantMissing           = ApiError("plant not found")
+  private val photoMissing           = ApiError("photo not found")
+  private val contentMissing         = ApiError("photo content not found")
+  private val unsupportedType        = ApiError("unsupported media type: only image/jpeg and image/png are accepted")
+  private val photoTooLarge          = ApiError("photo exceeds the maximum upload size")
+  private val addFailed              = ApiError("photo could not be added")
+  private val multipartOverheadBytes = 64L * 1024
+
+  val decodeFailureHandler: DefaultDecodeFailureHandler[Identity] =
+    val default                                                                 = DefaultDecodeFailureHandler[Identity]
+    val response: (StatusCode, List[Header], String) => ValuedEndpointOutput[?] = (code, responseHeaders, message) =>
+      if code.equals(StatusCode.PayloadTooLarge) then
+        ValuedEndpointOutput(statusCode.and(headers).and(jsonBody[ApiError]), (code, responseHeaders, photoTooLarge))
+      else default.response(code, responseHeaders, message)
+    default.copy(response = response)
+
+  private val addPhotoErrors = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
     oneOfVariantExactMatcher(StatusCode.UnsupportedMediaType, jsonBody[ApiError])(unsupportedType),
     oneOfVariantExactMatcher(StatusCode.PayloadTooLarge, jsonBody[ApiError])(photoTooLarge),
@@ -75,12 +89,12 @@ object PhotoApi:
       .summary("List a bounded page of plant photos")
 
   private val removePhotoEndpoint =
-    endpoint.delete.in("photos" / path[String]("photoId"))
+    endpoint.delete.in("photos" / path[UUID]("photoId"))
       .errorOut(removePhotoErrors).out(statusCode(StatusCode.NoContent))
       .summary("Remove a photo")
 
   private val photoContentEndpoint =
-    endpoint.get.in("photos" / path[String]("photoId") / "content")
+    endpoint.get.in("photos" / path[UUID]("photoId") / "content")
       .in(query[PhotoVariant]("variant").default(PhotoVariant.Original))
       .errorOut(photoContentErrors).out(byteArrayBody).out(header[String](HeaderNames.ContentType))
       .summary("Retrieve the raw photo content")
@@ -89,11 +103,11 @@ object PhotoApi:
     List(addPhotoEndpoint, getPhotosEndpoint, removePhotoEndpoint, photoContentEndpoint)
 
   def serverEndpoints(maxUploadSize: Information)(using photos: PhotoManager): List[ServerEndpoint[Any, Identity]] = List(
-    addPhotoEndpoint.handle: (plantId, upload) =>
+    addPhotoEndpoint.maxRequestBodyLength(maxUploadSize.toBytes.toLong + multipartOverheadBytes).handle: (plantId, upload) =>
       try
         for
           _         <- Either.cond(upload.file.body.length() <= maxUploadSize.toBytes.toLong, right = (), photoTooLarge)
-          bytes     <- Files.readAllBytes(upload.file.body.toPath).asRight
+          bytes     <- readUpload(upload.file.body)
           mediaType <- sniffPhotoMediaType(bytes).toRight(unsupportedType)
           photo     <- photos.addPhoto(PlantId(plantId), PhotoContent(ByteVector(bytes), mediaType), upload.idempotencyKey.body).toEither
         yield AddedPhoto(photo.id.value.toString, photo.capturedAt)
@@ -104,12 +118,12 @@ object PhotoApi:
           PhotoPageResponse(page.photos.map(p => PhotoItem(p.id.value.toString, p.capturedAt)), page.hasNextPage).asRight
         case _: GetPhotosResult.ReadFailed => ApiError("photos could not be read").asLeft,
     removePhotoEndpoint.handle: photoId =>
-      photos.removePhoto(PhotoId(UUID.fromString(photoId))) match
+      photos.removePhoto(PhotoId(photoId)) match
         case _: RemovePhotoResult.Removed      => ().asRight
         case RemovePhotoResult.PhotoMissing    => photoMissing.asLeft
         case _: RemovePhotoResult.RemoveFailed => ApiError("photo could not be removed").asLeft,
     photoContentEndpoint.handle: (photoId, variant) =>
-      photos.getPhotoContent(PhotoId(UUID.fromString(photoId)), variant) match
+      photos.getPhotoContent(PhotoId(photoId), variant) match
         case PhotoReadResult.Read(content) =>
           val contentType = content.mediaType match
             case PhotoMediaType.Jpeg => "image/jpeg"
@@ -118,6 +132,9 @@ object PhotoApi:
         case PhotoReadResult.ContentMissing => contentMissing.asLeft
         case _: PhotoReadResult.ReadFailed  => ApiError("photo content could not be read").asLeft
   )
+
+  private[http] def readUpload(file: File): Either[ApiError, Array[Byte]] =
+    Either.catchOnly[IOException](Files.readAllBytes(file.toPath)).leftMap(_ => addFailed)
 
   // The client's declared Content-Type is never trusted for validation (and tapir's multipart
   // decoder doesn't even surface it for Part[File] parts) - the media type is sniffed from the
@@ -133,7 +150,7 @@ object PhotoApi:
     private def toEither: Either[ApiError, PlantPhoto] = result match
       case AddPhotoResult.Added(photo) => photo.asRight
       case AddPhotoResult.PlantMissing => plantMissing.asLeft
-      case _: AddPhotoResult.AddFailed => ApiError("photo could not be added").asLeft
+      case _: AddPhotoResult.AddFailed => addFailed.asLeft
 
   // value => value is identity (nothing to verify); the forward function only re-derives a Schema
   // `.default` value for docs, which none of these schemas set, so it's unreachable either way.

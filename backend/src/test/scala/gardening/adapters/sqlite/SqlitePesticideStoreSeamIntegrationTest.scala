@@ -54,9 +54,20 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
       val _ = resource.store.addPesticide(pesticide)
       execute(resource.dataSource, "update pesticide set id = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' where name = 'Sulfur'")
 
-      val actualError = intercept[DatabaseCorruption](resource.store.getPesticides).err.getMessage
+      resource.store.getPesticides match
+        case GetPesticidesResult.ReadFailed(DatabaseCorruption(reason)) =>
+          assertEquals(reason.getMessage, "invalid pesticide id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
+        case other => fail(s"expected corrupt pesticide list, got $other")
 
-      assertEquals(actualError, "invalid pesticide id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
+    Using.resource(storeResource): resource =>
+      val _ = resource.store.addPesticide(pesticide)
+      Using.resource(resource.dataSource.getConnection()): connection =>
+        Using.resource(connection.createStatement()): statement =>
+          val _ = statement.execute("pragma ignore_check_constraints = on")
+          val _ = statement.executeUpdate("update pesticide set type = 'Unknown' where name = 'Sulfur'")
+      resource.store.getPesticide(pesticideId) match
+        case GetPesticideResult.ReadFailed(_: DatabaseCorruption) => ()
+        case other                                                => fail(s"expected corrupt pesticide, got $other")
 
     Using.resource(storeResource): resource =>
       val _                 = resource.store.addPesticide(pesticide)

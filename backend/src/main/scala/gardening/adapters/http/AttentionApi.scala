@@ -1,10 +1,8 @@
 package gardening.adapters.http
 
-import cats.syntax.option.*
-import gardening.domain.PlantId
 import gardening.domain.attention.*
 import gardening.usecases.PlantAttentionMonitor
-import io.circe.derivation.{Configuration as CirceConfiguration, ConfiguredCodec}
+import io.circe.derivation.ConfiguredCodec
 import io.circe.{Codec, Decoder, Encoder}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.GreaterEqual
@@ -12,7 +10,6 @@ import ox.flow.Flow
 import sttp.capabilities.WebSockets
 import sttp.shared.Identity
 import sttp.tapir.*
-import sttp.tapir.generic.Configuration as TapirConfiguration
 import sttp.tapir.generic.auto.*
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.ServerEndpoint
@@ -23,6 +20,8 @@ import java.util.UUID
 import scala.concurrent.duration.*
 import scala.util.chaining.*
 import scala.util.Try
+
+import Codecs.given
 
 object AttentionApi:
 
@@ -72,26 +71,15 @@ object AttentionApi:
       pollInterval: FiniteDuration,
       heartbeats: ConnectionHeartbeats
   ): OxStreams.Pipe[String, AttentionProjection] = incoming =>
+    val connection = UUID.randomUUID()
     Flow.tick(pollInterval)
-      .map(_ => heartbeats.touch(connection = UUID.randomUUID()).pipe(_ => monitor.current))
+      .map(_ => heartbeats.touch(connection).pipe(_ => monitor.current))
       .debounceBy(_.measuredAt)
       .merge(incoming.drain(), propagateDoneRight = true)
-
-  private given circeConfiguration: CirceConfiguration =
-    CirceConfiguration.default.withTransformMemberNames(encodedFieldName).withTransformConstructorNames(lowerCamel).withDiscriminator("kind")
-  private given tapirConfiguration: TapirConfiguration =
-    TapirConfiguration.default.copy(
-      toEncodedName = encodedFieldName,
-      discriminator = "kind".some,
-      // Only OpenAPI generation translates Tapir's discriminator names.
-      // $COVERAGE-OFF$
-      toDiscriminatorValue = name => lowerCamel(name.fullName.split('.').last.stripSuffix("$"))
-      // $COVERAGE-ON$
-    )
+      .onComplete(heartbeats.remove(connection))
 
   // Types appear only in response bodies; no request decodes them here.
   // $COVERAGE-OFF$
-  private given Codec[PlantId] = Codec.from(Decoder.decodeString.map(PlantId.apply), Encoder.encodeString.contramap(_.value))
   private given Codec[Instant] =
     Codec.from(Decoder.decodeString.emapTry(value => Try(Instant.parse(value))), Encoder.encodeString.contramap(_.toString))
   private given Codec[WateringSampleCount] =
@@ -103,7 +91,6 @@ object AttentionApi:
   private given Codec.AsObject[PlantAttention]      = ConfiguredCodec.derived
   private given Codec.AsObject[AttentionProjection] = ConfiguredCodec.derived
 
-  private given Schema[PlantId]             = Schema.string
   private given Schema[WateringSampleCount] = Schema.schemaForInt
     .validate(Validator.min(0))
     // Tapir never decodes output-only attention sample counts through their schema.
@@ -132,12 +119,3 @@ object AttentionApi:
     .name(Schema.SName("WateringAttention"))
   private given Schema[PlantAttention]      = Schema.derived
   private given Schema[AttentionProjection] = Schema.derived[AttentionProjection].modify(_.plants)(_.copy(isOptional = false))
-
-  private def encodedFieldName(name: String) =
-    name match
-      case "maybeElapsed"    => "elapsedMillis"
-      case "averageInterval" => "averageIntervalMillis"
-      case "elapsed"         => "elapsedMillis"
-      case _                 => name
-
-  private def lowerCamel(name: String) = name.substring(0, 1).toLowerCase + name.substring(1)

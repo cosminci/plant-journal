@@ -1,7 +1,6 @@
 package gardening.adapters.http
 
 import cats.syntax.option.*
-import gardening.adapters.system.SystemClock
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.usecases.PlantAttentionMonitor
@@ -71,17 +70,19 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(describedEndpoints, expectedEndpoints)
 
   test("should push the current projection immediately on connect, then again only once it changes"):
-    val initial   = AttentionProjection(date, Vector.empty)
-    val changed   = AttentionProjection(date.plusSeconds(1), Vector.empty)
-    val attention = buildAttention(Refs(), Vector(initial, initial, changed))
+    val initial    = AttentionProjection(date, Vector.empty)
+    val changed    = AttentionProjection(date.plusSeconds(1), Vector.empty)
+    val heartbeats = buildHeartbeats
+    val attention  = buildAttention(Refs(), Vector(initial, initial, changed), () => assertEquals(heartbeats.liveCount, 1))
 
     val pollInterval = 1.milli
     val pushed       = supervised:
       val stillConnected = Flow.tick(1.hour, "still connected")
-      AttentionApi.attentionFeed(attention, pollInterval, buildHeartbeats)(stillConnected).take(2).runToList()
+      AttentionApi.attentionFeed(attention, pollInterval, heartbeats)(stillConnected).take(2).runToList()
 
     val expectedPushed = List(initial, changed)
     assertEquals(pushed, expectedPushed)
+    assertEquals(heartbeats.liveCount, 0)
 
   test("should push the current projection immediately to every newly connected browser"):
     val pollInterval = 1.milli
@@ -98,9 +99,10 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
 
   private case class Refs(attentionReads: AtomicInteger = AtomicInteger(0))
 
-  private def buildAttention(refs: Refs, projections: Vector[AttentionProjection]): PlantAttentionMonitor =
+  private def buildAttention(refs: Refs, projections: Vector[AttentionProjection], onRead: () => Unit = () => ()): PlantAttentionMonitor =
     new PlantAttentionMonitor:
       override def current: AttentionProjection =
+        onRead()
         projections.lift(refs.attentionReads.getAndIncrement()).orElse(projections.lastOption).getOrElse(fail("missing attention projection"))
       override def refreshAll: RefreshAttentionResult = fail("attention must not be refreshed by a read path")
 
@@ -109,7 +111,7 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
       .whenServerEndpointsRunLogic(List(AttentionApi.httpServerEndpoint(using attention)))
       .backend()
 
-  private def buildHeartbeats = ConnectionHeartbeats.make(staleness = 5.seconds)(using SystemClock)
+  private def buildHeartbeats = ConnectionHeartbeats.make(staleness = 5.seconds)(using () => date)
 
   private def jsonBody(response: Response[Either[String, String]]) = parse(response.body.merge).fold(error => fail(error.message), identity)
   private def json(value: String)                                  = parse(value).fold(error => fail(error.message), identity)

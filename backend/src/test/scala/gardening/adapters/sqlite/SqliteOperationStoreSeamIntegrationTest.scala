@@ -271,19 +271,26 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val repotPayload = s"""{"substrate":[{"component":"${perliteId.value}","share":60},{"component":"${perliteId.value}","share":60}]}"""
       execute(dataSource, "update operation set payload = ? where id = ?", repotPayload, "o1")
 
-      val pageCorruption = intercept[DatabaseCorruption](operationStore.getOperations(PlantId("p1"), fullWindow))
-      assertEquals(pageCorruption.err.getMessage, "invalid stored operation payload: DecodingFailure at .substrate: DuplicateComponent")
-
-      val singleCorruption = intercept[DatabaseCorruption](operationStore.getOperation(repot.id))
-      assertEquals(singleCorruption.err.getMessage, "invalid stored operation payload: DecodingFailure at .substrate: DuplicateComponent")
+      val invalidRepot = "invalid stored operation payload: DecodingFailure at .substrate: DuplicateComponent"
+      operationStore.getOperations(PlantId("p1"), fullWindow) match
+        case GetOperationsResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
+        case other                                                      => fail(s"expected corrupt operation page, got $other")
+      operationStore.getOperation(repot.id) match
+        case GetOperationResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
+        case other                                                     => fail(s"expected corrupt operation, got $other")
+      operationStore.getLatestRepot(PlantId("p1")) match
+        case GetLatestRepotResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
+        case other                                                       => fail(s"expected corrupt latest repot, got $other")
 
       val careOperation = Operation(OperationId("o2"), PlantId("p1"), date.plusNanos(1), care)
       assertEquals(operationStore.addOperation(careOperation), AddOperationResult.Logged(careOperation.id))
       val carePayload = """{"actions":["Unknown"],"pesticides":[],"moisture":"Wet","note":null}"""
       execute(dataSource, "update operation set payload = ? where id = ?", carePayload, careOperation.id.value)
 
-      val invalidCare = intercept[DatabaseCorruption](operationStore.getOperation(careOperation.id))
-      assertEquals(invalidCare.err.getMessage, "invalid stored operation payload: DecodingFailure at .actions[0]: invalid action: Unknown")
+      operationStore.getOperation(careOperation.id) match
+        case GetOperationResult.ReadFailed(DatabaseCorruption(reason)) =>
+          assertEquals(reason.getMessage, "invalid stored operation payload: DecodingFailure at .actions[0]: invalid action: Unknown")
+        case other => fail(s"expected corrupt care operation, got $other")
 
   test("should amend a repot without changing the plant"):
     Using.resource(storeResource): resource =>
@@ -404,8 +411,12 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val payload = """{"actions":[],"moisture":"Wet","note":null}"""
       execute(dataSource, insertQuery, "o1", "p1", "today", "Care", payload)
 
-      val failure = intercept[DatabaseCorruption](operationStore.updateOperation(OperationId("o1"), care))
-      assertEquals(failure.err.getMessage, "invalid stored operation date: today")
+      operationStore.updateOperation(OperationId("o1"), care) match
+        case EditOperationResult.EditFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, "invalid stored operation date: today")
+        case other                                                      => fail(s"expected corrupt edited care operation, got $other")
+      operationStore.editRepot(OperationId("o1"), OperationDetails.Repot(perliteSubstrate, none)) match
+        case EditOperationResult.EditFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, "invalid stored operation date: today")
+        case other                                                      => fail(s"expected corrupt edited repot, got $other")
 
   test("should report a logging failure when the referenced plant is unknown"):
     Using.resource(storeResource): resource =>

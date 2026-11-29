@@ -1,4 +1,5 @@
 import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { LoadSubstrateMixSheet } from "../../src/app/LoadSubstrateMixSheet";
 import * as Journal from "../../src/domain/Journal";
@@ -44,7 +45,8 @@ Vitest.describe("LoadSubstrateMixSheet", () => {
     ).toBeInTheDocument();
   });
 
-  Vitest.it("should load an available mix and show its components and notes", () => {
+  Vitest.it("should load an available mix and show its components and notes", async () => {
+    const user = userEvent.setup();
     const onLoad = Vitest.vi.fn();
     Testing.render(() => (
       <LoadSubstrateMixSheet
@@ -60,7 +62,7 @@ Vitest.describe("LoadSubstrateMixSheet", () => {
     Vitest.expect(Testing.screen.getByText("Perlite 100%")).toBeInTheDocument();
     const load = Testing.screen.getByRole("button", { name: "Load" });
     Vitest.expect(load).toBeEnabled();
-    Testing.fireEvent.click(load);
+    await user.click(load);
     Vitest.expect(onLoad).toHaveBeenCalledWith(availableMix);
   });
 
@@ -81,7 +83,8 @@ Vitest.describe("LoadSubstrateMixSheet", () => {
     );
   });
 
-  Vitest.it("should request deletion for the right mix and close", () => {
+  Vitest.it("should request deletion for the right mix and close", async () => {
+    const user = userEvent.setup();
     const onRequestDelete = Vitest.vi.fn();
     const onClose = Vitest.vi.fn();
     Testing.render(() => (
@@ -94,17 +97,13 @@ Vitest.describe("LoadSubstrateMixSheet", () => {
       />
     ));
 
-    Testing.fireEvent.click(
-      Testing.screen.getByRole("button", { name: `Delete ${availableMix.name}` }),
-    );
+    await user.click(Testing.screen.getByRole("button", { name: `Delete ${availableMix.name}` }));
     Vitest.expect(onRequestDelete).toHaveBeenCalledWith(availableMix);
     Vitest.expect(
       document.getElementById(deleteSubstrateMixControlId(availableMix.id)),
     ).toBeInTheDocument();
 
-    Testing.fireEvent.click(
-      Testing.screen.getByRole("button", { name: "Collapse load mix editor" }),
-    );
+    await user.click(Testing.screen.getByRole("button", { name: "Collapse load mix editor" }));
     Vitest.expect(onClose).toHaveBeenCalledOnce();
   });
 });

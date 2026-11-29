@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JournalHeader } from "../../src/app/JournalHeader";
 import type { FeedConnectionState } from "../../src/domain/PlantAttention";
@@ -101,11 +102,13 @@ describe("journal header search box", () => {
     ).toBeTruthy();
   });
 
-  it("should report typed input through onSearchQuery", () => {
+  it("should report typed input through onSearchQuery", async () => {
+    const user = userEvent.setup();
     const onSearchQuery = vi.fn();
     render(() => <JournalHeader {...baseProps} onSearchQuery={onSearchQuery} />);
 
-    fireEvent.input(screen.getByRole("searchbox"), { target: { value: "fern" } });
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "fern");
 
     expect(onSearchQuery).toHaveBeenCalledWith("fern");
   });

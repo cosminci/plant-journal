@@ -1,5 +1,6 @@
 import * as Journal from "../../src/domain/Journal";
 import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { App } from "../../src/app/App";
 import { instant, pesticideId, pesticideName } from "../../src/domain/Journal";
@@ -33,28 +34,25 @@ const pesticides = [
   },
 ];
 
-const openPesticideArchiveConfirmation = () => {
-  Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
-  Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
-  Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Edit Neem oil" }));
-  Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Archive" }));
+const openPesticideArchiveConfirmation = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+  await user.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
+  await user.click(Testing.screen.getByRole("button", { name: "Edit Neem oil" }));
+  await user.click(Testing.screen.getByRole("button", { name: "Archive" }));
   const warning = Testing.screen.getByRole("alertdialog");
-  Testing.fireEvent.click(
-    Testing.within(warning).getByRole("button", { name: "Archive permanently" }),
-  );
+  await user.click(Testing.within(warning).getByRole("button", { name: "Archive permanently" }));
 };
 
-const openSubstrateArchiveConfirmation = () => {
-  Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
-  Testing.fireEvent.change(Testing.screen.getByRole("combobox", { name: "Operation type" }), {
-    target: { value: "repot" },
-  });
-  Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Edit Perlite" }));
-  Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Archive" }));
-  const warning = Testing.screen.getByRole("alertdialog");
-  Testing.fireEvent.click(
-    Testing.within(warning).getByRole("button", { name: "Archive permanently" }),
+const openSubstrateArchiveConfirmation = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+  await user.selectOptions(
+    Testing.screen.getByRole("combobox", { name: "Operation type" }),
+    "repot",
   );
+  await user.click(Testing.screen.getByRole("button", { name: "Edit Perlite" }));
+  await user.click(Testing.screen.getByRole("button", { name: "Archive" }));
+  const warning = Testing.screen.getByRole("alertdialog");
+  await user.click(Testing.within(warning).getByRole("button", { name: "Archive permanently" }));
 };
 
 Vitest.describe("catalog archive failures", () => {
@@ -119,7 +117,8 @@ Vitest.describe("catalog archive failures", () => {
       ));
       await Testing.screen.findByRole("article", { name: "Fern" });
 
-      openPesticideArchiveConfirmation();
+      const user = userEvent.setup();
+      await openPesticideArchiveConfirmation(user);
 
       const alert = await Testing.screen.findByRole("alert");
 
@@ -191,7 +190,8 @@ Vitest.describe("catalog archive failures", () => {
         ));
         await Testing.screen.findByRole("article", { name: "Fern" });
 
-        openSubstrateArchiveConfirmation();
+        const user = userEvent.setup();
+        await openSubstrateArchiveConfirmation(user);
 
         const alert = await Testing.screen.findByRole("alert");
 

@@ -1,5 +1,6 @@
 import * as Journal from "../../src/domain/Journal";
-import { fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { render, screen, within } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlantCard } from "../../src/app/PlantCard";
 import {
@@ -84,7 +85,8 @@ describe("plant cards", () => {
     ).toBeNull();
   });
 
-  it("should distinguish edit controls for same-day care operations", () => {
+  it("should distinguish edit controls for same-day care operations", async () => {
+    const user = userEvent.setup();
     const componentId = substrateComponentId("00000000-0000-4000-8000-000000000003");
     const onEdit = vi.fn();
     render(() => (
@@ -125,7 +127,7 @@ describe("plant cards", () => {
     expect(
       screen.getByRole("button", { name: "Edit recent care operation 2 from 3rd of March" }),
     ).toBeInTheDocument();
-    fireEvent.click(firstEdit);
+    await user.click(firstEdit);
     expect(onEdit).toHaveBeenCalledOnce();
   });
 
@@ -250,7 +252,8 @@ describe("plant cards", () => {
     expect(screen.getAllByText("01.02.2026")).toHaveLength(2);
   });
 
-  it("should offer editing from an active plant summary", () => {
+  it("should offer editing from an active plant summary", async () => {
+    const user = userEvent.setup();
     const onEditPlant = vi.fn();
 
     render(() => (
@@ -259,7 +262,7 @@ describe("plant cards", () => {
 
     expect(screen.queryByRole("button", { name: "Archive Fern" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Fern" }));
+    await user.click(screen.getByRole("button", { name: "Edit Fern" }));
     expect(onEditPlant).toHaveBeenCalledOnce();
     expect(onEditPlant).toHaveBeenCalledWith(ficusPlant);
   });
@@ -270,23 +273,31 @@ describe("plant cards", () => {
     expect(screen.queryByRole("button", { name: "Edit Fern" })).not.toBeInTheDocument();
   });
 
-  it(`should render ${unknownWatering.kind} watering with an unavailable cadence`, () => {
+  it(`should render ${unknownWatering.kind} watering with an unavailable cadence`, async () => {
+    const user = userEvent.setup();
     render(() => <PlantCard {...emptyCardProps} watering={unknownWatering} />);
 
     expect(screen.getByLabelText("Watering cadence unavailable").textContent).toBe("");
-    fireEvent.focus(screen.getByRole("button", { name: "Watering attention details for Fern" }));
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: "Watering attention details for Fern" }),
+    ).toHaveFocus();
     const expectedDetails = "Insufficient watering operations.";
     expect(screen.getByRole("tooltip")).toHaveTextContent(expectedDetails);
   });
 
-  it(`should render ${currentWatering.kind} watering with time until it is due`, () => {
+  it(`should render ${currentWatering.kind} watering with time until it is due`, async () => {
     vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     vi.setSystemTime(new Date("2026-01-01T00:03:00Z"));
     render(() => <PlantCard {...emptyCardProps} watering={currentWatering} />);
 
     expect(screen.getByLabelText("Watering current").textContent).toBe("");
     expect(screen.getByText("in 12h")).toBeInTheDocument();
-    fireEvent.focus(screen.getByRole("button", { name: "Watering attention details for Fern" }));
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: "Watering attention details for Fern" }),
+    ).toHaveFocus();
     const tooltip = screen.getByRole("tooltip");
     expect(within(tooltip).getByText("Watering operations")).toBeInTheDocument();
     expect(within(tooltip).getByText("5 considered")).toBeInTheDocument();
@@ -294,25 +305,33 @@ describe("plant cards", () => {
     expect(within(tooltip).getByText("3 minutes ago")).toBeInTheDocument();
   });
 
-  it(`should render ${overdueWatering.kind} watering with the overdue duration`, () => {
+  it(`should render ${overdueWatering.kind} watering with the overdue duration`, async () => {
     vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     vi.setSystemTime(new Date("2026-01-01T00:03:00Z"));
     render(() => <PlantCard {...emptyCardProps} watering={overdueWatering} />);
 
     expect(screen.getByLabelText("Watering overdue").textContent).toBe("");
     expect(screen.getByText("late 1h")).toBeInTheDocument();
-    fireEvent.focus(screen.getByRole("button", { name: "Watering attention details for Fern" }));
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: "Watering attention details for Fern" }),
+    ).toHaveFocus();
     expect(within(screen.getByRole("tooltip")).getByText("1 day")).toBeInTheDocument();
   });
 
-  it(`should render ${redAlertWatering.kind} watering with the overdue duration`, () => {
+  it(`should render ${redAlertWatering.kind} watering with the overdue duration`, async () => {
     vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     vi.setSystemTime(new Date("2026-01-01T00:01:00Z"));
     render(() => <PlantCard {...emptyCardProps} watering={redAlertWatering} />);
 
     expect(screen.getByLabelText("Watering red alert").textContent).toBe("");
     expect(screen.getByText("late 2d")).toBeInTheDocument();
-    fireEvent.focus(screen.getByRole("button", { name: "Watering attention details for Fern" }));
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: "Watering attention details for Fern" }),
+    ).toHaveFocus();
     expect(within(screen.getByRole("tooltip")).getByText("1 hour")).toBeInTheDocument();
     expect(within(screen.getByRole("tooltip")).getByText("1 minute ago")).toBeInTheDocument();
   });

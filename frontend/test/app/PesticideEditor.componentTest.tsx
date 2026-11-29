@@ -1,4 +1,5 @@
 import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { PesticideEditor } from "../../src/app/PesticideEditor";
 import { pesticideInfo, pesticideName, pesticideId } from "../../src/domain/Journal";
@@ -17,6 +18,7 @@ const archivedNeem = { ...neem, status: "archived" as const };
 
 Vitest.describe("PesticideEditor", () => {
   Vitest.it("should add a pesticide through constrained and multiline fields", async () => {
+    const user = userEvent.setup();
     const onAdd = Vitest.vi
       .fn()
       .mockResolvedValueOnce({ kind: "addFailed", reason: new Error("private") })
@@ -35,8 +37,7 @@ Vitest.describe("PesticideEditor", () => {
     Vitest.expect(
       Testing.screen.getByRole("heading", { name: "Add pesticide" }),
     ).toBeInTheDocument();
-    const form = Testing.screen.getByRole("form", { name: "Add pesticide" });
-    Testing.fireEvent.submit(form);
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     Vitest.expect(Testing.screen.getByRole("alert")).toHaveTextContent("Enter a pesticide name.");
     Vitest.expect(Testing.screen.getByRole("combobox", { name: "Type" })).toHaveDisplayValue(
       "Fungicide",
@@ -45,20 +46,19 @@ Vitest.describe("PesticideEditor", () => {
       Testing.within(Testing.screen.getByRole("combobox", { name: "Type" })).getAllByRole("option"),
     ).toHaveLength(3);
 
-    Testing.fireEvent.input(Testing.screen.getByRole("textbox", { name: "Name" }), {
-      target: { value: " Soap " },
-    });
-    Testing.fireEvent.change(Testing.screen.getByRole("combobox", { name: "Type" }), {
-      target: { value: "insecticide" },
-    });
-    Testing.fireEvent.input(Testing.screen.getByRole("textbox", { name: "Info" }), {
-      target: { value: " Dilute first.\nApply weekly. " },
-    });
-    Testing.fireEvent.submit(form);
+    await user.clear(Testing.screen.getByRole("textbox", { name: "Name" }));
+    await user.type(Testing.screen.getByRole("textbox", { name: "Name" }), " Soap ");
+    await user.selectOptions(Testing.screen.getByRole("combobox", { name: "Type" }), "insecticide");
+    await user.clear(Testing.screen.getByRole("textbox", { name: "Info" }));
+    await user.type(
+      Testing.screen.getByRole("textbox", { name: "Info" }),
+      " Dilute first.\nApply weekly. ",
+    );
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
       "The pesticide could not be saved.",
     );
-    Testing.fireEvent.submit(form);
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     await Testing.waitFor(() => {
       Vitest.expect(onClose).toHaveBeenCalledOnce();
     });
@@ -72,6 +72,7 @@ Vitest.describe("PesticideEditor", () => {
   Vitest.it(
     "should edit a pesticide and distinguish missing entries from save failures",
     async () => {
+      const user = userEvent.setup();
       const onEdit = Vitest.vi
         .fn()
         .mockResolvedValueOnce({ kind: "pesticideMissing" })
@@ -87,30 +88,28 @@ Vitest.describe("PesticideEditor", () => {
         />
       ));
 
-      const form = Testing.screen.getByRole("form", { name: "Edit Neem oil" });
       const name = Testing.screen.getByRole("textbox", { name: "Name" });
-      Testing.fireEvent.input(name, { target: { value: " " } });
-      Testing.fireEvent.submit(form);
+      await user.clear(name);
+      await user.type(name, " ");
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       Vitest.expect(Testing.screen.getByRole("alert")).toHaveTextContent("Enter a pesticide name.");
 
-      Testing.fireEvent.input(name, { target: { value: " Neem concentrate " } });
-      Testing.fireEvent.change(Testing.screen.getByRole("combobox", { name: "Type" }), {
-        target: { value: "treatment" },
-      });
-      Testing.fireEvent.submit(form);
+      await user.clear(name);
+      await user.type(name, " Neem concentrate ");
+      await user.selectOptions(Testing.screen.getByRole("combobox", { name: "Type" }), "treatment");
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
         "This pesticide no longer exists.",
       );
-      Testing.fireEvent.submit(form);
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       await Testing.waitFor(() =>
         Vitest.expect(Testing.screen.getByRole("alert")).toHaveTextContent(
           "The pesticide could not be saved.",
         ),
       );
-      Testing.fireEvent.input(Testing.screen.getByRole("textbox", { name: "Info" }), {
-        target: { value: " Use weekly. " },
-      });
-      Testing.fireEvent.submit(form);
+      await user.clear(Testing.screen.getByRole("textbox", { name: "Info" }));
+      await user.type(Testing.screen.getByRole("textbox", { name: "Info" }), " Use weekly. ");
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       await Testing.waitFor(() => {
         Vitest.expect(onClose).toHaveBeenCalledOnce();
       });
@@ -125,6 +124,7 @@ Vitest.describe("PesticideEditor", () => {
   Vitest.it(
     "should reject saving an edit rejected because the pesticide became archived",
     async () => {
+      const user = userEvent.setup();
       const onEdit = Vitest.vi.fn().mockResolvedValueOnce({ kind: "pesticideArchived" });
       Testing.render(() => (
         <PesticideEditor
@@ -135,7 +135,7 @@ Vitest.describe("PesticideEditor", () => {
         />
       ));
 
-      Testing.fireEvent.submit(Testing.screen.getByRole("form", { name: "Edit Neem oil" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
 
       Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
         "This pesticide is archived and can no longer be edited.",
@@ -143,27 +143,31 @@ Vitest.describe("PesticideEditor", () => {
     },
   );
 
-  Vitest.it("should offer an archive action beside save for an active existing pesticide", () => {
-    const onArchive = { controlId: "archive-pesticide-1", onClick: Vitest.vi.fn() };
-    Testing.render(() => (
-      <PesticideEditor
-        pesticide={neem}
-        onAdd={() => Promise.resolve({ kind: "added", entry: neem })}
-        onEdit={() => Promise.resolve({ kind: "edited", entry: neem })}
-        onArchive={onArchive}
-        onClose={Vitest.vi.fn()}
-      />
-    ));
+  Vitest.it(
+    "should offer an archive action beside save for an active existing pesticide",
+    async () => {
+      const user = userEvent.setup();
+      const onArchive = { controlId: "archive-pesticide-1", onClick: Vitest.vi.fn() };
+      Testing.render(() => (
+        <PesticideEditor
+          pesticide={neem}
+          onAdd={() => Promise.resolve({ kind: "added", entry: neem })}
+          onEdit={() => Promise.resolve({ kind: "edited", entry: neem })}
+          onArchive={onArchive}
+          onClose={Vitest.vi.fn()}
+        />
+      ));
 
-    const archiveButton = Testing.screen.getByRole("button", { name: "Archive" });
-    const saveButton = Testing.screen.getByRole("button", { name: "Save" });
-    Testing.fireEvent.click(archiveButton);
+      const archiveButton = Testing.screen.getByRole("button", { name: "Archive" });
+      const saveButton = Testing.screen.getByRole("button", { name: "Save" });
+      await user.click(archiveButton);
 
-    Vitest.expect(
-      archiveButton.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    Vitest.expect(onArchive.onClick).toHaveBeenCalledOnce();
-  });
+      Vitest.expect(
+        archiveButton.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      Vitest.expect(onArchive.onClick).toHaveBeenCalledOnce();
+    },
+  );
 
   Vitest.it(
     "should show an archived pesticide's status with no save or archive action and disabled fields",
@@ -190,6 +194,7 @@ Vitest.describe("PesticideEditor", () => {
   );
 
   Vitest.it("should prevent another save while a save is in progress", async () => {
+    const user = userEvent.setup();
     let finishSaving!: (result: { kind: "added"; entry: typeof neem }) => void;
     const saving = new Promise<{ kind: "added"; entry: typeof neem }>((resolve) => {
       finishSaving = resolve;
@@ -205,13 +210,12 @@ Vitest.describe("PesticideEditor", () => {
       />
     ));
 
-    Testing.fireEvent.input(Testing.screen.getByRole("textbox", { name: "Name" }), {
-      target: { value: "Soap" },
-    });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save" }));
+    await user.clear(Testing.screen.getByRole("textbox", { name: "Name" }));
+    await user.type(Testing.screen.getByRole("textbox", { name: "Name" }), "Soap");
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     const savingButton = Testing.screen.getByRole("button", { name: "Saving…" });
     Vitest.expect(savingButton).toBeDisabled();
-    Testing.fireEvent.click(savingButton);
+    await user.click(savingButton);
     Vitest.expect(onAdd).toHaveBeenCalledOnce();
 
     finishSaving({ kind: "added", entry: neem });
@@ -220,7 +224,8 @@ Vitest.describe("PesticideEditor", () => {
     });
   });
 
-  Vitest.it("should collapse without saving", () => {
+  Vitest.it("should collapse without saving", async () => {
+    const user = userEvent.setup();
     const onClose = Vitest.vi.fn();
     Testing.render(() => (
       <PesticideEditor
@@ -231,9 +236,7 @@ Vitest.describe("PesticideEditor", () => {
       />
     ));
 
-    Testing.fireEvent.click(
-      Testing.screen.getByRole("button", { name: "Collapse pesticide editor" }),
-    );
+    await user.click(Testing.screen.getByRole("button", { name: "Collapse pesticide editor" }));
     Vitest.expect(onClose).toHaveBeenCalledOnce();
   });
 });

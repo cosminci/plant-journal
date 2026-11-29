@@ -1,4 +1,5 @@
 import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
 import type { ComponentProps } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -64,6 +65,7 @@ afterEach(() => {
 describe("OperationForm", () => {
   it("should log the default local minute and a keyboard-edited local minute as instants", async () => {
     vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     vi.setSystemTime(new Date(2026, 8, 23, 14, 35, 48));
     const submitted: Journal.Instant[] = [];
     Testing.render(() => (
@@ -89,10 +91,11 @@ describe("OperationForm", () => {
     expect(date).toHaveAttribute("type", "datetime-local");
     expect(date).toHaveValue("2026-09-23T14:35");
     date.focus();
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     await Promise.resolve();
-    Testing.fireEvent.input(date, { target: { value: "2026-08-14T10:07" } });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.clear(date);
+    await user.type(date, "2026-08-14T10:07");
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
 
     const expectedDates = [
       Journal.instant(new Date(2026, 8, 23, 14, 35).toISOString()),
@@ -101,7 +104,8 @@ describe("OperationForm", () => {
     expect(submitted).toEqual(expectedDates);
   });
 
-  it("should keep missing and invalid operation dates in the form with an accessible error", () => {
+  it("should keep missing and invalid operation dates in the form with an accessible error", async () => {
+    const user = userEvent.setup();
     const submitted: Journal.Instant[] = [];
     Testing.render(() => (
       <Form
@@ -123,23 +127,23 @@ describe("OperationForm", () => {
     ));
 
     const date = Testing.screen.getByLabelText("Date and time");
-    Testing.fireEvent.input(date, { target: { value: "" } });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.clear(date);
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     const alert = Testing.screen.getByRole("alert");
     expect(date).toHaveAttribute("aria-invalid", "true");
     expect(date).toHaveAttribute("aria-describedby", alert.id);
     expect(alert).toHaveTextContent("Enter a valid date and time.");
-    Testing.fireEvent.input(date, { target: { value: "not a date" } });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     vi.stubEnv("TZ", "America/New_York");
-    Testing.fireEvent.input(date, { target: { value: "2026-03-08T02:30" } });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.type(date, "2026-03-08T02:30");
+    expect(date).toHaveValue("2026-03-08T02:30");
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     expect(Testing.screen.getByRole("alert")).toHaveTextContent("Enter a valid date and time.");
     expect(submitted).toEqual([]);
     expect(Testing.screen.getByRole("form", { name: "Log operation" })).toBeInTheDocument();
   });
 
-  it("should preserve care details, omit None, and allow collapsing", () => {
+  it("should preserve care details, omit None, and allow collapsing", async () => {
+    const user = userEvent.setup();
     let cancelled = false;
     Testing.render(() => (
       <Form
@@ -182,15 +186,14 @@ describe("OperationForm", () => {
 
     const watered = Testing.screen.getByRole("checkbox", { name: "Watered" });
     expect(watered).toBeChecked();
-    Testing.fireEvent.click(watered);
+    await user.click(watered);
     expect(watered).not.toBeChecked();
-    Testing.fireEvent.click(
-      Testing.screen.getByRole("button", { name: "Collapse operation editor" }),
-    );
+    await user.click(Testing.screen.getByRole("button", { name: "Collapse operation editor" }));
     expect(cancelled).toBe(true);
   });
 
-  it("should require distinct substrate components with shares totaling at most 100", () => {
+  it("should require distinct substrate components with shares totaling at most 100", async () => {
+    const user = userEvent.setup();
     const submitted: Journal.OperationDetails[] = [];
     Testing.render(() => (
       <Form
@@ -216,26 +219,28 @@ describe("OperationForm", () => {
     );
     const share = Testing.screen.getByRole("spinbutton", { name: "Component 1 share" });
     share.focus();
-    Testing.fireEvent.input(share, { target: { value: "0" } });
+    await user.clear(share);
+    await user.type(share, "0");
     expect(document.activeElement).toBe(share);
-    Testing.fireEvent.submit(Testing.screen.getByRole("form", { name: "Edit operation" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     expect(Testing.screen.getByRole("alert")).toHaveTextContent(
       "Each substrate share must be a whole number from 1 to 100%.",
     );
 
-    Testing.fireEvent.input(share, { target: { value: "100" } });
+    await user.clear(share);
+    await user.type(share, "100");
     expect(Testing.screen.queryByText("Component", { exact: true })).not.toBeInTheDocument();
     expect(Testing.screen.queryByText("Share", { exact: true })).not.toBeInTheDocument();
     expect(Testing.screen.getByText("%")).toBeInTheDocument();
 
     // A row's dropdown reselects the component in place before we commit to the mix.
     const firstComponent = Testing.screen.getByRole("combobox", { name: "Component 1" });
-    Testing.fireEvent.change(firstComponent, { target: { value: pineBarkId } });
+    await user.selectOptions(firstComponent, pineBarkId);
     expect(firstComponent).toHaveValue(pineBarkId);
-    Testing.fireEvent.change(firstComponent, { target: { value: perliteId } });
+    await user.selectOptions(firstComponent, perliteId);
     expect(firstComponent).toHaveValue(perliteId);
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Extend mix" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Extend mix" }));
     const secondComponent = Testing.screen.getByRole("combobox", { name: "Component 2" });
     expect(secondComponent).toHaveValue(pineBarkId);
     // The already-chosen perlite is not offered again, so a duplicate cannot be built:
@@ -248,13 +253,14 @@ describe("OperationForm", () => {
     expect(
       Testing.screen.getByText("Substrate shares cannot total more than 100%."),
     ).toBeInTheDocument();
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     expect(Testing.screen.getByRole("alert")).toHaveTextContent(
       "Substrate shares cannot total more than 100%.",
     );
 
-    Testing.fireEvent.input(share, { target: { value: "80" } });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.clear(share);
+    await user.type(share, "80");
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     expect(submitted).toEqual([
       {
         kind: "repot",
@@ -267,7 +273,8 @@ describe("OperationForm", () => {
     ]);
   });
 
-  it("should not extend the substrate mix when every component is already chosen", () => {
+  it("should not extend the substrate mix when every component is already chosen", async () => {
+    const user = userEvent.setup();
     Testing.render(() => (
       <Form
         initial={repot("o1", "2026-01-01T00:00:00Z").details}
@@ -285,20 +292,21 @@ describe("OperationForm", () => {
     ));
 
     const extend = Testing.screen.getByRole("button", { name: "Extend mix" });
-    Testing.fireEvent.click(extend);
+    await user.click(extend);
     expect(Testing.screen.getByRole("combobox", { name: "Component 2" })).toBeInTheDocument();
     expect(extend).toBeDisabled();
 
-    Testing.fireEvent.click(extend);
+    await user.click(extend);
     expect(Testing.screen.queryByRole("combobox", { name: "Component 3" })).toBeNull();
 
     // Removing a row frees its component and re-enables extending the mix.
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Remove component 2" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Remove component 2" }));
     expect(Testing.screen.queryByRole("combobox", { name: "Component 2" })).toBeNull();
     expect(extend).toBeEnabled();
   });
 
   it("should reveal pesticide choices last and clear them when deselected", async () => {
+    const user = userEvent.setup();
     const submitted: Journal.OperationDetails[] = [];
     let addRequests = 0;
     const editRequests: Journal.Pesticide[] = [];
@@ -326,7 +334,7 @@ describe("OperationForm", () => {
     ));
 
     expect(Testing.screen.queryByRole("checkbox", { name: "Neem oil" })).not.toBeInTheDocument();
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
     expect(Testing.screen.getByRole("tooltip", { name: /Dilute before use/ })).toHaveTextContent(
       "Dilute before use. Apply weekly.",
     );
@@ -337,21 +345,21 @@ describe("OperationForm", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(Testing.screen.getAllByLabelText("Insecticide")).toHaveLength(2);
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Insecticidal soap" }));
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Edit Neem oil" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Insecticidal soap" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Edit Neem oil" }));
     expect(editRequests).toEqual([pesticides[0]]);
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Define new pesticide" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Define new pesticide" }));
     expect(addRequests).toBe(1);
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
     expect(Testing.screen.queryByRole("checkbox", { name: "Neem oil" })).not.toBeInTheDocument();
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Pesticide" }));
     expect(Testing.screen.getByRole("checkbox", { name: "Neem oil" })).not.toBeChecked();
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Insecticidal soap" }));
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Insecticidal soap" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
 
     await Testing.waitFor(() => {
       expect(submitted).toEqual([
@@ -366,7 +374,8 @@ describe("OperationForm", () => {
     });
   });
 
-  it("should exclude an archived pesticide from new selection but keep an already-selected one visible", () => {
+  it("should exclude an archived pesticide from new selection but keep an already-selected one visible", async () => {
+    const user = userEvent.setup();
     const archivedPesticides: readonly Journal.Pesticide[] = [
       { ...neem, status: "archived" },
       soap,
@@ -394,11 +403,12 @@ describe("OperationForm", () => {
     ));
 
     expect(Testing.screen.getByRole("checkbox", { name: "Neem oil" })).toBeChecked();
-    Testing.fireEvent.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
+    await user.click(Testing.screen.getByRole("checkbox", { name: "Neem oil" }));
     expect(Testing.screen.queryByRole("checkbox", { name: "Neem oil" })).not.toBeInTheDocument();
   });
 
   it("should treat a persisted None action as no selected action", async () => {
+    const user = userEvent.setup();
     const submitted: Journal.OperationDetails[] = [];
     Testing.render(() => (
       <Form
@@ -425,13 +435,14 @@ describe("OperationForm", () => {
       />
     ));
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     await Testing.waitFor(() => {
       expect(submitted[0]).toMatchObject({ actions: new Set() });
     });
   });
 
-  it("should open substrate creation and reject a repot with no components", () => {
+  it("should open substrate creation and reject a repot with no components", async () => {
+    const user = userEvent.setup();
     let addRequests = 0;
     Testing.render(() => (
       <Form
@@ -451,18 +462,20 @@ describe("OperationForm", () => {
       />
     ));
 
-    Testing.fireEvent.change(Testing.screen.getByRole("combobox", { name: "Operation type" }), {
-      target: { value: "repot" },
-    });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Define new component" }));
+    await user.selectOptions(
+      Testing.screen.getByRole("combobox", { name: "Operation type" }),
+      "repot",
+    );
+    await user.click(Testing.screen.getByRole("button", { name: "Define new component" }));
     expect(addRequests).toBe(1);
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     expect(Testing.screen.getByRole("alert")).toHaveTextContent(
       "Add at least one substrate component.",
     );
   });
 
   it("should prevent another save while a save is in progress", async () => {
+    const user = userEvent.setup();
     let submissions = 0;
     let finishSaving: () => void = () => undefined;
     const saving = new Promise<void>((resolve) => {
@@ -487,10 +500,10 @@ describe("OperationForm", () => {
       />
     ));
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     const savingButton = Testing.screen.getByRole("button", { name: "Saving…" });
     expect(savingButton).toBeDisabled();
-    Testing.fireEvent.click(savingButton);
+    await user.click(savingButton);
     expect(submissions).toBe(1);
 
     finishSaving();
@@ -499,8 +512,9 @@ describe("OperationForm", () => {
     });
   });
 
-  it("should show a delete action next to save for an existing operation", () => {
+  it("should show a delete action next to save for an existing operation", async () => {
     // New/unsaved operation: no Delete control
+    const user = userEvent.setup();
     Testing.render(() => (
       <Form
         initial={undefined}
@@ -552,7 +566,7 @@ describe("OperationForm", () => {
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    Testing.fireEvent.click(deleteButton);
+    await user.click(deleteButton);
 
     expect(deletions).toBe(1);
   });

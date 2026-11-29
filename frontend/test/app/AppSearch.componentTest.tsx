@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { render, screen, waitFor } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "../../src/app/App";
 import { instant } from "../../src/domain/Journal";
@@ -33,6 +34,7 @@ const renderJournal = (journal: ReturnType<typeof JournalFixtures.buildJournal>)
 
 describe("searching the journal", () => {
   it("should filter the active view live by nickname, species, or location, case-insensitively", async () => {
+    const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: bothPlantsAttention,
       getOperationsByPlantId: {
@@ -46,20 +48,23 @@ describe("searching the journal", () => {
     await screen.findByRole("article", { name: "Fern" });
     const search = screen.getByRole("searchbox");
 
-    fireEvent.input(search, { target: { value: "fern" } });
+    await user.clear(search);
+    await user.type(search, "fern");
     expect(screen.getByRole("article", { name: "Fern" })).toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Monstera deliciosa" })).toBeNull();
 
-    fireEvent.input(search, { target: { value: "KITCHEN" } });
+    await user.clear(search);
+    await user.type(search, "KITCHEN");
     expect(screen.queryByRole("article", { name: "Fern" })).toBeNull();
     expect(screen.getByRole("article", { name: "Monstera deliciosa" })).toBeInTheDocument();
 
-    fireEvent.input(search, { target: { value: "" } });
+    await user.clear(search);
     expect(screen.getByRole("article", { name: "Fern" })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Monstera deliciosa" })).toBeInTheDocument();
   });
 
   it("should show an accessible empty-state message when no plant matches", async () => {
+    const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: bothPlantsAttention,
       getOperationsByPlantId: {
@@ -71,7 +76,8 @@ describe("searching the journal", () => {
     renderJournal(journal);
 
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.input(screen.getByRole("searchbox"), { target: { value: "cactus" } });
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "cactus");
 
     const message = screen.getByText("No plants match your search.");
     expect(message).toHaveAttribute("role", "status");
@@ -79,6 +85,7 @@ describe("searching the journal", () => {
   });
 
   it("should leave the garden/cemetery toggle counts unaffected by the filter", async () => {
+    const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: bothPlantsAttention,
       getOperationsByPlantId: {
@@ -90,12 +97,14 @@ describe("searching the journal", () => {
     renderJournal(journal);
 
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.input(screen.getByRole("searchbox"), { target: { value: "fern" } });
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "fern");
 
     expect(screen.getByRole("button", { name: /Garden.*2 plants/ })).toBeInTheDocument();
   });
 
   it("should filter the cemetery view live by species, nickname, or location", async () => {
+    const user = userEvent.setup();
     const archivedFicus = {
       ...JournalFixtures.ficus(),
       details: { ...JournalFixtures.ficus().details, status: "archived" as const },
@@ -124,22 +133,24 @@ describe("searching the journal", () => {
 
     renderJournal(journal);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Cemetery.*2 plants/ }));
+    await user.click(await screen.findByRole("button", { name: /Cemetery.*2 plants/ }));
     await screen.findByRole("article", { name: "Fern" });
     await screen.findByRole("article", { name: "Monstera deliciosa" });
 
     const search = screen.getByRole("searchbox");
-    fireEvent.input(search, { target: { value: "kitchen" } });
+    await user.clear(search);
+    await user.type(search, "kitchen");
 
     expect(screen.getByRole("article", { name: "Monstera deliciosa" })).toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Fern" })).toBeNull();
 
-    fireEvent.input(search, { target: { value: "" } });
+    await user.clear(search);
     expect(screen.getByRole("article", { name: "Fern" })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Monstera deliciosa" })).toBeInTheDocument();
   });
 
   it("should clear the search query when switching between garden and cemetery", async () => {
+    const user = userEvent.setup();
     const archivedPlant = {
       ...JournalFixtures.monstera(),
       details: { ...JournalFixtures.monstera().details, status: "archived" as const },
@@ -165,17 +176,19 @@ describe("searching the journal", () => {
     renderJournal(journal);
 
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.input(screen.getByRole("searchbox"), { target: { value: "fern" } });
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "fern");
     expect(screen.getByRole("searchbox")).toHaveValue("fern");
 
-    fireEvent.click(await screen.findByRole("button", { name: /Cemetery/ }));
+    await user.click(await screen.findByRole("button", { name: /Cemetery/ }));
     await screen.findByRole("region", { name: "Cemetery" });
 
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(screen.getByRole("article", { name: "Monstera deliciosa" })).toBeInTheDocument();
 
-    fireEvent.input(screen.getByRole("searchbox"), { target: { value: "monstera" } });
-    fireEvent.click(screen.getByRole("button", { name: /Garden/ }));
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "monstera");
+    await user.click(screen.getByRole("button", { name: /Garden/ }));
 
     await waitFor(() => {
       expect(screen.getByRole("searchbox")).toHaveValue("");

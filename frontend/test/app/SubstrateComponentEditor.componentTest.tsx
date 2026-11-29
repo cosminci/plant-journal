@@ -1,4 +1,5 @@
 import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { SubstrateComponentEditor } from "../../src/app/SubstrateComponentEditor";
 import {
@@ -20,6 +21,7 @@ const archivedPerlite = { ...perlite, status: "archived" as const };
 
 Vitest.describe("SubstrateComponentEditor", () => {
   Vitest.it("should add a component with multiline information", async () => {
+    const user = userEvent.setup();
     const onAdd = Vitest.vi
       .fn()
       .mockResolvedValueOnce({ kind: "addFailed", reason: new Error("private") })
@@ -38,20 +40,20 @@ Vitest.describe("SubstrateComponentEditor", () => {
     Vitest.expect(
       Testing.screen.getByRole("heading", { name: "Add substrate component" }),
     ).toBeInTheDocument();
-    const form = Testing.screen.getByRole("form", { name: "Add substrate component" });
-    Testing.fireEvent.submit(form);
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     Vitest.expect(Testing.screen.getByRole("alert")).toHaveTextContent("Enter a component name.");
-    Testing.fireEvent.input(Testing.screen.getByRole("textbox", { name: "Name" }), {
-      target: { value: " Pumice " },
-    });
-    Testing.fireEvent.input(Testing.screen.getByRole("textbox", { name: "Info" }), {
-      target: { value: " Lightweight.\nRinse first. " },
-    });
-    Testing.fireEvent.submit(form);
+    await user.clear(Testing.screen.getByRole("textbox", { name: "Name" }));
+    await user.type(Testing.screen.getByRole("textbox", { name: "Name" }), " Pumice ");
+    await user.clear(Testing.screen.getByRole("textbox", { name: "Info" }));
+    await user.type(
+      Testing.screen.getByRole("textbox", { name: "Info" }),
+      " Lightweight.\nRinse first. ",
+    );
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
       "The substrate component could not be saved.",
     );
-    Testing.fireEvent.submit(form);
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     await Testing.waitFor(() => {
       Vitest.expect(onClose).toHaveBeenCalledOnce();
     });
@@ -64,6 +66,7 @@ Vitest.describe("SubstrateComponentEditor", () => {
   Vitest.it(
     "should edit a component and distinguish missing entries from save failures",
     async () => {
+      const user = userEvent.setup();
       const onEdit = Vitest.vi
         .fn()
         .mockResolvedValueOnce({ kind: "componentMissing" })
@@ -79,26 +82,26 @@ Vitest.describe("SubstrateComponentEditor", () => {
         />
       ));
 
-      const form = Testing.screen.getByRole("form", { name: "Edit Perlite" });
       const name = Testing.screen.getByRole("textbox", { name: "Name" });
-      Testing.fireEvent.input(name, { target: { value: " " } });
-      Testing.fireEvent.submit(form);
+      await user.clear(name);
+      await user.type(name, " ");
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       Vitest.expect(Testing.screen.getByRole("alert")).toHaveTextContent("Enter a component name.");
-      Testing.fireEvent.input(name, { target: { value: " Fine perlite " } });
-      Testing.fireEvent.submit(form);
+      await user.clear(name);
+      await user.type(name, " Fine perlite ");
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
         "This substrate component no longer exists.",
       );
-      Testing.fireEvent.submit(form);
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       await Testing.waitFor(() =>
         Vitest.expect(Testing.screen.getByRole("alert")).toHaveTextContent(
           "The substrate component could not be saved.",
         ),
       );
-      Testing.fireEvent.input(Testing.screen.getByRole("textbox", { name: "Info" }), {
-        target: { value: " Small grain. " },
-      });
-      Testing.fireEvent.submit(form);
+      await user.clear(Testing.screen.getByRole("textbox", { name: "Info" }));
+      await user.type(Testing.screen.getByRole("textbox", { name: "Info" }), " Small grain. ");
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
       await Testing.waitFor(() => {
         Vitest.expect(onClose).toHaveBeenCalledOnce();
       });
@@ -112,6 +115,7 @@ Vitest.describe("SubstrateComponentEditor", () => {
   Vitest.it(
     "should reject saving an edit rejected because the component became archived",
     async () => {
+      const user = userEvent.setup();
       const onEdit = Vitest.vi.fn().mockResolvedValueOnce({ kind: "componentArchived" });
       Testing.render(() => (
         <SubstrateComponentEditor
@@ -122,7 +126,7 @@ Vitest.describe("SubstrateComponentEditor", () => {
         />
       ));
 
-      Testing.fireEvent.submit(Testing.screen.getByRole("form", { name: "Edit Perlite" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save" }));
 
       Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
         "This substrate component is archived and can no longer be edited.",
@@ -130,27 +134,31 @@ Vitest.describe("SubstrateComponentEditor", () => {
     },
   );
 
-  Vitest.it("should offer an archive action beside save for an active existing component", () => {
-    const onArchive = { controlId: "archive-substrate-component-1", onClick: Vitest.vi.fn() };
-    Testing.render(() => (
-      <SubstrateComponentEditor
-        component={perlite}
-        onAdd={() => Promise.resolve({ kind: "added", entry: perlite })}
-        onEdit={() => Promise.resolve({ kind: "edited", entry: perlite })}
-        onArchive={onArchive}
-        onClose={Vitest.vi.fn()}
-      />
-    ));
+  Vitest.it(
+    "should offer an archive action beside save for an active existing component",
+    async () => {
+      const user = userEvent.setup();
+      const onArchive = { controlId: "archive-substrate-component-1", onClick: Vitest.vi.fn() };
+      Testing.render(() => (
+        <SubstrateComponentEditor
+          component={perlite}
+          onAdd={() => Promise.resolve({ kind: "added", entry: perlite })}
+          onEdit={() => Promise.resolve({ kind: "edited", entry: perlite })}
+          onArchive={onArchive}
+          onClose={Vitest.vi.fn()}
+        />
+      ));
 
-    const archiveButton = Testing.screen.getByRole("button", { name: "Archive" });
-    const saveButton = Testing.screen.getByRole("button", { name: "Save" });
-    Testing.fireEvent.click(archiveButton);
+      const archiveButton = Testing.screen.getByRole("button", { name: "Archive" });
+      const saveButton = Testing.screen.getByRole("button", { name: "Save" });
+      await user.click(archiveButton);
 
-    Vitest.expect(
-      archiveButton.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    Vitest.expect(onArchive.onClick).toHaveBeenCalledOnce();
-  });
+      Vitest.expect(
+        archiveButton.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      Vitest.expect(onArchive.onClick).toHaveBeenCalledOnce();
+    },
+  );
 
   Vitest.it(
     "should show an archived component's status with no save or archive action and disabled fields",
@@ -176,6 +184,7 @@ Vitest.describe("SubstrateComponentEditor", () => {
   );
 
   Vitest.it("should prevent another save while a save is in progress", async () => {
+    const user = userEvent.setup();
     let finishSaving!: (result: { kind: "added"; entry: typeof perlite }) => void;
     const saving = new Promise<{ kind: "added"; entry: typeof perlite }>((resolve) => {
       finishSaving = resolve;
@@ -191,13 +200,12 @@ Vitest.describe("SubstrateComponentEditor", () => {
       />
     ));
 
-    Testing.fireEvent.input(Testing.screen.getByRole("textbox", { name: "Name" }), {
-      target: { value: "Pumice" },
-    });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save" }));
+    await user.clear(Testing.screen.getByRole("textbox", { name: "Name" }));
+    await user.type(Testing.screen.getByRole("textbox", { name: "Name" }), "Pumice");
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     const savingButton = Testing.screen.getByRole("button", { name: "Saving…" });
     Vitest.expect(savingButton).toBeDisabled();
-    Testing.fireEvent.click(savingButton);
+    await user.click(savingButton);
     Vitest.expect(onAdd).toHaveBeenCalledOnce();
 
     finishSaving({ kind: "added", entry: perlite });
@@ -206,7 +214,8 @@ Vitest.describe("SubstrateComponentEditor", () => {
     });
   });
 
-  Vitest.it("should collapse without saving", () => {
+  Vitest.it("should collapse without saving", async () => {
+    const user = userEvent.setup();
     const onClose = Vitest.vi.fn();
     Testing.render(() => (
       <SubstrateComponentEditor
@@ -217,9 +226,7 @@ Vitest.describe("SubstrateComponentEditor", () => {
       />
     ));
 
-    Testing.fireEvent.click(
-      Testing.screen.getByRole("button", { name: "Collapse substrate editor" }),
-    );
+    await user.click(Testing.screen.getByRole("button", { name: "Collapse substrate editor" }));
     Vitest.expect(onClose).toHaveBeenCalledOnce();
   });
 });

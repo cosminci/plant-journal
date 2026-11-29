@@ -1,4 +1,5 @@
 import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { createSignal } from "solid-js";
 import { OperationHistory, type OperationHistoryChange } from "../../src/app/OperationHistory";
@@ -23,6 +24,7 @@ Vitest.describe("operation history", () => {
   });
 
   Vitest.it("should disclose, page, edit, and collapse operation history", async () => {
+    const user = userEvent.setup();
     const windows: Journal.OperationWindow[] = [];
     const edited: Journal.Operation[] = [];
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
@@ -52,7 +54,7 @@ Vitest.describe("operation history", () => {
 
     const show = Testing.screen.getByRole("button", { name: "Show operation history" });
     show.focus();
-    Testing.fireEvent.click(show);
+    await user.click(show);
 
     const table = await Testing.screen.findByRole("table");
     Vitest.expect(Testing.within(table).getAllByRole("columnheader")).toHaveLength(5);
@@ -64,7 +66,7 @@ Vitest.describe("operation history", () => {
     const hide = Testing.screen.getByRole("button", { name: "Hide operation history" });
     await Testing.waitFor(() => Vitest.expect(hide).toHaveFocus());
 
-    Testing.fireEvent.click(
+    await user.click(
       Testing.within(table).getByRole("button", {
         name: "Edit historical care operation 1 from 03.03.2026",
       }),
@@ -78,7 +80,7 @@ Vitest.describe("operation history", () => {
 
     // Card list edit: clicking the card-list twin also fires onEdit
     const cards = Testing.screen.getByRole("list", { name: "Older operations" });
-    Testing.fireEvent.click(
+    await user.click(
       Testing.within(cards).getByRole("button", {
         name: "Edit historical care operation 1 from 03.03.2026",
       }),
@@ -94,7 +96,7 @@ Vitest.describe("operation history", () => {
     const editedTable = await Testing.screen.findByRole("table");
     Vitest.expect(await Testing.within(editedTable).findByText("Updated note")).toBeInTheDocument();
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Next" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Next" }));
     const pageTwo = await Testing.screen.findByText("Page 2");
     await Testing.waitFor(() => {
       Vitest.expect(pageTwo).toHaveFocus();
@@ -103,7 +105,7 @@ Vitest.describe("operation history", () => {
       { offset: 3, size: 10 },
       { offset: 13, size: 10 },
     ]);
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Previous" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Previous" }));
     const pageOne = await Testing.screen.findByText("Page 1");
     await Testing.waitFor(() => {
       Vitest.expect(pageOne).toHaveFocus();
@@ -117,7 +119,7 @@ Vitest.describe("operation history", () => {
     setOperationChange(undefined);
 
     hide.focus();
-    Testing.fireEvent.click(hide);
+    await user.click(hide);
     await Testing.waitFor(() =>
       Vitest.expect(
         Testing.screen.getByRole("button", { name: "Show operation history" }),
@@ -132,6 +134,7 @@ Vitest.describe("operation history", () => {
   });
 
   Vitest.it("should preserve disclosure focus while retrying a failed page", async () => {
+    const user = userEvent.setup();
     const getOperations = Vitest.vi
       .fn<(window: Journal.OperationWindow) => Promise<Journal.GetOperationsResult>>()
       .mockResolvedValueOnce({ kind: "readFailed", reason: new Error("private") })
@@ -147,7 +150,7 @@ Vitest.describe("operation history", () => {
       />
     ));
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
     Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
       "Operation history could not be loaded.",
     );
@@ -156,7 +159,7 @@ Vitest.describe("operation history", () => {
     ).toHaveFocus();
     Vitest.expect(Testing.screen.queryByText("private")).not.toBeInTheDocument();
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Retry" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Retry" }));
     Vitest.expect(await Testing.screen.findByText("No older operations.")).toBeInTheDocument();
     Vitest.expect(getOperations).toHaveBeenCalledTimes(2);
   });
@@ -164,6 +167,7 @@ Vitest.describe("operation history", () => {
   Vitest.it(
     "should preserve loading state when an edit arrives and the request rejects",
     async () => {
+      const user = userEvent.setup();
       let rejectRequest!: (reason?: unknown) => void;
       const pending = new Promise<Journal.GetOperationsResult>((_, reject) => {
         rejectRequest = reject;
@@ -180,9 +184,7 @@ Vitest.describe("operation history", () => {
         />
       ));
 
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Show operation history" }),
-      );
+      await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
       Vitest.expect(
         await Testing.screen.findByText("Loading operation history…"),
       ).toBeInTheDocument();
@@ -197,6 +199,7 @@ Vitest.describe("operation history", () => {
   );
 
   Vitest.it("should ignore a superseded history response", async () => {
+    const user = userEvent.setup();
     let resolveFirst!: (result: Journal.GetOperationsResult) => void;
     const first = new Promise<Journal.GetOperationsResult>((resolve) => {
       resolveFirst = resolve;
@@ -223,7 +226,7 @@ Vitest.describe("operation history", () => {
       />
     ));
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
     setOperationChange({ kind: "logged" });
     const table = await Testing.screen.findByRole("table");
     Vitest.expect(await Testing.within(table).findByText("Refreshed")).toBeInTheDocument();
@@ -235,6 +238,7 @@ Vitest.describe("operation history", () => {
   });
 
   Vitest.it("should reset history when its index slot changes plant", async () => {
+    const user = userEvent.setup();
     const [plant, setPlant] = createSignal(Journal.plantId("p1"));
     const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage(older)));
     Testing.render(() => (
@@ -248,19 +252,20 @@ Vitest.describe("operation history", () => {
       />
     ));
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
     const firstTable = await Testing.screen.findByRole("table");
     Vitest.expect(await Testing.within(firstTable).findByText("Long note")).toBeInTheDocument();
 
     setPlant(Journal.plantId("p2"));
 
     Vitest.expect(Testing.screen.queryByRole("table")).not.toBeInTheDocument();
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
     await Testing.screen.findByRole("table");
     Vitest.expect(getOperations).toHaveBeenCalledTimes(2);
   });
 
   Vitest.it("should reload the current page after a deletion", async () => {
+    const user = userEvent.setup();
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
     const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage(older, true)));
     Testing.render(() => (
@@ -274,7 +279,7 @@ Vitest.describe("operation history", () => {
       />
     ));
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
     await Testing.screen.findByRole("table");
 
     setOperationChange({ kind: "deleted" });
@@ -284,6 +289,7 @@ Vitest.describe("operation history", () => {
   });
 
   Vitest.it("should scroll to compensate for a shifted anchor when collapsing", async () => {
+    const user = userEvent.setup();
     const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage()));
     Testing.render(() => (
       <OperationHistory
@@ -304,9 +310,9 @@ Vitest.describe("operation history", () => {
     const scrollBySpy = Vitest.vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
     const disclosure = Testing.screen.getByLabelText("Operation history");
 
-    Testing.fireEvent.click(toggle);
+    await user.click(toggle);
     await Testing.screen.findByText("No older operations.");
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Hide operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Hide operation history" }));
     const unrelatedEvent = new Event("transitionend") as unknown as TransitionEvent;
     Object.defineProperty(unrelatedEvent, "propertyName", { value: "opacity" });
     disclosure.dispatchEvent(unrelatedEvent);
@@ -316,9 +322,9 @@ Vitest.describe("operation history", () => {
     disclosure.dispatchEvent(shiftedEvent);
     Vitest.expect(scrollBySpy).toHaveBeenCalledWith(0, 40);
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
     await Testing.screen.findByText("No older operations.");
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Hide operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Hide operation history" }));
     const unshiftedEvent = new Event("transitionend") as unknown as TransitionEvent;
     Object.defineProperty(unshiftedEvent, "propertyName", { value: "grid-template-rows" });
     disclosure.dispatchEvent(unshiftedEvent);
@@ -328,6 +334,7 @@ Vitest.describe("operation history", () => {
   Vitest.it(
     "should not double-fire the scroll compensation when collapsed twice before the transition ends",
     async () => {
+      const user = userEvent.setup();
       const getOperations = Vitest.vi.fn(() => Promise.resolve(operationsPage()));
       Testing.render(() => (
         <OperationHistory
@@ -348,18 +355,12 @@ Vitest.describe("operation history", () => {
       const scrollBySpy = Vitest.vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
       const disclosure = Testing.screen.getByLabelText("Operation history");
 
-      Testing.fireEvent.click(toggle);
+      await user.click(toggle);
       await Testing.screen.findByText("No older operations.");
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Hide operation history" }),
-      );
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Show operation history" }),
-      );
+      await user.click(Testing.screen.getByRole("button", { name: "Hide operation history" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
       await Testing.screen.findByText("No older operations.");
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Hide operation history" }),
-      );
+      await user.click(Testing.screen.getByRole("button", { name: "Hide operation history" }));
 
       const event = new Event("transitionend") as unknown as TransitionEvent;
       Object.defineProperty(event, "propertyName", { value: "grid-template-rows" });
@@ -370,6 +371,7 @@ Vitest.describe("operation history", () => {
   );
 
   Vitest.it("should focus a failed navigation and retry its requested page", async () => {
+    const user = userEvent.setup();
     const secondPage = care({
       id: "o1",
       date: "2026-01-01T00:00:00Z",
@@ -391,14 +393,14 @@ Vitest.describe("operation history", () => {
       />
     ));
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
     await Testing.screen.findByRole("table");
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Next" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Next" }));
     const failure = await Testing.screen.findByRole("alert");
     await Testing.waitFor(() => {
       Vitest.expect(failure).toHaveFocus();
     });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Retry" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Retry" }));
 
     const pageTwo = await Testing.screen.findByText("Page 2");
     await Testing.waitFor(() => {
@@ -411,6 +413,7 @@ Vitest.describe("operation history", () => {
   Vitest.it(
     "should keep the focus-restore edit id on the viewport-visible operation view",
     async () => {
+      const user = userEvent.setup();
       const listeners = new Set<(event: MediaQueryListEvent) => void>();
       let cards = true;
       Vitest.vi.stubGlobal("matchMedia", (media: string) => ({
@@ -437,9 +440,7 @@ Vitest.describe("operation history", () => {
         />
       ));
 
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Show operation history" }),
-      );
+      await user.click(Testing.screen.getByRole("button", { name: "Show operation history" }));
       const cardList = await Testing.screen.findByRole("list", { name: "Older operations" });
       const table = Testing.screen.getByRole("table");
       const editName = "Edit historical care operation 1 from 03.03.2026";

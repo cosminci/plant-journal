@@ -57,6 +57,11 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
     Using.resource(journalResource): resource =>
       assertEquals(resource.journal.findByKey("no-such-key"), PhotoJournalFindResult.NotFound)
 
+  test("should report missing intents instead of recording a no-op"):
+    Using.resource(journalResource): resource =>
+      assertEquals(resource.journal.markDone(key), PhotoJournalWriteResult.IntentMissing)
+      assertEquals(resource.journal.discard(key), PhotoJournalWriteResult.IntentMissing)
+
   test("should list every recorded intent"):
     Using.resource(journalResource): resource =>
       val journal     = resource.journal

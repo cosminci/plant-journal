@@ -199,6 +199,14 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.recordedRemoves.get(), Vector(photo.id))
     assertEquals(refs.discardedKeys.get(), Vector(photo.id.value.toString))
 
+  test("should keep a completed removal successful when the write intent is missing"):
+    val refs = Refs()
+
+    val result = buildManager(refs, discardResult = PhotoJournalWriteResult.IntentMissing).removePhoto(photo.id)
+
+    assertEquals(result, RemovePhotoResult.Removed(photo))
+    assertEquals(refs.discardedKeys.get(), Vector(photo.id.value.toString))
+
   test("should surface PhotoMissing, discard the in-flight record, and not touch the content store"):
     val refs = Refs()
 

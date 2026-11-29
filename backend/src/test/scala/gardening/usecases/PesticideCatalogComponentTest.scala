@@ -87,7 +87,7 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val catalog = buildCatalog(refs)
 
-    catalog.warmDisplayNames()
+    val _ = catalog.getPesticides
 
     assertEquals(refs.displayNameWrites.get(), Vector(Vector(pesticideId -> "Sulfur")))
 
@@ -95,7 +95,7 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val catalog = buildCatalog(refs, readResult = GetPesticidesResult.ReadFailed(RuntimeException("read failed")))
 
-    catalog.warmDisplayNames()
+    val _ = catalog.getPesticides
 
     assertEquals(refs.displayNameWrites.get(), Vector.empty)
 

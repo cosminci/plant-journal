@@ -25,7 +25,7 @@ object PhotoWriteJournal:
     case RecordFailed(reason: Throwable)
 
   enum PhotoJournalWriteResult:
-    case Recorded
+    case Recorded, IntentMissing
     case RecordFailed(reason: Throwable)
 
   enum PhotoJournalFindResult:

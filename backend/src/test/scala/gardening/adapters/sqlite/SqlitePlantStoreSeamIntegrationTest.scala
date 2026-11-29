@@ -125,12 +125,8 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val expectedHistory = GetOperationsResult.Read(OperationPage(Vector(operation), hasNextPage = false))
       assertEquals(firstLog, AddOperationResult.Logged(operation.id))
       assertEquals(archived, UpdatePlantResult.Updated)
-      missing match
-        case UpdatePlantResult.UpdateFailed(_) => ()
-        case other                             => fail(s"expected UpdateFailed, got $other")
-      staleUpdate match
-        case UpdatePlantResult.UpdateFailed(_) => ()
-        case other                             => fail(s"expected UpdateFailed, got $other")
+      assertEquals(missing, UpdatePlantResult.PlantMissing)
+      assertEquals(staleUpdate, UpdatePlantResult.TransitionRejected)
       assertEquals(archivedCount, ArchivedCountResult.Counted(1L))
       assertEquals(history, expectedHistory)
       assertEquals(activePlants, GetPlantsResult.Read(Vector.empty))
@@ -180,17 +176,13 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val updated        = plantStore.updatePlant(archivedPlant)
       val stored         = plantStore.getPlant(archivedPlant.id)
 
-      rejectedUpdate match
-        case UpdatePlantResult.UpdateFailed(reason) => assertEquals(reason.getMessage, "plant not found while updating: p1")
-        case other                                  => fail(s"expected UpdateFailed, got $other")
+      assertEquals(rejectedUpdate, UpdatePlantResult.TransitionRejected)
       assertEquals(updated, UpdatePlantResult.Updated)
       assertEquals(stored, GetPlantResult.Read(archivedPlant))
 
   test("should report a missing plant when updating an unknown id"):
     Using.resource(storeResource): resource =>
-      resource.plantStore.updatePlant(Plant(PlantId("missing"), defaultPlantDetails, java.time.Instant.EPOCH)) match
-        case UpdatePlantResult.UpdateFailed(reason) => assertEquals(reason.getMessage, "plant not found while updating: missing")
-        case other                                  => fail(s"expected UpdateFailed, got $other")
+      assertEquals(resource.plantStore.updatePlant(Plant(PlantId("missing"), defaultPlantDetails, Instant.EPOCH)), UpdatePlantResult.PlantMissing)
 
   test("should report a write failure for plants when the database is read-only"):
     Using.resource(storeResource): resource =>

@@ -11,11 +11,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 object PrometheusPlantManagerMetrics:
 
-  /**
-   * `substrateComponentUsageTotal` is also incremented by [[PrometheusOperationLedgerMetrics]] (a repot uses the same counter as an initial mix), so
-   * it's returned here to be shared rather than registered twice against the same registry under the same name.
-   */
-  def make(registry: PrometheusRegistry): (PlantManagerMetricsApi, Counter) =
+  def make(registry: PrometheusRegistry): PlantManagerMetricsApi =
     val plantsCount = Gauge
       .builder()
       .name("gardening_journal_plants")
@@ -36,7 +32,7 @@ object PrometheusPlantManagerMetrics:
       .labelNames("plant", "name")
       .callback(cb => displayNames.get().values.flatten.foreach((id, name) => cb.call(1.0, id.value, name)))
       .register(registry)
-    (LivePlantsMetrics(plantsCount, substrateComponentUsageTotal, displayNames), substrateComponentUsageTotal)
+    LivePlantsMetrics(plantsCount, substrateComponentUsageTotal, displayNames)
 
   private class LivePlantsMetrics(
       plantsCount: Gauge,

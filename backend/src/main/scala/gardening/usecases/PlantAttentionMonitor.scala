@@ -26,7 +26,7 @@ import scala.util.chaining.scalaUtilChainingOps
 
 trait PlantAttentionMonitor:
   def current: AttentionProjection
-  def refreshAll: RefreshAttentionResult
+  def refreshAll(): RefreshAttentionResult
 
 object PlantAttentionMonitor:
 
@@ -38,7 +38,7 @@ object PlantAttentionMonitor:
     case Started(monitor: Monitor)
     case StartFailed(reason: Throwable)
 
-  final case class Settings(minSampleCount: WateringSampleCount, historySize: WateringSampleSize, overdueGracePeriod: FiniteDuration)
+  final case class Settings(minSampleCount: MinimumWateringSamples, historySize: WateringSampleSize, overdueGracePeriod: FiniteDuration)
 
   def make(settings: Settings)(using
       store: PlantAttentionStore^,
@@ -49,7 +49,7 @@ object PlantAttentionMonitor:
       metrics: PlantAttentionMonitorMetricsApi^
   ): StartAttentionResult[PlantAttentionMonitor^{store, dormancy, clock, log, metrics}] =
     val monitor = LivePlantAttentionMonitor(settings)
-    monitor.refreshAll match
+    monitor.refreshAll() match
       case _: RefreshAttentionResult.Refreshed         => StartAttentionResult.Started(monitor)
       case RefreshAttentionResult.RefreshFailed(cause) => StartAttentionResult.StartFailed(cause)
 
@@ -61,7 +61,7 @@ object PlantAttentionMonitor:
 
     override def current: AttentionProjection = currentProjection.get()
 
-    override def refreshAll: RefreshAttentionResult = synchronized:
+    override def refreshAll(): RefreshAttentionResult = synchronized:
       computeProjection match
         case Left(reason)      => RefreshAttentionResult.RefreshFailed(reason).tap(_ => log.error("refresh attention", reason))
         case Right(projection) =>

@@ -105,7 +105,7 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
       override def current: AttentionProjection =
         onRead()
         projections.lift(refs.attentionReads.getAndIncrement()).orElse(projections.lastOption).getOrElse(fail("missing attention projection"))
-      override def refreshAll: RefreshAttentionResult = fail("attention must not be refreshed by a read path")
+      override def refreshAll(): RefreshAttentionResult = fail("attention must not be refreshed by a read path")
 
   private def buildServer(attention: PlantAttentionMonitor) =
     TapirStubInterpreter(SttpBackendStub.synchronous)

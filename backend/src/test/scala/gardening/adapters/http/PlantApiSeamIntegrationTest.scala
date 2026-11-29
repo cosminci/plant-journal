@@ -258,7 +258,6 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     val plants = new PlantManager:
       def getDormancyHistory(plant: PlantId): GetDormancyHistoryResult         = dormancyRead
       def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult = dormancyEdit
-      override def warmDisplayNames(): Unit                                    = ()
       override def createPlant(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
         refs.createdDetails.updateAndGet(_ :+ PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active))
         createPlantResult

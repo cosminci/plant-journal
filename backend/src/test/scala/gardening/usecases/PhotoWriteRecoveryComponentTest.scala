@@ -9,6 +9,7 @@ import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
 import gardening.ports.{PhotoStore, PhotoContentStore, PhotoWriteJournal}
 import gardening.capabilities.TestImplicits
+import gardening.usecases.PhotoWriteRecovery.{IntentOutcome, ReconcileResult}
 import scodec.bits.ByteVector
 
 import language.experimental.captureChecking
@@ -187,18 +188,34 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should reconcile every listed intent in one pass"):
     val refs = Refs()
 
-    buildRecovery(refs, listResult = PhotoJournalListResult.Listed(Vector(doneAdd, pendingRemove))).reconcile()
+    val result = buildRecovery(refs, listResult = PhotoJournalListResult.Listed(Vector(doneAdd, pendingRemove))).reconcile()
 
+    assertEquals(result, ReconcileResult.Listed(Vector(IntentOutcome.Reconciled(key), IntentOutcome.Reconciled(pendingRemove.key))))
     assertEquals(refs.discardedKeys.get().toSet, Set(key, photoId.value.toString))
 
   test("should do nothing when the journal cannot be listed"):
-    val refs = Refs()
+    val refs    = Refs()
+    val failure = RuntimeException("journal unavailable")
 
-    buildRecovery(refs, listResult = PhotoJournalListResult.ListFailed(RuntimeException("journal unavailable"))).reconcile()
+    val result = buildRecovery(refs, listResult = PhotoJournalListResult.ListFailed(failure)).reconcile()
 
+    assertEquals(result, ReconcileResult.ListFailed(failure))
     assertEquals(refs.addedPhotos.get(), Vector.empty)
     assertEquals(refs.removedPhotoIds.get(), Vector.empty)
     assertEquals(refs.discardedKeys.get(), Vector.empty)
+
+  test("should distinguish a missing journal intent from a storage failure"):
+    val refs    = Refs()
+    val failure = RuntimeException("journal down")
+
+    val result = buildRecovery(
+      refs,
+      listResult = PhotoJournalListResult.Listed(Vector(pendingAdd, pendingRemove)),
+      markDoneResult = PhotoJournalWriteResult.IntentMissing,
+      discardResult = PhotoJournalWriteResult.RecordFailed(failure)
+    ).reconcile()
+
+    assertEquals(result, ReconcileResult.Listed(Vector(IntentOutcome.IntentMissing(key), IntentOutcome.ReconcileFailed(pendingRemove.key, failure))))
 
   final private case class Refs():
     val addedPhotos: AtomicReference[Vector[PlantPhoto]]    = AtomicReference(Vector.empty)

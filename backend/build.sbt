@@ -78,7 +78,7 @@ lazy val root = (project in file("."))
     coverageExcludedPackages   := List(
       "gardening\\.app\\.(Main|Programs|AppResources|GenerateOpenApi)(\\$.*)?",
       "gardening\\.adapters\\.http\\.OpenApiDocs", // build-time OpenAPI projection
-      "gardening\\.adapters\\.prometheus\\.Prometheus(?!StorageMetrics).*"
+      "gardening\\.adapters\\.prometheus\\.Prometheus(?!StorageMetrics|PlantManagerMetrics|OperationLedgerMetrics).*"
     ).mkString(";"),
     Test / fork := true,
     Test / javaOptions ++= nativeAccessJavaOptions,

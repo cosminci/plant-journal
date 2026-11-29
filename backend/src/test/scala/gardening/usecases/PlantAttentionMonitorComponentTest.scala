@@ -153,7 +153,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val monitor                  = buildMonitor(now = () => currentTime.get(), getAttentionSamplesResults = sampleResults)
     val refreshedMeasurementTime = initialMeasurementTime + 1.day
     currentTime.set(refreshedMeasurementTime)
-    val refreshResult = monitor.refreshAll
+    val refreshResult = monitor.refreshAll()
 
     val refreshedElapsed    = initialElapsed + 1.day
     val refreshedWatering   = WateringAttention.Overdue(sampleCount = 5, averageInterval = averageInterval, elapsed = refreshedElapsed)
@@ -164,7 +164,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
 
     val laterMeasurementTime = refreshedMeasurementTime + 1.day
     currentTime.set(laterMeasurementTime)
-    val laterRefreshResult = monitor.refreshAll
+    val laterRefreshResult = monitor.refreshAll()
 
     val laterElapsed    = refreshedElapsed + 1.day
     val laterWatering   = WateringAttention.RedAlert(sampleCount = 5, averageInterval = averageInterval, elapsed = laterElapsed)
@@ -190,7 +190,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val refreshedProjection   = AttentionProjection(measuredAt = measurementTime, plants = Vector(PlantAttention(plant.id, expectedWatering)))
     val expectedRefreshResult = RefreshAttentionResult.Refreshed(refreshedProjection)
 
-    assertEquals(monitor.refreshAll, expectedRefreshResult)
+    assertEquals(monitor.refreshAll(), expectedRefreshResult)
 
   test(s"should return ${WateringAttention.Unavailable} after a recorded watering is removed and attention is refreshed"):
     val measurementTime      = referenceTime
@@ -210,7 +210,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val refreshedProjection   = AttentionProjection(measuredAt = measurementTime, plants = Vector(PlantAttention(plant.id, expectedWatering)))
     val expectedRefreshResult = RefreshAttentionResult.Refreshed(refreshedProjection)
 
-    assertEquals(monitor.refreshAll, expectedRefreshResult)
+    assertEquals(monitor.refreshAll(), expectedRefreshResult)
 
   test("should retain the last complete projection when refresh fails"):
     val measurementTime      = referenceTime
@@ -229,7 +229,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
 
     val expectedRefreshResult = RefreshAttentionResult.RefreshFailed(failure)
 
-    assertEquals(monitor.refreshAll, expectedRefreshResult)
+    assertEquals(monitor.refreshAll(), expectedRefreshResult)
     assertEquals(monitor.current, initialProjection)
 
   test("should exclude an archived plant after refreshing attention from active samples"):
@@ -241,7 +241,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val refreshedSamples  = GetAttentionSamplesResult.Read(Vector(PlantAttentionSample(remainingPlant.id, wateringHistory)))
     val monitor           = buildMonitor(getAttentionSamplesResults = Vector(initialSamples, refreshedSamples))
     val initialProjection = monitor.current
-    val refreshed         = monitor.refreshAll
+    val refreshed         = monitor.refreshAll()
     val currentProjection = monitor.current
 
     val remainingAttention = PlantAttention(
@@ -284,7 +284,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       wateringReadError = Some(failure)
     )
     val previous = monitor.current
-    assertEquals(monitor.refreshAll, RefreshAttentionResult.RefreshFailed(failure))
+    assertEquals(monitor.refreshAll(), RefreshAttentionResult.RefreshFailed(failure))
     assertEquals(monitor.current, previous)
 
   test("should preserve the projection if dormancy periods cannot be read"):
@@ -296,7 +296,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     )
     val previous = monitor.current
 
-    val result = monitor.refreshAll
+    val result = monitor.refreshAll()
 
     assertEquals(result, RefreshAttentionResult.RefreshFailed(failure))
     assertEquals(monitor.current, previous)
@@ -334,9 +334,9 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       getAttentionSamplesRequests: AtomicReference[Vector[WateringSampleSize]] = AtomicReference(Vector.empty)
   )
 
-  private val minSampleCount: WateringSampleCount = 5
-  private val historySize: WateringSampleSize     = 20
-  private val overdueGracePeriod: FiniteDuration  = 24.hours
+  private val minSampleCount: MinimumWateringSamples = 5
+  private val historySize: WateringSampleSize        = 20
+  private val overdueGracePeriod: FiniteDuration     = 24.hours
 
   private enum GetAttentionSamplesResult:
     case Read(samples: Vector[PlantAttentionSample])

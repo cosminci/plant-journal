@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../src/app/App";
 import { makeHttpSubstrateClient } from "../../src/adapters/http/HttpSubstrateClient";
@@ -22,6 +23,8 @@ import type {
 } from "../../src/domain/Journal";
 import * as JournalFixtures from "./JournalTestSupport";
 import { jsonResponse, respondingWith } from "../adapters/http/HttpTestSupport";
+
+const { render, screen, waitFor, within } = Testing;
 
 const unavailableFicusAttention: Journal.AttentionProjection = {
   measuredAt: instant("2026-01-01T00:00:00Z"),
@@ -87,6 +90,7 @@ describe("browsing the journal", () => {
   ] satisfies Journal.GetDormancyResult[])(
     "keeps a dormancy save after an older $kind read",
     async (staleRead) => {
+      const user = userEvent.setup();
       const base = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -120,24 +124,24 @@ describe("browsing the journal", () => {
       const edit = await screen.findByRole("button", { name: "Edit Fern" });
       getOperations.mockReturnValueOnce(operationRead);
       getDormancy.mockResolvedValueOnce(staleRead);
-      fireEvent.click(edit);
+      await user.click(edit);
       const editor = () => within(screen.getByRole("dialog", { name: "Plant editor" }));
-      fireEvent.click(editor().getByRole("button", { name: "Save" }));
+      await user.click(editor().getByRole("button", { name: "Save" }));
       await waitFor(() => {
         expect(getDormancy).toHaveBeenCalledTimes(2);
       });
-      fireEvent.click(edit);
-      fireEvent.click(editor().getByRole("button", { name: "Dormancy" }));
+      await user.click(edit);
+      await user.click(editor().getByRole("button", { name: "Dormancy" }));
       const dormancy = within(screen.getByRole("dialog", { name: "Dormancy" }));
-      fireEvent.click(dormancy.getByRole("button", { name: "Start dormancy" }));
-      fireEvent.click(
+      await user.click(dormancy.getByRole("button", { name: "Start dormancy" }));
+      await user.click(
         within(screen.getByRole("alertdialog")).getByRole("button", { name: "Start dormancy" }),
       );
       await dormancy.findByRole("button", { name: "End dormancy" });
       resolveOperations(JournalFixtures.operationsPage());
-      fireEvent.click(dormancy.getByRole("button", { name: "Cancel" }));
+      await user.click(dormancy.getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(editor().getByRole("button", { name: "Dormancy" })).toHaveFocus());
-      fireEvent.click(editor().getByRole("button", { name: "Collapse plant editor" }));
+      await user.click(editor().getByRole("button", { name: "Collapse plant editor" }));
       await waitFor(() => expect(edit).toHaveFocus());
       expect(screen.getByLabelText("Dormant")).toBeInTheDocument();
     },
@@ -178,6 +182,7 @@ describe("browsing the journal", () => {
   });
 
   it("uses saved dormancy immediately and keeps an invalid correction in the editor", async () => {
+    const user = userEvent.setup();
     const period = {
       id: Journal.dormancyPeriodId("winter"),
       startedAt: Journal.calendarDate("2026-03-01"),
@@ -226,7 +231,7 @@ describe("browsing the journal", () => {
     renderJournal(journal);
     const plantOrder = () =>
       screen.getAllByRole("article").map((card) => card.getAttribute("aria-label"));
-    fireEvent.click(await screen.findByRole("button", { name: "Edit Fern" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Fern" }));
     expect(plantOrder()).toEqual(["Fern", "Monstera deliciosa"]);
     const editor = screen.getByRole("dialog", { name: "Plant editor" });
     const plantFields = within(editor);
@@ -238,15 +243,16 @@ describe("browsing the journal", () => {
       plantFields.getByRole("button", { name: "Move to cemetery" }).parentElement,
     );
     const nicknameInput = plantFields.getByLabelText("Nickname (optional)");
-    fireEvent.input(nicknameInput, { target: { value: "Unsaved nickname" } });
-    fireEvent.click(launcher);
+    await user.clear(nicknameInput);
+    await user.type(nicknameInput, "Unsaved nickname");
+    await user.click(launcher);
     const panel = screen.getByRole("dialog", { name: "Dormancy" });
     const fields = within(panel);
     expect(fields.getByText("No dormancy periods yet.")).toBeVisible();
     expect(fields.getByRole("button", { name: "Save" })).toBeDisabled();
     const start = fields.getByRole("button", { name: "Start dormancy" });
-    fireEvent.click(start);
-    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    await user.click(start);
+    await user.keyboard("{Escape}");
     await waitFor(() => expect(start).toHaveFocus());
     expect(journal.editDormancy).not.toHaveBeenCalled();
     let resolveStart!: (result: Journal.EditDormancyResult) => void;
@@ -255,13 +261,13 @@ describe("browsing the journal", () => {
         resolveStart = resolve;
       }),
     );
-    fireEvent.click(start);
+    await user.click(start);
     const confirmStart = within(screen.getByRole("alertdialog")).getByRole("button", {
       name: "Start dormancy",
     });
     vi.setSystemTime(new Date("2026-11-28T08:25:30.123Z"));
     try {
-      fireEvent.click(confirmStart);
+      await user.click(confirmStart);
       expect(journal.editDormancy).toHaveBeenCalledExactlyOnceWith("p1", {
         kind: "start",
       });
@@ -280,24 +286,22 @@ describe("browsing the journal", () => {
     ).toBeNull();
     const history = fields;
     expect(history.getByText("Ongoing")).toBeVisible();
-    fireEvent.input(history.getByLabelText("Start", { exact: true }), {
-      target: { value: "10000-01-01" },
-    });
-    fireEvent.click(history.getByRole("button", { name: "Save" }));
+    await user.clear(history.getByLabelText("Start", { exact: true }));
+    await user.type(history.getByLabelText("Start", { exact: true }), "10000-01-01");
+    await user.click(history.getByRole("button", { name: "Save" }));
     expect(await history.findByRole("alert")).toHaveTextContent("Enter a valid");
-    fireEvent.input(history.getByLabelText("Start", { exact: true }), {
-      target: { value: "2026-01-01" },
-    });
-    fireEvent.click(history.getByRole("button", { name: "Save" }));
+    await user.clear(history.getByLabelText("Start", { exact: true }));
+    await user.type(history.getByLabelText("Start", { exact: true }), "2026-01-01");
+    await user.click(history.getByRole("button", { name: "Save" }));
     expect(await history.findByRole("alert")).toHaveTextContent("Dates must be in order");
     expect(history.getByLabelText("Start", { exact: true })).toHaveValue("2026-01-01");
-    fireEvent.click(history.getByRole("button", { name: "End dormancy" }));
+    await user.click(history.getByRole("button", { name: "End dormancy" }));
     const ending = within(screen.getByRole("alertdialog"));
     const confirmEnd = ending.getByRole("button", { name: "End dormancy" });
     journal.editDormancy.mockResolvedValueOnce({ kind: "invalid" });
-    fireEvent.click(confirmEnd);
+    await user.click(confirmEnd);
     expect(await ending.findByRole("alert")).toHaveTextContent("Dormancy could not be changed");
-    fireEvent.click(confirmEnd);
+    await user.click(confirmEnd);
     const endDate = await history.findByLabelText("End", { exact: true });
     expect(plantOrder()).toEqual(["Fern", "Monstera deliciosa"]);
     const startDate = history.getByLabelText("Start", { exact: true });
@@ -312,32 +316,33 @@ describe("browsing the journal", () => {
       screen.getByRole("button", { name: "Watering attention details for Fern" }),
     ).toBeVisible();
     const closed = history;
-    fireEvent.input(endDate, { target: { value: "" } });
-    fireEvent.click(closed.getByRole("button", { name: "Save" }));
+    await user.clear(endDate);
+    await user.click(closed.getByRole("button", { name: "Save" }));
     expect(await closed.findByRole("alert")).toHaveTextContent("Enter a valid");
-    fireEvent.input(endDate, { target: { value: "2026-03-03" } });
+    await user.type(endDate, "2026-03-03");
     journal.editDormancy.mockResolvedValueOnce({ kind: "plantMissing" });
-    fireEvent.click(closed.getByRole("button", { name: "Save" }));
+    await user.click(closed.getByRole("button", { name: "Save" }));
     expect(await closed.findByRole("alert")).toHaveTextContent("This plant no longer exists.");
     journal.editDormancy.mockRejectedValueOnce(new Error("offline"));
-    fireEvent.click(closed.getByRole("button", { name: "Save" }));
+    await user.click(closed.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(closed.getByRole("alert")).toHaveTextContent("Dormancy could not be saved."),
     );
-    fireEvent.click(closed.getByRole("button", { name: "Cancel" }));
+    await user.click(closed.getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
       expect(launcher).toHaveFocus();
     });
     expect(nicknameInput).toHaveValue("Unsaved nickname");
-    fireEvent.click(launcher);
+    await user.click(launcher);
     expect(screen.getByLabelText("Start", { exact: true })).not.toHaveValue("2026-01-01");
-    fireEvent.click(screen.getByRole("button", { name: "Collapse dormancy editor" }));
+    await user.click(screen.getByRole("button", { name: "Collapse dormancy editor" }));
     await waitFor(() => {
       expect(launcher).toHaveFocus();
     });
   });
 
   it("shows only the latest ten periods, newest end first, and saves changed dates together", async () => {
+    const user = userEvent.setup();
     const ongoing = {
       id: Journal.dormancyPeriodId("ongoing"),
       startedAt: Journal.calendarDate("2025-12-01"),
@@ -359,19 +364,21 @@ describe("browsing the journal", () => {
       ),
     };
     renderJournal(journal);
-    fireEvent.click(await screen.findByRole("button", { name: "Edit Fern" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Fern" }));
     const launcher = screen.getByRole("button", { name: "Dormancy" });
-    fireEvent.click(launcher);
+    await user.click(launcher);
     const initial = within(screen.getByRole("dialog", { name: "Dormancy" }));
     const firstStart = initial.getAllByLabelText<HTMLInputElement>("Start", { exact: true })[0];
     if (firstStart === undefined) throw new Error("Expected an editable start date");
     const original = firstStart.value;
-    fireEvent.input(firstStart, { target: { value: "2025-11-30" } });
-    fireEvent.input(firstStart, { target: { value: original } });
-    fireEvent.click(initial.getByRole("button", { name: "Save" }));
+    await user.clear(firstStart);
+    await user.type(firstStart, "2025-11-30");
+    await user.clear(firstStart);
+    await user.type(firstStart, original);
+    await user.click(initial.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(launcher).toHaveFocus());
     expect(journal.editDormancy).not.toHaveBeenCalled();
-    fireEvent.click(launcher);
+    await user.click(launcher);
     const history = within(screen.getByRole("dialog", { name: "Dormancy" }));
     const starts = history.getAllByLabelText("Start", { exact: true });
     const ends = history.getAllByLabelText<HTMLInputElement>("End", { exact: true });
@@ -384,12 +391,14 @@ describe("browsing the journal", () => {
     const oldestEnd = ends[8];
     if (newestStart === undefined || oldestEnd === undefined)
       throw new Error("Expected editable dates for ten periods");
-    fireEvent.input(newestStart, { target: { value: "2025-10-31" } });
-    fireEvent.input(oldestEnd, { target: { value: "2025-03-03" } });
+    await user.clear(newestStart);
+    await user.type(newestStart, "2025-10-31");
+    await user.clear(oldestEnd);
+    await user.type(oldestEnd, "2025-03-03");
     const closed = { ...ongoing, endedAt: Journal.calendarDate("2025-12-02") };
     journal.editDormancy.mockResolvedValueOnce({ kind: "edited", periods: [...periods, closed] });
-    fireEvent.click(history.getByRole("button", { name: "End dormancy" }));
-    fireEvent.click(
+    await user.click(history.getByRole("button", { name: "End dormancy" }));
+    await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "End dormancy" }),
     );
     const start = await history.findByRole("button", { name: "Start dormancy" });
@@ -405,15 +414,15 @@ describe("browsing the journal", () => {
         },
       ],
     });
-    fireEvent.click(start);
-    fireEvent.click(
+    await user.click(start);
+    await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Start dormancy" }),
     );
     await history.findByRole("button", { name: "End dormancy" });
     expect(history.getAllByRole("listitem")).toHaveLength(10);
     expect(history.getAllByLabelText("End", { exact: true }).at(-1)).toHaveValue("2025-03-03");
     journal.editDormancy.mockClear();
-    fireEvent.click(history.getByRole("button", { name: "Save" }));
+    await user.click(history.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(launcher).toHaveFocus());
     expect(journal.editDormancy).toHaveBeenCalledExactlyOnceWith("p1", {
       kind: "correctDates",
@@ -425,6 +434,7 @@ describe("browsing the journal", () => {
   });
 
   it("should show each plant with its three most recent operations, oldest first", async () => {
+    const user = userEvent.setup();
     const neemId = pesticideId("00000000-0000-4000-8001-000000000003");
     const pesticides = new Set([neemId]);
     const actions = new Set(["watered", "pesticide"] as const);
@@ -515,13 +525,13 @@ describe("browsing the journal", () => {
     const emptyCard = screen.getByRole("article", { name: "Monstera deliciosa" });
     expect(within(emptyCard).getByText("No operations yet.")).toBeInTheDocument();
 
-    fireEvent.click(within(card).getByRole("button", { name: "Show operation history" }));
+    await user.click(within(card).getByRole("button", { name: "Show operation history" }));
     const history = await within(card).findByRole("table");
     expect(operationWindows.at(-1)).toEqual({
       plantId: "p1",
       window: { offset: 3, size: 10 },
     });
-    fireEvent.click(
+    await user.click(
       within(history).getByRole("button", {
         name: "Edit historical care operation 1 from 05.04.2026",
       }),
@@ -700,6 +710,7 @@ describe("browsing the journal", () => {
   });
 
   it("should open and close the photos sheet for an active plant", async () => {
+    const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -708,12 +719,12 @@ describe("browsing the journal", () => {
     renderJournal(journal);
 
     const control = await screen.findByRole("button", { name: "Photos for Fern" });
-    fireEvent.click(control);
+    await user.click(control);
 
     const dialog = await screen.findByRole("dialog", { name: "Photos for Fern" });
     expect(dialog).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close photos for Fern" }));
+    await user.click(screen.getByRole("button", { name: "Close photos for Fern" }));
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Photos for Fern" })).toBeNull();
@@ -722,6 +733,7 @@ describe("browsing the journal", () => {
   });
 
   it("should open the photos sheet for an archived plant from the cemetery", async () => {
+    const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -729,14 +741,15 @@ describe("browsing the journal", () => {
 
     renderJournal(journal);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Cemetery/ }));
+    await user.click(await screen.findByRole("button", { name: /Cemetery/ }));
     const control = await screen.findByRole("button", { name: "Photos for Fern" });
-    fireEvent.click(control);
+    await user.click(control);
 
     expect(await screen.findByRole("dialog", { name: "Photos for Fern" })).toBeInTheDocument();
   });
 
   it("should select the cemetery from its focusable control", async () => {
+    const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -745,7 +758,7 @@ describe("browsing the journal", () => {
     const cemetery = await screen.findByRole("button", { name: /Cemetery.*0 plants/ });
 
     cemetery.focus();
-    fireEvent.click(cemetery);
+    await user.click(cemetery);
     const cemeteryView = await screen.findByRole("region", { name: "Cemetery" });
     const garden = screen.getByRole("button", { name: /Garden.*1 plant/ });
 
@@ -756,6 +769,7 @@ describe("browsing the journal", () => {
   });
 
   it("should restore the cemetery from its URL after refresh and respond to navigation", async () => {
+    const user = userEvent.setup();
     window.history.replaceState(null, "", "/?from=bookmark#journal");
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
@@ -764,7 +778,7 @@ describe("browsing the journal", () => {
     const mounted = renderJournal(journal);
     await screen.findByRole("region", { name: "Garden" });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery/ }));
+    await user.click(screen.getByRole("button", { name: /Cemetery/ }));
     await screen.findByRole("region", { name: "Cemetery" });
     const cemeterySearch = window.location.search;
     const cemeteryHash = window.location.hash;
@@ -809,6 +823,7 @@ describe("browsing the journal", () => {
   });
 
   it("should load archived plants only when the cemetery is opened", async () => {
+    const user = userEvent.setup();
     const archivedPlant = {
       ...JournalFixtures.monstera(),
       details: { ...JournalFixtures.monstera().details, status: "archived" as const },
@@ -862,9 +877,9 @@ describe("browsing the journal", () => {
 
     const cemetery = await screen.findByRole("button", { name: /Cemetery.*2 plants/ });
     const unopenedStatuses = [...statuses];
-    fireEvent.click(cemetery);
+    await user.click(cemetery);
     const card = await screen.findByRole("article", { name: "Monstera deliciosa" });
-    fireEvent.click(within(card).getByRole("button", { name: "Show operation history" }));
+    await user.click(within(card).getByRole("button", { name: "Show operation history" }));
     const history = await within(card).findByRole("table");
 
     const life = within(card).getByRole("complementary", { name: /Recorded care dates/ });
@@ -883,6 +898,7 @@ describe("browsing the journal", () => {
   });
 
   it("should refresh the cemetery list when returning from the garden", async () => {
+    const user = userEvent.setup();
     const archivedPlant = {
       ...JournalFixtures.monstera(),
       details: { ...JournalFixtures.monstera().details, status: "archived" as const },
@@ -911,13 +927,13 @@ describe("browsing the journal", () => {
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery.*1 plant/ }));
+    await user.click(screen.getByRole("button", { name: /Cemetery.*1 plant/ }));
     await screen.findByRole("article", { name: "Monstera deliciosa" });
-    fireEvent.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery.*1 plant/ }));
+    await user.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
+    await user.click(screen.getByRole("button", { name: /Cemetery.*1 plant/ }));
     const cemeteryCard = await screen.findByRole("article", { name: "Monstera deliciosa" });
     const readsBeforeReselect = statuses.length;
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery.*1 plant/ }));
+    await user.click(screen.getByRole("button", { name: /Cemetery.*1 plant/ }));
 
     expect(cemeteryCard).toBeInTheDocument();
     expect(statuses).toEqual([undefined, "archived", "archived"]);
@@ -925,6 +941,7 @@ describe("browsing the journal", () => {
   });
 
   it("should fail an archived date read instead of showing a partial cemetery", async () => {
+    const user = userEvent.setup();
     const archivedPlant = {
       ...JournalFixtures.monstera(),
       details: { ...JournalFixtures.monstera().details, status: "archived" as const },
@@ -950,10 +967,10 @@ describe("browsing the journal", () => {
     renderJournal(journal);
     const cemetery = await screen.findByRole("button", { name: /Cemetery.*1 plant/ });
 
-    fireEvent.click(cemetery);
+    await user.click(cemetery);
     const alert = await screen.findByRole("alert");
     const incompleteCard = screen.queryByRole("article", { name: "Monstera deliciosa" });
-    fireEvent.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
+    await user.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
     const gardenCard = await screen.findByRole("article", { name: "Fern" });
 
     expect(alert).toHaveTextContent("The journal could not be loaded.");
@@ -964,6 +981,7 @@ describe("browsing the journal", () => {
   });
 
   it("should report an unreadable cemetery list rather than showing partial cards", async () => {
+    const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -978,7 +996,7 @@ describe("browsing the journal", () => {
     renderJournal(journal);
     const cemetery = await screen.findByRole("button", { name: /Cemetery.*0 plants/ });
 
-    fireEvent.click(cemetery);
+    await user.click(cemetery);
     const alert = await screen.findByRole("alert");
 
     expect(alert).toHaveTextContent("The journal could not be loaded.");
@@ -986,6 +1004,7 @@ describe("browsing the journal", () => {
   });
 
   it("should leave a restored garden visible after an obsolete cemetery read rejects", async () => {
+    const user = userEvent.setup();
     let rejectArchived: (reason: Error) => void = () => undefined;
     const archivedRequest = new Promise<GetPlantsResult>((_resolve, reject) => {
       rejectArchived = reject;
@@ -1001,19 +1020,20 @@ describe("browsing the journal", () => {
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
+    await user.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+    await user.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
     rejectArchived(new Error("stale request"));
     await archivedRequest.catch(() => undefined);
     await Promise.resolve();
 
     expect(screen.getByRole("article", { name: "Fern" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+    await user.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The journal could not be loaded.");
   });
 
   it("should ignore obsolete cemetery list and history responses after returning to the garden", async () => {
+    const user = userEvent.setup();
     const archivedPlant = {
       ...JournalFixtures.monstera(),
       details: { ...JournalFixtures.monstera().details, status: "archived" as const },
@@ -1049,15 +1069,15 @@ describe("browsing the journal", () => {
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
 
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
+    await user.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+    await user.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
     finishList({ kind: "read", plants: [archivedPlant] });
     await pendingList;
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+    await user.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
     await vi.waitFor(() => {
       expect(getOperationDates).toHaveBeenCalledOnce();
     });
-    fireEvent.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
+    await user.click(screen.getByRole("button", { name: /Garden.*1 plant/ }));
     finishHistory(JournalFixtures.operationsPage());
     await pendingHistory;
     await Promise.resolve();
@@ -1125,6 +1145,7 @@ describe("browsing the journal", () => {
   });
 
   it("should create a plant from the cemetery without logging care or measuring attention", async () => {
+    const user = userEvent.setup();
     const added = JournalFixtures.monstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
@@ -1156,16 +1177,15 @@ describe("browsing the journal", () => {
 
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Add plant" }));
+    await user.click(screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+    await user.click(screen.getByRole("button", { name: "Add plant" }));
     const dialog = screen.getByRole("dialog", { name: "Plant editor" });
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Species" }), {
-      target: { value: "  Monstera deliciosa  " },
-    });
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Location" }), {
-      target: { value: " Kitchen " },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save plant" }));
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Species" }),
+      "  Monstera deliciosa  ",
+    );
+    await user.type(within(dialog).getByRole("textbox", { name: "Location" }), " Kitchen ");
+    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
 
     const newCard = await screen.findByRole("article", { name: "Monstera deliciosa" });
     expect(
@@ -1184,6 +1204,7 @@ describe("browsing the journal", () => {
   });
 
   it("should keep invalid and failed plant creation editable without duplicating a saved plant", async () => {
+    const user = userEvent.setup();
     const added = JournalFixtures.monstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
@@ -1201,23 +1222,19 @@ describe("browsing the journal", () => {
 
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.click(screen.getByRole("button", { name: "Add plant" }));
+    await user.click(screen.getByRole("button", { name: "Add plant" }));
     const dialog = screen.getByRole("dialog", { name: "Plant editor" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save plant" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Enter a species.");
     expect(createPlant).not.toHaveBeenCalled();
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Species" }), {
-      target: { value: "Monstera deliciosa" },
-    });
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Location" }), {
-      target: { value: "Kitchen" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save plant" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Species" }), "Monstera deliciosa");
+    await user.type(within(dialog).getByRole("textbox", { name: "Location" }), "Kitchen");
+    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
     expect(await within(dialog).findByText("The plant could not be saved.")).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox", { name: "Species" })).toHaveValue(
       "Monstera deliciosa",
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save plant" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
 
     await vi.waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -1230,6 +1247,7 @@ describe("browsing the journal", () => {
   });
 
   it("should keep the plant sheet open when plant creation is rejected", async () => {
+    const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -1240,15 +1258,11 @@ describe("browsing the journal", () => {
     };
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.click(screen.getByRole("button", { name: "Add plant" }));
+    await user.click(screen.getByRole("button", { name: "Add plant" }));
     const dialog = screen.getByRole("dialog", { name: "Plant editor" });
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Species" }), {
-      target: { value: "Aloe" },
-    });
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Location" }), {
-      target: { value: "Office" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save plant" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Species" }), "Aloe");
+    await user.type(within(dialog).getByRole("textbox", { name: "Location" }), "Office");
+    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "The plant could not be saved.",
@@ -1261,17 +1275,16 @@ describe("browsing the journal", () => {
   it.each([
     {
       mode: "create" as const,
-      openEditor: () => fireEvent.click(screen.getByRole("button", { name: "Add plant" })),
       expectedFocus: "Add plant",
     },
     {
       mode: "edit" as const,
-      openEditor: () => fireEvent.click(screen.getByRole("button", { name: "Edit Fern" })),
       expectedFocus: "Edit Fern",
     },
   ])(
     "should cancel plant $mode without a write and return focus to the trigger",
-    async ({ openEditor, expectedFocus }) => {
+    async ({ expectedFocus }) => {
+      const user = userEvent.setup();
       const base = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -1283,8 +1296,8 @@ describe("browsing the journal", () => {
       const journal = { ...base, createPlant, editPlant };
       renderJournal(journal);
       await screen.findByRole("article", { name: "Fern" });
-      openEditor();
-      fireEvent.click(screen.getByRole("button", { name: "Collapse plant editor" }));
+      await user.click(screen.getByRole("button", { name: expectedFocus }));
+      await user.click(screen.getByRole("button", { name: "Collapse plant editor" }));
 
       await vi.waitFor(() => {
         expect(screen.queryByRole("dialog", { name: "Plant editor" })).toBeNull();
@@ -1296,6 +1309,7 @@ describe("browsing the journal", () => {
   );
 
   it("should show saved substrate mixes in the plant editor and collapse it on Escape", async () => {
+    const user = userEvent.setup();
     const existingMix: Journal.SubstrateMix = {
       id: Journal.substrateMixId("00000000-0000-4000-8000-000000000013"),
       name: Journal.substrateMixName("Bark mix"),
@@ -1314,22 +1328,23 @@ describe("browsing the journal", () => {
     });
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.click(screen.getByRole("button", { name: "Add plant" }));
-    fireEvent.click(screen.getByRole("button", { name: "Load saved mix" }));
+    await user.click(screen.getByRole("button", { name: "Add plant" }));
+    await user.click(screen.getByRole("button", { name: "Load saved mix" }));
     expect(screen.getByRole("dialog", { name: "Load substrate mix" })).toBeInTheDocument();
     expect(screen.getByText("Bark mix")).toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     await vi.waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Load substrate mix" })).toBeNull();
     });
-    fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     await vi.waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Plant editor" })).toBeNull();
     });
   });
 
   it("should edit an active plant's details without logging an operation and refocus the edit control", async () => {
+    const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -1340,14 +1355,14 @@ describe("browsing the journal", () => {
     const journal = { ...base, editPlant };
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit Fern" }));
+    await user.click(screen.getByRole("button", { name: "Edit Fern" }));
     const dialog = screen.getByRole("dialog", { name: "Plant editor" });
     expect(within(dialog).getByRole("heading", { name: "Edit plant" })).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox", { name: "Species" })).toHaveValue("Ficus lyrata");
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Location" }), {
-      target: { value: "Living room" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    const location = within(dialog).getByRole("textbox", { name: "Location" });
+    await user.clear(location);
+    await user.type(location, "Living room");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await vi.waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Plant editor" })).toBeNull();
@@ -1359,6 +1374,7 @@ describe("browsing the journal", () => {
   });
 
   it("should report an edited plant whose garden reload rejects", async () => {
+    const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -1376,9 +1392,9 @@ describe("browsing the journal", () => {
     };
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit Fern" }));
+    await user.click(screen.getByRole("button", { name: "Edit Fern" }));
     const dialog = screen.getByRole("dialog", { name: "Plant editor" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await vi.waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("The journal could not be loaded.");
@@ -1400,6 +1416,7 @@ describe("browsing the journal", () => {
     ],
     [new Error("private connection"), "The plant could not be saved."],
   ])("should keep the plant sheet open when editing reports %o", async (outcome, message) => {
+    const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.operationsPage()] },
@@ -1411,10 +1428,10 @@ describe("browsing the journal", () => {
     };
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit Fern" }));
+    await user.click(screen.getByRole("button", { name: "Edit Fern" }));
     const dialog = screen.getByRole("dialog", { name: "Plant editor" });
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
   });
@@ -1546,6 +1563,7 @@ describe("browsing the journal", () => {
   });
 
   it("should remove archived plant ids from the recently-archived set when a projection omits them", async () => {
+    const user = userEvent.setup();
     const ficusPlant = JournalFixtures.ficus();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
@@ -1565,9 +1583,9 @@ describe("browsing the journal", () => {
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Fern" }));
-    fireEvent.click(screen.getByRole("button", { name: "Move to cemetery" }));
-    fireEvent.click(
+    await user.click(screen.getByRole("button", { name: "Edit Fern" }));
+    await user.click(screen.getByRole("button", { name: "Move to cemetery" }));
+    await user.click(
       within(screen.getByRole("alertdialog", { name: "Move Fern to cemetery" })).getByRole(
         "button",
         {
@@ -1632,6 +1650,7 @@ describe("browsing the journal", () => {
   );
 
   it("should report a saved plant whose garden reload rejects", async () => {
+    const user = userEvent.setup();
     const added = JournalFixtures.monstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
@@ -1652,15 +1671,11 @@ describe("browsing the journal", () => {
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Add plant" }));
+    await user.click(screen.getByRole("button", { name: "Add plant" }));
     const dialog = screen.getByRole("dialog", { name: "Plant editor" });
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Species" }), {
-      target: { value: "Monstera deliciosa" },
-    });
-    fireEvent.input(within(dialog).getByRole("textbox", { name: "Location" }), {
-      target: { value: "Kitchen" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save plant" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Species" }), "Monstera deliciosa");
+    await user.type(within(dialog).getByRole("textbox", { name: "Location" }), "Kitchen");
+    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
 
     await vi.waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(

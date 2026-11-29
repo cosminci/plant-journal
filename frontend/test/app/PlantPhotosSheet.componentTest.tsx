@@ -1,4 +1,5 @@
 import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { PlantPhotosSheet } from "../../src/app/PlantPhotosSheet";
 import * as Journal from "../../src/domain/Journal";
@@ -69,6 +70,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   Vitest.it(
     "should paginate with Previous and Next, showing a loading state between pages",
     async () => {
+      const user = userEvent.setup();
       let resolvePage2!: (result: Journal.GetPhotosResult) => void;
       const page2Promise = new Promise<Journal.GetPhotosResult>((resolve) => {
         resolvePage2 = resolve;
@@ -94,7 +96,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       await Testing.screen.findByAltText(/Photo from/);
 
       // Click Next
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Next" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Next" }));
       Vitest.expect(Testing.screen.getByText("Loading photos…")).toBeInTheDocument();
 
       // Resolve page 2
@@ -105,7 +107,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       });
 
       // Click Previous
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Previous" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Previous" }));
       const pageOne = await Testing.screen.findByText("Page 1");
       await Testing.waitFor(() => {
         Vitest.expect(pageOne).toHaveFocus();
@@ -114,6 +116,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   );
 
   Vitest.it("should ignore a page fetch superseded by the reload after an upload", async () => {
+    const user = userEvent.setup();
     const newPhoto: Journal.PlantPhoto = {
       id: Journal.photoId("00000000-0000-4000-8000-000000000033"),
       capturedAt: Journal.instant("2026-09-26T12:00:00Z"),
@@ -150,12 +153,11 @@ Vitest.describe("PlantPhotosSheet", () => {
     // Start an upload; the page stays "loaded" so pagination remains live.
     const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
     const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
-    Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
-    Testing.fireEvent.change(fileInput);
+    await user.upload(fileInput, file);
     await Testing.screen.findByText("Uploading…");
 
     // Page forward mid-upload: the page-2 fetch is now in flight.
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Next" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Next" }));
     await Testing.screen.findByText("Loading photos…");
 
     // The upload resolves and triggers its own reload of page 1 (the newer request).
@@ -187,6 +189,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   Vitest.it(
     "should show a failed page fetch and retry the same page, preserving loaded photos",
     async () => {
+      const user = userEvent.setup();
       const client = buildPhotoClient({
         getPhotosResults: [
           photosPage([photo1], true),
@@ -203,7 +206,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       await Testing.screen.findByAltText(/Photo from/);
 
       // Navigate to page 2 → fails
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Next" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Next" }));
       const failure = await Testing.screen.findByRole("alert");
       await Testing.waitFor(() => {
         Vitest.expect(failure).toHaveFocus();
@@ -211,7 +214,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       Vitest.expect(Testing.screen.queryByText("private")).not.toBeInTheDocument();
 
       // Retry → succeeds with photo2
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Retry" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Retry" }));
       const pageTwo = await Testing.screen.findByText("Page 2");
       await Testing.waitFor(() => {
         Vitest.expect(pageTwo).toHaveFocus();
@@ -246,6 +249,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   Vitest.it(
     "should prepend a successfully uploaded photo to the list and clear the input",
     async () => {
+      const user = userEvent.setup();
       const newPhoto: Journal.PlantPhoto = {
         id: Journal.photoId("00000000-0000-4000-8000-000000000033"),
         capturedAt: Journal.instant("2026-09-26T12:00:00Z"),
@@ -262,8 +266,7 @@ Vitest.describe("PlantPhotosSheet", () => {
 
       const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
       const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
-      Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
-      Testing.fireEvent.change(fileInput);
+      await user.upload(fileInput, file);
 
       // New photo should appear first
       await Testing.waitFor(() => {
@@ -282,6 +285,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   );
 
   Vitest.it("should reject a file with a disallowed MIME type before upload", async () => {
+    const user = userEvent.setup({ applyAccept: false });
     const client = buildPhotoClient({ getPhotosResults: [photosPage([])] });
     const addPhotoSpy = Vitest.vi.fn();
     client.addPhoto = addPhotoSpy;
@@ -293,8 +297,7 @@ Vitest.describe("PlantPhotosSheet", () => {
 
     const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
     const gifFile = new File(["data"], "anim.gif", { type: "image/gif" });
-    Object.defineProperty(fileInput, "files", { value: [gifFile], configurable: true });
-    Testing.fireEvent.change(fileInput);
+    await user.upload(fileInput, gifFile);
 
     Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
       "Unsupported file type",
@@ -305,6 +308,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   Vitest.it.each([false, true])(
     "should keep upload usable on failure (rejection: %s)",
     async (rejected) => {
+      const user = userEvent.setup();
       const client = buildPhotoClient({
         getPhotosResults: [photosPage([photo1])],
         addPhotoResult: { kind: "addFailed", reason: new Error("server error") },
@@ -318,8 +322,7 @@ Vitest.describe("PlantPhotosSheet", () => {
 
       const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
       const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
-      Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
-      Testing.fireEvent.change(fileInput);
+      await user.upload(fileInput, file);
 
       Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
         "could not be uploaded",
@@ -338,6 +341,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     },
     { addPhotoResult: { kind: "tooLarge" as const }, expected: "too large" },
   ])("should show $addPhotoResult.kind error on upload", async ({ addPhotoResult, expected }) => {
+    const user = userEvent.setup();
     const client = buildPhotoClient({
       getPhotosResults: [photosPage([])],
       addPhotoResult,
@@ -350,8 +354,7 @@ Vitest.describe("PlantPhotosSheet", () => {
 
     const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
     const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
-    Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
-    Testing.fireEvent.change(fileInput);
+    await user.upload(fileInput, file);
 
     Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(expected);
   });
@@ -359,6 +362,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   Vitest.it(
     "should not prepend an uploaded photo if the page finished loading after upload started",
     async () => {
+      const user = userEvent.setup();
       let resolveInitial!: (result: Journal.GetPhotosResult) => void;
       let resolveReload!: (result: Journal.GetPhotosResult) => void;
       const client = buildPhotoClient({
@@ -385,8 +389,7 @@ Vitest.describe("PlantPhotosSheet", () => {
 
       const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
       const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
-      Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
-      Testing.fireEvent.change(fileInput);
+      await user.upload(fileInput, file);
 
       // The upload reloads page 1 — a newer request that supersedes the in-flight initial load.
       await Testing.waitFor(() => {
@@ -404,6 +407,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   );
 
   Vitest.it("should open the full-size overlay on thumbnail click and close it", async () => {
+    const user = userEvent.setup();
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1])] });
 
     Testing.render(() => (
@@ -418,7 +422,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       "/test-images/thumbnail/00000000-0000-4000-8000-000000000031",
     );
     thumbnail.focus();
-    Testing.fireEvent.click(thumbnail);
+    await user.click(thumbnail);
 
     const overlay = Testing.screen.getByRole("dialog", { name: "Photo viewer" });
     Vitest.expect(overlay).toBeInTheDocument();
@@ -429,11 +433,11 @@ Vitest.describe("PlantPhotosSheet", () => {
     Vitest.expect(closeBtn).toHaveFocus();
 
     // Unrelated key leaves the overlay open
-    Testing.fireEvent.keyDown(window, { key: "a" });
+    await user.keyboard("a");
     Vitest.expect(overlay).toBeInTheDocument();
 
     // Close via button; focus returns to the thumbnail
-    Testing.fireEvent.click(closeBtn);
+    await user.click(closeBtn);
     Vitest.expect(
       Testing.screen.queryByRole("dialog", { name: "Photo viewer" }),
     ).not.toBeInTheDocument();
@@ -441,41 +445,44 @@ Vitest.describe("PlantPhotosSheet", () => {
   });
 
   Vitest.it("should trap Tab inside the overlay", async () => {
+    const user = userEvent.setup();
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1])] });
 
     Testing.render(() => (
       <PlantPhotosSheet plant={ficus()} photos={client} onCancel={() => undefined} />
     ));
 
-    Testing.fireEvent.click(await Testing.screen.findByAltText(/Photo from/));
+    await user.click(await Testing.screen.findByAltText(/Photo from/));
     const closeBtn = Testing.screen.getByRole("button", { name: "Close photo viewer" });
     Vitest.expect(closeBtn).toHaveFocus();
 
-    Testing.fireEvent.keyDown(window, { key: "Tab" });
+    await user.tab();
     Vitest.expect(closeBtn).toHaveFocus();
   });
 
   Vitest.it("should close the overlay via backdrop click", async () => {
+    const user = userEvent.setup();
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1])] });
 
     Testing.render(() => (
       <PlantPhotosSheet plant={ficus()} photos={client} onCancel={() => undefined} />
     ));
 
-    Testing.fireEvent.click(await Testing.screen.findByAltText(/Photo from/));
+    await user.click(await Testing.screen.findByAltText(/Photo from/));
     Vitest.expect(Testing.screen.getByRole("dialog", { name: "Photo viewer" })).toBeInTheDocument();
 
     const backdrop = Testing.screen
       .getByRole("dialog", { name: "Photo viewer" })
       .querySelector(".photo-overlay-layer__backdrop");
     if (backdrop === null) throw new Error("backdrop not found");
-    Testing.fireEvent.click(backdrop);
+    await user.click(backdrop);
     Vitest.expect(
       Testing.screen.queryByRole("dialog", { name: "Photo viewer" }),
     ).not.toBeInTheDocument();
   });
 
   Vitest.it("should open remove confirmation and remove the photo on confirm", async () => {
+    const user = userEvent.setup();
     const client = buildPhotoClient({
       getPhotosResults: [photosPage([photo1, photo2]), photosPage([photo2])],
       removePhotoResult: { kind: "removed" },
@@ -487,7 +494,7 @@ Vitest.describe("PlantPhotosSheet", () => {
 
     await Testing.screen.findAllByAltText(/Photo from/);
 
-    Testing.fireEvent.click(
+    await user.click(
       Testing.screen.getByRole("button", { name: "Remove photo from 15.05.2026 13:00" }),
     );
 
@@ -497,7 +504,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     const confirmBtn = Testing.within(confirmation).getByRole("button", {
       name: "Remove permanently",
     });
-    Testing.fireEvent.click(confirmBtn);
+    await user.click(confirmBtn);
 
     // Photo removed from list
     await Testing.waitFor(() => {
@@ -509,6 +516,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   });
 
   Vitest.it("should discard a page change superseded by the removal's reload", async () => {
+    const user = userEvent.setup();
     let resolveNext!: (result: Journal.GetPhotosResult) => void;
     let resolveReload!: (result: Journal.GetPhotosResult) => void;
     const client = buildPhotoClient({
@@ -534,17 +542,17 @@ Vitest.describe("PlantPhotosSheet", () => {
     ));
     await Testing.screen.findAllByAltText(/Photo from/);
 
-    Testing.fireEvent.click(
+    await user.click(
       Testing.screen.getByRole("button", { name: "Remove photo from 15.05.2026 13:00" }),
     );
     const confirmation = Testing.screen.getByRole("alertdialog", { name: /Remove photo/ });
 
     // A pagination click while the confirmation is open (not blocked by it) starts loading page 2.
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Next" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Next" }));
     Vitest.expect(Testing.screen.getByText("Loading photos…")).toBeInTheDocument();
 
     // Confirming the removal reloads page 1 — the newer request, which supersedes the page-2 fetch.
-    Testing.fireEvent.click(
+    await user.click(
       Testing.within(confirmation).getByRole("button", { name: "Remove permanently" }),
     );
     await Testing.waitFor(() => {
@@ -566,6 +574,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   Vitest.it(
     "should step back a page when removing the last photo empties the current page",
     async () => {
+      const user = userEvent.setup();
       const client = buildPhotoClient({
         getPhotosResults: [
           photosPage([photo1], true),
@@ -581,14 +590,14 @@ Vitest.describe("PlantPhotosSheet", () => {
       ));
       await Testing.screen.findAllByAltText(/Photo from/);
 
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Next" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Next" }));
       await Testing.screen.findByText("Page 2");
 
-      Testing.fireEvent.click(
+      await user.click(
         Testing.screen.getByRole("button", { name: "Remove photo from 14.05.2026 11:30" }),
       );
       const confirmation = Testing.screen.getByRole("alertdialog", { name: /Remove photo/ });
-      Testing.fireEvent.click(
+      await user.click(
         Testing.within(confirmation).getByRole("button", { name: "Remove permanently" }),
       );
 
@@ -598,6 +607,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   );
 
   Vitest.it("should leave the list unchanged when remove is cancelled", async () => {
+    const user = userEvent.setup();
     const client = buildPhotoClient({
       getPhotosResults: [photosPage([photo1, photo2])],
     });
@@ -607,13 +617,13 @@ Vitest.describe("PlantPhotosSheet", () => {
     ));
 
     await Testing.screen.findAllByAltText(/Photo from/);
-    Testing.fireEvent.click(
+    await user.click(
       Testing.screen.getByRole("button", { name: "Remove photo from 15.05.2026 13:00" }),
     );
 
     const confirmation = Testing.screen.getByRole("alertdialog", { name: /Remove photo/ });
     const cancelBtn = Testing.within(confirmation).getByRole("button", { name: "Cancel" });
-    Testing.fireEvent.click(cancelBtn);
+    await user.click(cancelBtn);
 
     Vitest.expect(
       Testing.screen.queryByRole("alertdialog", { name: /Remove photo/ }),
@@ -631,6 +641,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   ])(
     "should keep photo removal controls usable after failure ($expected)",
     async ({ removePhotoResult, expected }) => {
+      const user = userEvent.setup();
       const client = buildPhotoClient({
         getPhotosResults: [photosPage([photo1])],
         ...(removePhotoResult === undefined ? {} : { removePhotoResult }),
@@ -643,8 +654,8 @@ Vitest.describe("PlantPhotosSheet", () => {
       ));
 
       await Testing.screen.findByAltText(/Photo from/);
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: /Remove photo/ }));
-      Testing.fireEvent.click(
+      await user.click(Testing.screen.getByRole("button", { name: /Remove photo/ }));
+      await user.click(
         Testing.within(Testing.screen.getByRole("alertdialog")).getByRole("button", {
           name: "Remove permanently",
         }),
@@ -659,6 +670,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   );
 
   Vitest.it("should close via Escape when not uploading", async () => {
+    const user = userEvent.setup();
     const onCancel = Vitest.vi.fn();
     const client = buildPhotoClient({ getPhotosResults: [photosPage([])] });
 
@@ -667,7 +679,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     ));
     await Testing.screen.findByText("No photos yet.");
 
-    Testing.fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     // Sheet needs 180ms animation; just check onCancel was scheduled
     await Testing.waitFor(() => {
       Vitest.expect(onCancel).toHaveBeenCalled();
@@ -676,32 +688,34 @@ Vitest.describe("PlantPhotosSheet", () => {
   });
 
   Vitest.it("should not close via Escape while a nested modal is open", async () => {
+    const user = userEvent.setup();
     const onCancel = Vitest.vi.fn();
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1])] });
 
     Testing.render(() => <PlantPhotosSheet plant={ficus()} photos={client} onCancel={onCancel} />);
 
     // Overlay open: Escape closes the overlay, not the sheet
-    Testing.fireEvent.click(await Testing.screen.findByAltText(/Photo from/));
+    await user.click(await Testing.screen.findByAltText(/Photo from/));
     Vitest.expect(Testing.screen.getByRole("dialog", { name: "Photo viewer" })).toBeInTheDocument();
-    Testing.fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     Vitest.expect(
       Testing.screen.queryByRole("dialog", { name: "Photo viewer" }),
     ).not.toBeInTheDocument();
     Vitest.expect(onCancel).not.toHaveBeenCalled();
 
     // Remove confirmation open: Escape does not close the sheet
-    Testing.fireEvent.click(
+    await user.click(
       Testing.screen.getByRole("button", { name: "Remove photo from 15.05.2026 13:00" }),
     );
     Vitest.expect(
       Testing.screen.getByRole("alertdialog", { name: /Remove photo/ }),
     ).toBeInTheDocument();
-    Testing.fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     Vitest.expect(onCancel).not.toHaveBeenCalled();
   });
 
   Vitest.it("should not close via Escape while an upload is pending", async () => {
+    const user = userEvent.setup();
     const onCancel = Vitest.vi.fn();
     let finishUpload: (result: Journal.AddPhotoResult) => void = () => undefined;
     const client = buildPhotoClient({ getPhotosResults: [photosPage([])] });
@@ -715,11 +729,10 @@ Vitest.describe("PlantPhotosSheet", () => {
 
     const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
     const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
-    Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
-    Testing.fireEvent.change(fileInput);
+    await user.upload(fileInput, file);
     await Testing.screen.findByText("Uploading…");
 
-    Testing.fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     Vitest.expect(onCancel).not.toHaveBeenCalled();
 
     finishUpload({ kind: "addFailed", reason: new Error("unused") });
@@ -727,6 +740,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   });
 
   Vitest.it("should ignore a second Escape while the sheet is already closing", async () => {
+    const user = userEvent.setup();
     const onCancel = Vitest.vi.fn();
     const client = buildPhotoClient({ getPhotosResults: [photosPage([])] });
 
@@ -735,8 +749,8 @@ Vitest.describe("PlantPhotosSheet", () => {
     ));
     await Testing.screen.findByText("No photos yet.");
 
-    Testing.fireEvent.keyDown(window, { key: "Escape" });
-    Testing.fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
+    await user.keyboard("{Escape}");
 
     await Testing.waitFor(() => {
       Vitest.expect(onCancel).toHaveBeenCalledTimes(1);
@@ -755,7 +769,6 @@ Vitest.describe("PlantPhotosSheet", () => {
     await Testing.screen.findByText("No photos yet.");
 
     const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
-    Object.defineProperty(fileInput, "files", { value: [], configurable: true });
     Testing.fireEvent.change(fileInput);
 
     Vitest.expect(addPhotoSpy).not.toHaveBeenCalled();

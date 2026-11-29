@@ -1,9 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmationDialog } from "../../src/app/ConfirmationDialog";
 
 describe("confirmation dialog", () => {
-  it("should focus cancel on mount, trap Tab between the two buttons, and cancel on Escape when idle", () => {
+  it("should focus cancel on mount, trap Tab between the two buttons, and cancel on Escape when idle", async () => {
+    const user = userEvent.setup();
     const onCancel = vi.fn();
     render(() => (
       <ConfirmationDialog
@@ -24,15 +26,15 @@ describe("confirmation dialog", () => {
 
     expect(document.activeElement).toBe(cancel);
     // Shift+Tab from cancel wraps to confirm
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    await user.tab({ shift: true });
     expect(document.activeElement).toBe(confirm);
     // Tab from confirm wraps to cancel
-    fireEvent.keyDown(window, { key: "Tab" });
+    await user.tab();
     expect(document.activeElement).toBe(cancel);
     // Tab from cancel: exercises the else-if-false branch (no movement)
-    fireEvent.keyDown(window, { key: "Tab" });
+    await user.tab();
     // Escape calls onCancel
-    fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
@@ -68,6 +70,7 @@ describe("confirmation dialog", () => {
   });
 
   it.each([false, true])("should recover after a failure (%s)", async (rejected) => {
+    const user = userEvent.setup();
     let finish: (message: string) => void = () => undefined;
     const onConfirm = vi.fn(
       () =>
@@ -96,13 +99,13 @@ describe("confirmation dialog", () => {
     const cancel = within(dialog).getByRole("button", { name: "Cancel" });
     const confirm = within(dialog).getByRole("button", { name: "Confirm" });
 
-    fireEvent.click(confirm);
+    await user.click(confirm);
     // Pending: focus traps to the warning section
     expect(document.activeElement).toBe(dialog);
-    fireEvent.keyDown(window, { key: "Tab" });
+    await user.tab();
     expect(document.activeElement).toBe(dialog);
     // Escape while pending does not cancel
-    fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     expect(onCancel).not.toHaveBeenCalled();
     // onConfirm called exactly once (duplicate click impossible — button disabled)
     expect(onConfirm).toHaveBeenCalledOnce();
@@ -119,7 +122,7 @@ describe("confirmation dialog", () => {
     // Focus restored to cancel after error
     expect(document.activeElement).toBe(cancel);
     // Escape after error does cancel
-    fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     expect(onCancel).toHaveBeenCalledOnce();
   });
 

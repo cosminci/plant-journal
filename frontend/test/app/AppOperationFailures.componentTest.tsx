@@ -1,5 +1,6 @@
 import * as Journal from "../../src/domain/Journal";
 import * as Testing from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { App } from "../../src/app/App";
 import { instant, operationId } from "../../src/domain/Journal";
@@ -38,6 +39,7 @@ Vitest.afterEach(() => Reflect.deleteProperty(document, "startViewTransition"));
 
 Vitest.describe("operation failures", () => {
   Vitest.it("should report a log failure without showing its reason", async () => {
+    const user = userEvent.setup();
     const cases = [
       {
         makeJournal: () =>
@@ -74,10 +76,8 @@ Vitest.describe("operation failures", () => {
       ));
       await Testing.screen.findByRole("article", { name: "Fern" });
 
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Log operation for Fern" }),
-      );
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
 
       const alert = await Testing.screen.findByRole("alert");
 
@@ -90,6 +90,7 @@ Vitest.describe("operation failures", () => {
   Vitest.it(
     "should reject a new operation when its plant was archived while the form was open",
     async () => {
+      const user = userEvent.setup();
       const journal = buildJournal({
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [operationsPage()] },
@@ -107,10 +108,8 @@ Vitest.describe("operation failures", () => {
       ));
       await Testing.screen.findByRole("button", { name: "Log operation for Fern" });
 
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Log operation for Fern" }),
-      );
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
 
       const alert = await Testing.screen.findByRole("alert");
       const editor = Testing.screen.getByRole("dialog", { name: "Operation editor" });
@@ -123,6 +122,7 @@ Vitest.describe("operation failures", () => {
   );
 
   Vitest.it("should report when the journal cannot refresh after saving", async () => {
+    const user = userEvent.setup();
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [operationsPage()] },
@@ -146,8 +146,8 @@ Vitest.describe("operation failures", () => {
     ));
     await Testing.screen.findByRole("article", { name: "Fern" });
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
 
     const alert = await Testing.screen.findByRole("alert");
 
@@ -157,6 +157,7 @@ Vitest.describe("operation failures", () => {
   });
 
   Vitest.it("should report an edit failure without showing its reason", async () => {
+    const user = userEvent.setup();
     const existing = repot("o1", "2026-03-03T00:00:00Z");
     const cases = [
       {
@@ -190,12 +191,12 @@ Vitest.describe("operation failures", () => {
       ));
       await Testing.screen.findByText("3rd of March");
 
-      Testing.fireEvent.click(
+      await user.click(
         Testing.screen.getByRole("button", {
           name: "Edit recent repot operation 1 from 3rd of March",
         }),
       );
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
 
       const alert = await Testing.screen.findByRole("alert");
 
@@ -206,6 +207,7 @@ Vitest.describe("operation failures", () => {
   });
 
   Vitest.it("should report when the journal cannot refresh after editing", async () => {
+    const user = userEvent.setup();
     const existing = repot("o1", "2026-03-03T00:00:00Z");
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
@@ -232,12 +234,12 @@ Vitest.describe("operation failures", () => {
     ));
     await Testing.screen.findByText("3rd of March");
 
-    Testing.fireEvent.click(
+    await user.click(
       Testing.screen.getByRole("button", {
         name: "Edit recent repot operation 1 from 3rd of March",
       }),
     );
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
 
     const alert = await Testing.screen.findByRole("alert");
 
@@ -248,6 +250,7 @@ Vitest.describe("operation failures", () => {
   Vitest.it(
     "should ignore a stale post-edit refresh failure after leaving the garden",
     async () => {
+      const user = userEvent.setup();
       let rejectGarden: (reason: Error) => void = () => undefined;
       const pendingGarden = new Promise<GetPlantsResult>((_resolve, reject) => {
         rejectGarden = reject;
@@ -280,17 +283,17 @@ Vitest.describe("operation failures", () => {
       ));
       await Testing.screen.findByText("3rd of March");
 
-      Testing.fireEvent.click(
+      await user.click(
         Testing.screen.getByRole("button", {
           name: "Edit recent repot operation 1 from 3rd of March",
         }),
       );
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
       await Testing.waitFor(() => {
         Vitest.expect(gardenReads).toBe(2);
       });
 
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+      await user.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
       await Testing.screen.findByRole("region", { name: "Cemetery" });
       rejectGarden(new Error("stale refresh"));
       await pendingGarden.catch(() => undefined);
@@ -302,18 +305,17 @@ Vitest.describe("operation failures", () => {
   );
 
   Vitest.it("should report a delete failure without showing its reason", async () => {
+    const user = userEvent.setup();
     const existing = care({ id: "o1", date: "2026-03-03T00:00:00Z", moisture: "wet" });
-    const openDeleteConfirmation = () => {
-      Testing.fireEvent.click(
+    const openDeleteConfirmation = async () => {
+      await user.click(
         Testing.screen.getByRole("button", {
           name: "Edit recent care operation 1 from 3rd of March",
         }),
       );
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Delete" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Delete" }));
       const warning = Testing.screen.getByRole("alertdialog");
-      Testing.fireEvent.click(
-        Testing.within(warning).getByRole("button", { name: "Delete permanently" }),
-      );
+      await user.click(Testing.within(warning).getByRole("button", { name: "Delete permanently" }));
     };
     const cases = [
       {
@@ -371,7 +373,7 @@ Vitest.describe("operation failures", () => {
       ));
       await Testing.screen.findByText("3rd of March");
 
-      openDeleteConfirmation();
+      await openDeleteConfirmation();
 
       const alert = await Testing.screen.findByRole("alert");
 
@@ -385,6 +387,7 @@ Vitest.describe("operation failures", () => {
   });
 
   Vitest.it("should report when the journal cannot refresh after deleting", async () => {
+    const user = userEvent.setup();
     const existing = care({ id: "o1", date: "2026-03-03T00:00:00Z", moisture: "wet" });
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
@@ -413,16 +416,14 @@ Vitest.describe("operation failures", () => {
     ));
     await Testing.screen.findByText("3rd of March");
 
-    Testing.fireEvent.click(
+    await user.click(
       Testing.screen.getByRole("button", {
         name: "Edit recent care operation 1 from 3rd of March",
       }),
     );
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Delete" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Delete" }));
     const warning = Testing.screen.getByRole("alertdialog");
-    Testing.fireEvent.click(
-      Testing.within(warning).getByRole("button", { name: "Delete permanently" }),
-    );
+    await user.click(Testing.within(warning).getByRole("button", { name: "Delete permanently" }));
 
     const alert = await Testing.screen.findByRole("alert");
 
@@ -434,6 +435,7 @@ Vitest.describe("operation failures", () => {
   Vitest.it(
     "should ignore obsolete garden list and operation responses during cemetery browsing",
     async () => {
+      const user = userEvent.setup();
       let finishPlants: (result: GetPlantsResult) => void = () => undefined;
       const pendingPlants = new Promise<GetPlantsResult>((resolve) => {
         finishPlants = resolve;
@@ -472,25 +474,21 @@ Vitest.describe("operation failures", () => {
       ));
       await Testing.screen.findByRole("article", { name: "Fern" });
 
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Log operation for Fern" }),
-      );
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
       await Testing.waitFor(() => {
         Vitest.expect(gardenReads).toBe(2);
       });
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+      await user.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
       finishPlants({ kind: "read", plants: [ficus()] });
       await pendingPlants;
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: /Garden.*1 plant/ }));
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Log operation for Fern" }),
-      );
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+      await user.click(Testing.screen.getByRole("button", { name: /Garden.*1 plant/ }));
+      await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
       await Testing.waitFor(() => {
         Vitest.expect(operationReads).toBe(2);
       });
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+      await user.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
       finishOperations(operationsPage());
       await pendingOperations;
       await Promise.resolve();
@@ -501,6 +499,7 @@ Vitest.describe("operation failures", () => {
   );
 
   Vitest.it.each([true, false])("should preserve the new form (%s)", async (saved) => {
+    const user = userEvent.setup();
     const startViewTransition = Vitest.vi.fn();
     Object.defineProperty(document, "startViewTransition", {
       configurable: true,
@@ -535,10 +534,10 @@ Vitest.describe("operation failures", () => {
     ));
     await Testing.screen.findByRole("article", { name: "Fern" });
 
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
-    Testing.fireEvent.keyDown(window, { key: "Escape" });
-    Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+    await user.keyboard("{Escape}");
+    await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
     finishSaving(
       saved
         ? { kind: "logged", id: operationId("new") }
@@ -559,6 +558,7 @@ Vitest.describe("operation failures", () => {
   Vitest.it(
     "should ignore a stale post-save refresh failure after leaving the garden",
     async () => {
+      const user = userEvent.setup();
       let rejectGarden: (reason: Error) => void = () => undefined;
       const pendingGarden = new Promise<GetPlantsResult>((_resolve, reject) => {
         rejectGarden = reject;
@@ -590,15 +590,13 @@ Vitest.describe("operation failures", () => {
       ));
       await Testing.screen.findByRole("article", { name: "Fern" });
 
-      Testing.fireEvent.click(
-        Testing.screen.getByRole("button", { name: "Log operation for Fern" }),
-      );
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
       await Testing.waitFor(() => {
         Vitest.expect(gardenReads).toBe(2);
       });
 
-      Testing.fireEvent.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
+      await user.click(Testing.screen.getByRole("button", { name: /Cemetery.*0 plants/ }));
       await Testing.screen.findByRole("region", { name: "Cemetery" });
       rejectGarden(new Error("stale refresh"));
       await pendingGarden.catch(() => undefined);

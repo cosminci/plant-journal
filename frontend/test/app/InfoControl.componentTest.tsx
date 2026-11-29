@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { InfoControl } from "../../src/app/InfoControl";
 
-it("should expose information through focus, touch activation, and Escape", () => {
+it("should expose information through focus, pointer activation, and Escape", async () => {
+  const user = userEvent.setup();
   const escaped = vi.fn();
   render(() => (
     <div onKeyDown={escaped}>
@@ -14,15 +16,15 @@ it("should expose information through focus, touch activation, and Escape", () =
   expect(trigger).toHaveAttribute("aria-describedby", "care-info");
   expect(screen.getByRole("tooltip")).toHaveTextContent("Apply weekly.");
 
-  fireEvent.click(trigger);
+  await user.click(trigger);
   expect(trigger.parentElement).toHaveAttribute("data-open");
 
   trigger.focus();
-  fireEvent.keyDown(trigger, { key: "Enter" });
+  await user.keyboard("{Enter}");
   expect(trigger.parentElement).toHaveAttribute("data-open");
   expect(trigger).toHaveFocus();
 
-  fireEvent.keyDown(trigger, { key: "Escape" });
+  await user.keyboard("{Escape}");
   expect(trigger.parentElement).not.toHaveAttribute("data-open");
   expect(trigger).not.toHaveFocus();
   // Enter bubbled to the surrounding handler; Escape did not (it stops propagation).

@@ -15,8 +15,8 @@ object SqliteDormancyStore:
 
   private case class PeriodRow(id: String, startedDay: Long, maybeEndedDay: Option[Long]) derives DbCodec
 
-  private class LiveSqliteDormancyStore(transactor: Transactor) extends DormancyStore:
-    def listPeriods(plant: PlantId): ListDormancyPeriodsResult =
+  final private class LiveSqliteDormancyStore(transactor: Transactor) extends DormancyStore:
+    override def listPeriods(plant: PlantId): ListDormancyPeriodsResult =
       try
         val rows = connect(transactor):
           sql"""select id, started_day, ended_day from dormancy_period
@@ -28,7 +28,7 @@ object SqliteDormancyStore:
         parsed.fold(ListDormancyPeriodsResult.ReadFailed.apply, ListDormancyPeriodsResult.Read.apply)
       catch case error: SqlException => ListDormancyPeriodsResult.ReadFailed(error)
 
-    def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult =
+    override def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult =
       try
         val maybeEndedAt = period.maybeEndedAt.map(_.toEpochDay)
         val _            = transact(transactor):
@@ -37,7 +37,7 @@ object SqliteDormancyStore:
         WriteDormancyResult.Written
       catch case error: SqlException => WriteDormancyResult.WriteFailed(error)
 
-    def updatePeriods(plant: PlantId, periods: NonEmptyList[DormancyPeriod]): WriteDormancyResult =
+    override def updatePeriods(plant: PlantId, periods: NonEmptyList[DormancyPeriod]): WriteDormancyResult =
       try
         transact(transactor):
           periods.toList.foreach: period =>

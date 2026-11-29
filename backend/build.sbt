@@ -76,9 +76,9 @@ lazy val root = (project in file("."))
     coverageMinimumStmtTotal   := 100,
     coverageMinimumBranchTotal := 100,
     coverageExcludedPackages   := List(
-      "gardening\\.app\\..*",                      // composition root; exercised by the packaged runtime, not unit tests
+      "gardening\\.app\\.(Main|Programs|AppResources|GenerateOpenApi)(\\$.*)?",
       "gardening\\.adapters\\.http\\.OpenApiDocs", // build-time OpenAPI projection
-      "gardening\\.adapters\\.prometheus\\..*"     // metrics wiring; not unit-tested, same as logging
+      "gardening\\.adapters\\.prometheus\\.Prometheus(?!StorageMetrics).*"
     ).mkString(";"),
     Test / fork := true,
     Test / javaOptions ++= nativeAccessJavaOptions,

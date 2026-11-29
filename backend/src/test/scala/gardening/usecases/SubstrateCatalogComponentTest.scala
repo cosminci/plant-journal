@@ -97,7 +97,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
 
   test("should assign an identifier when saving a substrate mix"):
     val refs    = Refs()
-    val catalog = buildCatalog(refs, nextId = () => mixId.toString)
+    val catalog = buildCatalog(refs, nextId = () => mixId)
 
     val addResult = catalog.addSubstrateMix(mixName, mixNotes, substrate)
 
@@ -178,7 +178,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
       mixReadResult: GetSubstrateMixesResult = GetSubstrateMixesResult.Read(Vector.empty),
       mixAddResult: SaveSubstrateMixResult = SaveSubstrateMixResult.Saved(mix),
       mixDeleteResult: DeleteSubstrateMixResult = DeleteSubstrateMixResult.Deleted,
-      nextId: () => String = () => componentId.value.toString
+      nextId: () => UUID = () => componentId.value
   ) =
     val store = new SubstrateStore:
       override def getSubstrateComponents: GetSubstrateComponentsResult                          = readResult

@@ -115,7 +115,7 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
       addResult: AddPesticideResult = AddPesticideResult.Added(pesticide),
       getResult: GetPesticideResult = GetPesticideResult.RecordMissing,
       updateResult: UpdatePesticideResult = UpdatePesticideResult.Updated,
-      nextId: () => String = () => pesticideId.value.toString
+      nextId: () => UUID = () => pesticideId.value
   ) =
     val store = new PesticideStore:
       override def getPesticides: GetPesticidesResult                 = readResult

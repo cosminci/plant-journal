@@ -1,6 +1,6 @@
 package gardening.adapters.http
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationsResult, EditOperationResult}
+import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationsResult, EditOperationResult, InvalidOperationReferences}
 import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.either.*
 import gardening.domain.*
@@ -36,20 +36,27 @@ object OperationApi:
   private val cannotDeleteLatestRepot = ApiError("cannot delete the plant's current latest repot")
   private val deleteFailed            = ApiError("operation could not be deleted")
   private val invalidReferences       = ApiError("operation references unknown or archived catalog entries")
-  private val plantReadErrors         = oneOf[ApiError](
+  private val invalidCareActions      = ApiError("pesticides require the pesticide action; noAction must be exclusive")
+  private val invalidInput            = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
+    case `invalidReferences` | `invalidCareActions` => true
+
+  private def validationError(reason: InvalidOperationReferences) = reason match
+    case InvalidOperationReferences.InvalidCareActions                                                              => invalidCareActions
+    case _: InvalidOperationReferences.UnknownPesticides | _: InvalidOperationReferences.UnknownSubstrateComponents => invalidReferences
+  private val plantReadErrors = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
   private val logOperationErrors = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
     oneOfVariantExactMatcher(StatusCode.Conflict, jsonBody[ApiError])(plantArchived),
-    oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(invalidReferences),
+    invalidInput,
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
   private val editOperationErrors = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(operationMissing),
     oneOfVariantExactMatcher(StatusCode.Conflict, jsonBody[ApiError])(operationTypeMismatch),
-    oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(invalidReferences),
+    invalidInput,
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
   private val deleteOperationErrors = oneOf[ApiError](
@@ -101,18 +108,18 @@ object OperationApi:
           case _: GetOperationDateRangeResult.ReadFailed => ApiError("operation dates could not be read").asLeft,
       logOperationEndpoint.handle: request =>
         operations.logOperation(PlantId(request.plantId), request.date, request.details) match
-          case LogOperationResult.Logged(id)           => LoggedOperation(id.value).asRight
-          case LogOperationResult.PlantMissing         => plantMissing.asLeft
-          case LogOperationResult.PlantArchived        => plantArchived.asLeft
-          case _: LogOperationResult.InvalidReferences => invalidReferences.asLeft
-          case _: LogOperationResult.LoggingFailed     => ApiError("operation could not be logged").asLeft,
+          case LogOperationResult.Logged(id)                => LoggedOperation(id.value).asRight
+          case LogOperationResult.PlantMissing              => plantMissing.asLeft
+          case LogOperationResult.PlantArchived             => plantArchived.asLeft
+          case LogOperationResult.InvalidReferences(reason) => validationError(reason).asLeft
+          case _: LogOperationResult.LoggingFailed          => ApiError("operation could not be logged").asLeft,
       editOperationEndpoint.handle: (operationId, details) =>
         operations.editOperation(OperationId(operationId), details) match
-          case EditOperationResult.Edited(edited)        => edited.asRight
-          case EditOperationResult.OperationMissing      => operationMissing.asLeft
-          case EditOperationResult.OperationTypeMismatch => operationTypeMismatch.asLeft
-          case _: EditOperationResult.InvalidReferences  => invalidReferences.asLeft
-          case _: EditOperationResult.EditFailed         => editFailed.asLeft,
+          case EditOperationResult.Edited(edited)            => edited.asRight
+          case EditOperationResult.OperationMissing          => operationMissing.asLeft
+          case EditOperationResult.OperationTypeMismatch     => operationTypeMismatch.asLeft
+          case EditOperationResult.InvalidReferences(reason) => validationError(reason).asLeft
+          case _: EditOperationResult.EditFailed             => editFailed.asLeft,
       deleteOperationEndpoint.handle: operationId =>
         operations.deleteOperation(OperationId(operationId)) match
           case DeleteOperationResult.Deleted                 => ().asRight
@@ -154,7 +161,9 @@ object OperationApi:
     Decoder.decodeString.emap(value => PesticideId.parse(value).toRight(s"invalid pesticide id: $value")),
     Encoder.encodeString.contramap(_.value.toString)
   )
-  private given Encoder[Set[ActionType]]               = Encoder.encodeList[ActionType].contramap(_.toList.sortBy(_.toString))
+  private given Encoder[Set[ActionType]]                       = Encoder.encodeList[ActionType].contramap(_.toList.sortBy(_.toString))
+  private given pesticideSetEncoder: Encoder[Set[PesticideId]] =
+    Encoder.encodeList[PesticideId].contramap(_.toList.sortBy(_.value.toString))
   private given Codec.AsObject[OperationDetails]       = ConfiguredCodec.derived
   private given Codec.AsObject[OperationDateRangeBody] = ConfiguredCodec.derived
   private given Codec.AsObject[LogOperationRequest]    = ConfiguredCodec.derived
@@ -162,7 +171,7 @@ object OperationApi:
   private given Schema[ActionType]             = Codecs.enumSchema[ActionType]
   private given Schema[MoistureLevel]          = Codecs.enumSchema[MoistureLevel]
   private given Schema[OperationDateRangeBody] =
-    Schema.derived[OperationDateRangeBody].name(Schema.SName("gardening.domain.operations.OperationDateRange"))
+    Schema.derived[OperationDateRangeBody].name(Schema.SName(classOf[OperationDateRange].getName))
 
   private type OperationText = OperationId | Note
   private given [A <: OperationText]: Schema[A] = Schema.string

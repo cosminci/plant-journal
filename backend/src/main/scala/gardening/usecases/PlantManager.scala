@@ -57,7 +57,7 @@ object PlantManager:
 
   enum EditDormancyResult:
     case Edited(periods: Vector[DormancyPeriod])
-    case PlantMissing, InvalidDates
+    case PlantMissing, PlantArchived, InvalidDates
     case EditFailed(reason: Throwable)
 
   def make(using
@@ -93,7 +93,7 @@ object PlantManager:
           else persistNewPlant(PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active))
 
     private def persistNewPlant(details: PlantDetails) =
-      val plant = Plant(PlantId(idGen.nextId()), details, clock.now())
+      val plant = Plant(PlantId(idGen.nextId().toString), details, clock.now())
       store.addPlant(plant) match
         case AddPlantResult.Added =>
           log.info(s"plant created ${plant.id.value}")
@@ -135,7 +135,7 @@ object PlantManager:
         store.getPlant(plant) match
           case GetPlantResult.RecordMissing                                                => EditDormancyResult.PlantMissing
           case GetPlantResult.ReadFailed(reason)                                           => failedDormancyEdit(reason)
-          case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => EditDormancyResult.InvalidDates
+          case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => EditDormancyResult.PlantArchived
           case GetPlantResult.Read(found)                                                  =>
             dormancy.listPeriods(plant) match
               case ListDormancyPeriodsResult.Read(periods)      => changeDormancy(found, periods, edit)
@@ -157,7 +157,7 @@ object PlantManager:
         case DormancyEdit.Start =>
           val maybeEarliest = periods.lastOption.fold(registered.some)(_.maybeEndedAt)
           if maybeEarliest.exists(from => !today.isBefore(from)) then
-            val period = DormancyPeriod(DormancyPeriodId(idGen.nextId()), today, maybeEndedAt = None)
+            val period = DormancyPeriod(DormancyPeriodId(idGen.nextId().toString), today, maybeEndedAt = None)
             savedDormancy(dormancy.insertPeriod(plant.id, period), periods :+ period)
           else EditDormancyResult.InvalidDates
         case DormancyEdit.End =>

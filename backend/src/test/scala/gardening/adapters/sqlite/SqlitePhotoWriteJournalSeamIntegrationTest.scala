@@ -1,6 +1,6 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
+import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult, RecordAddResult}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoWriteJournal
@@ -25,7 +25,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
     Using.resource(journalResource): resource =>
       val journal = resource.journal
 
-      assertEquals(journal.recordAdd(key, plantId, date, photoId), PhotoJournalWriteResult.Recorded)
+      assertEquals(journal.recordAdd(key, plantId, date, photoId), RecordAddResult.Recorded)
       val expectedAfterRecord = PhotoJournalFindResult.Found(PhotoWriteIntent.Add(key, PhotoWriteIntentStatus.Pending, plantId, date, photoId))
       assertEquals(journal.findByKey(key), expectedAfterRecord)
 
@@ -36,13 +36,21 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       assertEquals(journal.discard(key), PhotoJournalWriteResult.Recorded)
       assertEquals(journal.findByKey(key), PhotoJournalFindResult.NotFound)
 
+  test("should not replace an already reserved upload key"):
+    Using.resource(journalResource): resource =>
+      val journal = resource.journal
+      assertEquals(journal.recordAdd(key, plantId, date, photoId), RecordAddResult.Recorded)
+      assertEquals(journal.recordAdd(key, plantId, date.plusSeconds(1), photoId), RecordAddResult.KeyExists)
+      val expected = PhotoJournalFindResult.Found(PhotoWriteIntent.Add(key, PhotoWriteIntentStatus.Pending, plantId, date, photoId))
+      assertEquals(journal.findByKey(key), expected)
+
   test("should record an in-flight remove keyed by the photo id itself"):
     Using.resource(journalResource): resource =>
       val journal        = resource.journal
       val removeKey      = photoId.value.toString
       val expectedIntent = PhotoWriteIntent.Remove(removeKey, PhotoWriteIntentStatus.Pending, photoId)
 
-      assertEquals(journal.recordRemove(photoId), PhotoJournalWriteResult.Recorded)
+      assertEquals(journal.recordRemove(photoId), PhotoWriteJournal.RecordRemoveResult.Recorded(removeKey))
       assertEquals(journal.findByKey(removeKey), PhotoJournalFindResult.Found(expectedIntent))
 
   test("should return NotFound for an unknown key"):
@@ -54,8 +62,8 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       val journal     = resource.journal
       val secondPlant = PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000002"))
 
-      assertEquals(journal.recordAdd(key, plantId, date, photoId), PhotoJournalWriteResult.Recorded)
-      assertEquals(journal.recordRemove(secondPlant), PhotoJournalWriteResult.Recorded)
+      assertEquals(journal.recordAdd(key, plantId, date, photoId), RecordAddResult.Recorded)
+      assertEquals(journal.recordRemove(secondPlant), PhotoWriteJournal.RecordRemoveResult.Recorded(secondPlant.value.toString))
 
       journal.list() match
         case PhotoJournalListResult.Listed(intents) => assertEquals(intents.map(_.key).toSet, Set(key, secondPlant.value.toString))
@@ -70,11 +78,11 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       val readOnlyJournal = SqlitePhotoWriteJournal.make(Transactor(resource.dataSource, connectionConfig = makeReadOnly))
 
       readOnlyJournal.recordAdd(key, plantId, date, photoId) match
-        case PhotoJournalWriteResult.RecordFailed(_) => ()
-        case other                                   => fail(s"expected RecordFailed, got $other")
+        case RecordAddResult.RecordFailed(_) => ()
+        case other                           => fail(s"expected RecordFailed, got $other")
       readOnlyJournal.recordRemove(photoId) match
-        case PhotoJournalWriteResult.RecordFailed(_) => ()
-        case other                                   => fail(s"expected RecordFailed, got $other")
+        case PhotoWriteJournal.RecordRemoveResult.RecordFailed(_) => ()
+        case other                                                => fail(s"expected RecordFailed, got $other")
       readOnlyJournal.markDone(key) match
         case PhotoJournalWriteResult.RecordFailed(_) => ()
         case other                                   => fail(s"expected RecordFailed, got $other")
@@ -126,7 +134,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
 
   test("should report a corrupt stored capturedAt as a read failure"):
     Using.resource(journalResource): resource =>
-      assertEquals(resource.journal.recordAdd(key, plantId, date, photoId), PhotoJournalWriteResult.Recorded)
+      assertEquals(resource.journal.recordAdd(key, plantId, date, photoId), RecordAddResult.Recorded)
       execute(resource.dataSource, "update photo_write_intent set captured_at = ? where key = ?", "not-an-instant", key)
 
       resource.journal.findByKey(key) match

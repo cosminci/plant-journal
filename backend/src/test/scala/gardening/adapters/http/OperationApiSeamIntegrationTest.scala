@@ -24,18 +24,19 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
   private val date           = Instant.parse("2026-01-01T00:00:00Z")
   private val perliteId      = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000003"))
   private val pesticideId    = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000002"))
+  private val otherPesticide = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000001"))
   private val substrate      = Substrate.of(List(SubstratePart(perliteId, 100))).getOrElse(fail("invalid substrate"))
   private val plantId        = PlantId("p1")
   private val care           = OperationDetails.Care(Set(ActionType.Watered, ActionType.Pruned), Set.empty, MoistureLevel.Wet, Note("dry").some)
   private val repot          = OperationDetails.Repot(substrate, Note("fresh").some)
-  private val careOperation  = Operation(OperationId("care"), plantId, date, care.copy(pesticides = Set(pesticideId)))
+  private val careOperation  = Operation(OperationId("care"), plantId, date, care.copy(pesticides = Set(pesticideId, otherPesticide)))
   private val repotOperation = Operation(OperationId("repot"), plantId, date.plusSeconds(1), repot)
   private val careRequest    = """{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}"""
   private val repotRequest   =
     """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}"""
   private val loggedCareRequest = s"""{"plantId":"${plantId.value}","date":"$date","details":$careRequest}"""
   private val operationsJson    =
-    s"""{"operations":[{"id":"care","plantId":"p1","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["pruned","watered"],"pesticides":["${pesticideId.value}"],"moisture":"wet","notes":"dry"}},{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}}],"hasNextPage":true}"""
+    s"""{"operations":[{"id":"care","plantId":"p1","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["pruned","watered"],"pesticides":["${otherPesticide.value}","${pesticideId.value}"],"moisture":"wet","notes":"dry"}},{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}}],"hasNextPage":true}"""
   private val repotJson =
     """{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}}"""
   test("should return the requested plant's care history"):
@@ -68,7 +69,7 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
   test("should expose the entire recorded date range or an explicit empty history"):
     val lastDate      = date.plusSeconds(60)
     val rangePath     = s"/operations/date-range?plantId=${plantId.value}"
-    val recordedRange = OperationDateRange.Recorded.from(List(date, lastDate))
+    val recordedRange = OperationDateRange.fromDates(List(date, lastDate))
 
     val recordedRefs     = Refs()
     val recordedResponse = get(rangePath, buildOperationApi(recordedRefs, operationDateRangeResult = GetOperationDateRangeResult.Read(recordedRange)))
@@ -96,6 +97,12 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val actualFailed    = failedResponse.code            -> jsonBody(failedResponse)
     assertEquals(actualMissing, expectedMissing)
     assertEquals(actualFailed, expectedFailed)
+
+  test("should expose invalid care actions as 422"):
+    val server   = buildOperationApi(logOperationResult = LogOperationResult.InvalidReferences(InvalidOperationReferences.InvalidCareActions))
+    val response = post("/operations", loggedCareRequest, server)
+    val expected = json("""{"message":"pesticides require the pesticide action; noAction must be exclusive"}""")
+    assertEquals(response.code -> jsonBody(response), StatusCode.UnprocessableEntity -> expected)
 
   test("should reject new operations on archived plants with a conflict"):
     val response = post("/operations", loggedCareRequest, buildOperationApi(logOperationResult = LogOperationResult.PlantArchived))

@@ -7,20 +7,31 @@ import scodec.bits.ByteVector
 
 import java.io.IOException
 import java.nio.file.{Files, Path}
+import java.nio.file.StandardCopyOption.{ATOMIC_MOVE, REPLACE_EXISTING}
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.util.UUID
 
 object FilePhotoContentStore:
 
   def make(directory: Path): PhotoContentStore = LiveFilePhotoContentStore(directory)
 
-private class LiveFilePhotoContentStore(directory: Path) extends PhotoContentStore:
+final private class LiveFilePhotoContentStore(directory: Path) extends PhotoContentStore:
 
   override def put(id: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult =
     try
       Files.createDirectories(directory)
-      val _ = Files.write(directory.resolve(originalFilename(id, original.mediaType)), original.bytes.toArray)
-      val _ = Files.write(directory.resolve(thumbnailFilename(id)), thumbnail.bytes.toArray)
+      publish(originalFilename(id, original.mediaType), original)
+      publish(thumbnailFilename(id), thumbnail)
       PhotoWriteResult.Written
     catch case error: IOException => PhotoWriteResult.WriteFailed(error)
+
+  private def publish(filename: String, content: PhotoContent): Unit =
+    val staged = directory.resolve(s"photo-${UUID.randomUUID}.pending")
+    try
+      val _ = Files.write(staged, content.bytes.toArray, CREATE_NEW)
+      val _ = Files.move(staged, directory.resolve(filename), ATOMIC_MOVE, REPLACE_EXISTING)
+    finally
+      val _ = Files.deleteIfExists(staged)
 
   override def get(id: PhotoId, variant: PhotoVariant): PhotoReadResult =
     try

@@ -50,7 +50,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
     val result = manager.createPlant(plant.details.species, plant.details.maybeNickname, plant.details.location, substrate)
 
-    val expectedPlant = plant.copy(id = PlantId("id-1"))
+    val expectedPlant = plant.copy(id = PlantId(buildUuid(1).toString))
     assertEquals(result, CreatePlantResult.Created(expectedPlant))
     assertEquals(refs.createdPlants.get(), Vector(expectedPlant))
 
@@ -203,11 +203,21 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(readFailedResult, EditPlantResult.CatalogReadFailed(failure))
     assertEquals(refs.updatedPlants.get(), Vector.empty)
 
+  test("should reject starting dormancy for an archived plant without refreshing attention"):
+    val refs     = Refs()
+    val archived = plant.copy(details = plant.details.copy(status = PlantStatus.Archived))
+    val manager  = buildManager(refs, getPlantResult = GetPlantResult.Read(archived), now = plant.registeredAt.plusSeconds(86410))
+
+    val result = manager.editDormancy(plant.id, DormancyEdit.Start)
+
+    assertEquals(result, EditDormancyResult.PlantArchived)
+    assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+
   test("dormancy edits preserve period identity and reject moving a boundary before registration"):
     val manager = buildManager(now = plant.registeredAt.plusSeconds(86410))
     val start   = java.time.LocalDate.of(1970, 1, 2)
     val end     = start
-    val id      = DormancyPeriodId("id-1")
+    val id      = DormancyPeriodId(buildUuid(1).toString)
     val opened  = DormancyPeriod(id, start, maybeEndedAt = None)
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.Start), EditDormancyResult.Edited(Vector(opened)))
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.End), EditDormancyResult.Edited(Vector(DormancyPeriod(id, start, Some(end)))))
@@ -223,7 +233,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val manager = buildManager(now = now)
     assertEquals(manager.getDormancyHistory(plant.id), GetDormancyHistoryResult.Read(Vector.empty))
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.End), EditDormancyResult.InvalidDates)
-    val opened = DormancyPeriod(DormancyPeriodId("id-1"), start, maybeEndedAt = None)
+    val opened = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), start, maybeEndedAt = None)
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.Start), EditDormancyResult.Edited(Vector(opened)))
     assertEquals(manager.editDormancy(plant.id, DormancyEdit.Start), EditDormancyResult.InvalidDates)
     val future = opened.copy(startedAt = start.plusDays(1))
@@ -237,8 +247,6 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val failed  = buildManager(getPlantResult = GetPlantResult.ReadFailed(offline))
     assertEquals(failed.getDormancyHistory(plant.id), GetDormancyHistoryResult.ReadFailed(offline))
     assertEquals(failed.editDormancy(plant.id, DormancyEdit.Start), EditDormancyResult.EditFailed(offline))
-    val archived = buildManager(getPlantResult = GetPlantResult.Read(plant.copy(details = plant.details.copy(status = PlantStatus.Archived))))
-    assertEquals(archived.editDormancy(plant.id, DormancyEdit.Start), EditDormancyResult.InvalidDates)
 
   test("accepts touching periods and reports dormancy store failures"):
     val start   = java.time.LocalDate.of(1970, 1, 1)
@@ -247,7 +255,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val first   = DormancyPeriod(id, start, Some(end))
     val refs    = Refs()
     val manager = buildManager(refs, now = plant.registeredAt.plusSeconds(86400), initialPeriods = Vector(first))
-    val second  = DormancyPeriod(DormancyPeriodId("id-1"), end, maybeEndedAt = None)
+    val second  = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), end, maybeEndedAt = None)
     val started = manager.editDormancy(plant.id, DormancyEdit.Start)
     val ended   = manager.editDormancy(plant.id, DormancyEdit.End)
     assertEquals(started, EditDormancyResult.Edited(Vector(first, second)))
@@ -285,7 +293,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val edited   = manager.editDormancy(plant.id, DormancyEdit.Start)
     val archived = manager.archivePlant(plant.id)
 
-    val period = DormancyPeriod(DormancyPeriodId("id-1"), DormancyDay.fromInstant(plant.registeredAt), maybeEndedAt = None)
+    val period = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), DormancyDay.fromInstant(plant.registeredAt), maybeEndedAt = None)
     assertEquals(edited, EditDormancyResult.Edited(Vector(period)))
     assertEquals(archived, ArchivePlantResult.Archived)
     assertEquals(refreshCountsAtRelease.get(), Vector(0, 1))
@@ -343,7 +351,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
         fail("plants must not read substrate mixes")
       override def saveSubstrateMix(mix: SubstrateMix): SaveSubstrateMixResult =
         fail("plants must not write substrate mixes")
-      override def deleteSubstrateMix(id: java.util.UUID): DeleteSubstrateMixResult =
+      override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
         fail("plants must not delete substrate mixes")
     val dormancy = new gardening.ports.DormancyStore:
       private val periods                                        = AtomicReference(initialPeriods)
@@ -361,7 +369,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
             periods.updateAndGet(_.map(period => byId.getOrElse(period.id, period))).pipe(_ => WriteDormancyResult.Written)
     val refresh = () =>
       val _ = refs.attentionRefreshes.updateAndGet(_ :+ refs.updatedPlants.get())
-    PlantManager.make(using store, dormancy, substrateStore, () => "id-1", () => now, lock, refresh)(
+    PlantManager.make(using store, dormancy, substrateStore, () => buildUuid(1), () => now, lock, refresh)(
       using
       log,
       recordingMetrics(refs)

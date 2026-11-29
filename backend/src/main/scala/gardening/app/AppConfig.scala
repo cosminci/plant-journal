@@ -28,7 +28,6 @@ object AppConfig:
   final private case class InvalidConfig(description: String) extends FailureReason
 
   given ConfigReader[AppConfig] = ConfigReader.derived[AppConfig].emap: config =>
-    // Cross-field and positivity rules the refined types can't express; a failure names field and value.
     val watering = config.attention.watering
     val min      = watering.minSampleCount
     val size     = watering.historySize

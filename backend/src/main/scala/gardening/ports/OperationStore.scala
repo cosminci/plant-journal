@@ -51,5 +51,6 @@ object OperationStore:
     case EditFailed(reason: Throwable)
 
   enum InvalidOperationReferences:
+    case InvalidCareActions
     case UnknownPesticides(ids: Set[PesticideId])
     case UnknownSubstrateComponents(ids: Set[SubstrateComponentId])

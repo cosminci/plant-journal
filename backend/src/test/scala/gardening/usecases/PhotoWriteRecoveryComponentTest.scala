@@ -232,11 +232,12 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
       override def delete(photo: PhotoId): PhotoWriteResult =
         refs.deletedContentIds.updateAndGet(_ :+ photo).pipe(_ => deleteContentResult)
     val journal = new PhotoWriteJournal:
-      override def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): PhotoJournalWriteResult =
-        PhotoJournalWriteResult.Recorded
-      override def recordRemove(photo: PhotoId): PhotoJournalWriteResult = PhotoJournalWriteResult.Recorded
-      override def markDone(key: String): PhotoJournalWriteResult        = refs.markedDoneKeys.updateAndGet(_ :+ key).pipe(_ => markDoneResult)
-      override def discard(key: String): PhotoJournalWriteResult         = refs.discardedKeys.updateAndGet(_ :+ key).pipe(_ => discardResult)
-      override def findByKey(key: String): PhotoJournalFindResult        = PhotoJournalFindResult.NotFound
-      override def list(): PhotoJournalListResult                        = listResult
+      override def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): PhotoWriteJournal.RecordAddResult =
+        PhotoWriteJournal.RecordAddResult.Recorded
+      override def recordRemove(photo: PhotoId): PhotoWriteJournal.RecordRemoveResult =
+        PhotoWriteJournal.RecordRemoveResult.Recorded(photo.value.toString)
+      override def markDone(key: String): PhotoJournalWriteResult = refs.markedDoneKeys.updateAndGet(_ :+ key).pipe(_ => markDoneResult)
+      override def discard(key: String): PhotoJournalWriteResult  = refs.discardedKeys.updateAndGet(_ :+ key).pipe(_ => discardResult)
+      override def findByKey(key: String): PhotoJournalFindResult = PhotoJournalFindResult.NotFound
+      override def list(): PhotoJournalListResult                 = listResult
     PhotoWriteRecovery.make(using store, contentStore, journal)

@@ -42,8 +42,10 @@ object SubstrateCatalog:
   )(using log: Logger^, metrics: SubstrateCatalogMetricsApi^): SubstrateCatalog^{store, idGen, log, metrics} =
     new LiveSubstrateCatalog
 
-  private class LiveSubstrateCatalog(using store: SubstrateStore^, idGen: IdGenerator^)(using log: Logger^, metrics: SubstrateCatalogMetricsApi^)
-      extends SubstrateCatalog:
+  final private class LiveSubstrateCatalog(using store: SubstrateStore^, idGen: IdGenerator^)(using
+      log: Logger^,
+      metrics: SubstrateCatalogMetricsApi^
+  ) extends SubstrateCatalog:
 
     override def getSubstrateComponents: GetSubstrateComponentsResult =
       store.getSubstrateComponents.tap:
@@ -56,7 +58,7 @@ object SubstrateCatalog:
 
     override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
       store
-        .addSubstrateComponent(SubstrateComponent(SubstrateComponentId(UUID.fromString(idGen.nextId())), data, SubstrateComponentStatus.Active))
+        .addSubstrateComponent(SubstrateComponent(SubstrateComponentId(idGen.nextId()), data, SubstrateComponentStatus.Active))
         .tap:
           case AddSubstrateComponentResult.Added(entry)      => log.info(s"substrate component added $entry")
           case AddSubstrateComponentResult.AddFailed(reason) => log.error("add substrate component", reason)
@@ -95,7 +97,7 @@ object SubstrateCatalog:
         case GetSubstrateMixesResult.ReadFailed(reason) => AddSubstrateMixResult.AddFailed(reason).tap(_ => log.error("add substrate mix", reason))
         case GetSubstrateMixesResult.Read(mixes) if mixes.exists(sameComposition(_, substrate)) => AddSubstrateMixResult.DuplicateSubstrate
         case _: GetSubstrateMixesResult.Read                                                    =>
-          val mix = SubstrateMix(UUID.fromString(idGen.nextId()), name, maybeNotes, substrate)
+          val mix = SubstrateMix(idGen.nextId(), name, maybeNotes, substrate)
           store.saveSubstrateMix(mix) match
             case SaveSubstrateMixResult.Saved(entry)       => AddSubstrateMixResult.Added(entry).tap(_ => log.info(s"substrate mix added $entry"))
             case SaveSubstrateMixResult.SaveFailed(reason) =>

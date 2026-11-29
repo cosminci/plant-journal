@@ -3,6 +3,7 @@ package gardening.adapters.http
 import gardening.ports.PlantStore.{GetPlantsResult, ArchivedCountResult}
 import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
 import cats.syntax.either.*
+import cats.syntax.eq.*
 import cats.syntax.option.*
 import cats.data.NonEmptyList
 import gardening.domain.*
@@ -40,11 +41,11 @@ object PlantApi:
   )
   private val plantMissing              = ApiError("plant not found")
   private val plantArchived             = ApiError("plant already archived")
-  private val unsupportedPlantPatch     = "unsupported plant patch"
+  private val unsupportedPlantPatch     = ApiError("unsupported plant patch")
   private val unsupportedPatchMediaType = ApiError("unsupported patch media type")
   private val plantEditFailed           = ApiError("plant could not be edited")
-  private val plantPatchErrors          = oneOf[ApiError | String](
-    oneOfVariantExactMatcher(StatusCode.BadRequest, stringBody)(unsupportedPlantPatch),
+  private val plantPatchErrors          = oneOf[ApiError](
+    oneOfVariantExactMatcher(StatusCode.BadRequest, jsonBody[ApiError])(unsupportedPlantPatch),
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
     oneOfVariantExactMatcher(StatusCode.Conflict, jsonBody[ApiError])(plantArchived),
     oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(unknownComponent),
@@ -76,10 +77,12 @@ object PlantApi:
   private val dormancyEndpoint     = plantEndpoint.in("plants" / path[String]("plantId") / "dormancy")
   private val getDormancyEndpoint  = dormancyEndpoint.get.out(jsonBody[DormancyHistoryBody]).summary("Read dormancy periods")
   private val invalidDormancyDates = ApiError("invalid dormancy dates")
-  private val dormancyEditFailed   = ApiError("dormancy could not be edited")
-  private val dormancyPatchErrors  = oneOf[ApiError](
+  private val invalidDormancyEdit  = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
+    case `invalidDormancyDates` | `plantArchived` => true
+  private val dormancyEditFailed  = ApiError("dormancy could not be edited")
+  private val dormancyPatchErrors = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
-    oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(invalidDormancyDates),
+    invalidDormancyEdit,
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
   private val patchDormancyEndpoint = endpoint.patch.in("plants" / path[String]("plantId") / "dormancy")
@@ -105,6 +108,7 @@ object PlantApi:
         maybeEdit.fold[EditDormancyResult](EditDormancyResult.InvalidDates)(edit => plants.editDormancy(PlantId(id), edit)) match
           case EditDormancyResult.Edited(periods) => DormancyHistoryBody(periods).asRight
           case EditDormancyResult.PlantMissing    => plantMissing.asLeft
+          case EditDormancyResult.PlantArchived   => plantArchived.asLeft
           case EditDormancyResult.InvalidDates    => invalidDormancyDates.asLeft
           case _: EditDormancyResult.EditFailed   => dormancyEditFailed.asLeft,
       createPlantEndpoint.handle: input =>
@@ -123,11 +127,11 @@ object PlantApi:
           case _: ArchivedCountResult.ReadFailed  => (StatusCode.InternalServerError, ApiError("archived count could not be read")).asLeft,
       patchPlantEndpoint.handle: (plantId, maybeContentType, patch) =>
         val isJsonPatch =
-          maybeContentType.exists(mediaType => mediaType.mainType.equals("application") && mediaType.subType.equals("json-patch+json"))
+          maybeContentType.exists(mediaType => mediaType.mainType === "application" && mediaType.subType === "json-patch+json")
         if !isJsonPatch then unsupportedPatchMediaType.asLeft
         else
           patch match
-            case Vector(PlantPatchOperation("replace", "/details/status", value)) if value.equals(Json.fromString("archived")) =>
+            case Vector(PlantPatchOperation("replace", "/details/status", value)) if value.asString.contains("archived") =>
               plants.archivePlant(PlantId(plantId)) match
                 case ArchivePlantResult.Archived         => ().asRight
                 case ArchivePlantResult.PlantMissing     => plantMissing.asLeft
@@ -151,7 +155,7 @@ object PlantApi:
 
   private given TapirCodec.PlainCodec[PlantStatus] = TapirCodec.string
     .mapDecode { value =>
-      PlantStatus.values.find(status => Codecs.lowerCamel(status.toString).equals(value)) match
+      PlantStatus.values.find(status => Codecs.lowerCamel(status.toString) === value) match
         case Some(status) => DecodeResult.Value(status)
         case None         => DecodeResult.Error(value, IllegalArgumentException(s"invalid plant status: $value"))
     }(status => Codecs.lowerCamel(status.toString))

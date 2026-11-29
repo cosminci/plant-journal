@@ -31,6 +31,15 @@ class FilePhotoContentStoreSeamIntegrationTest extends FunSuite:
       assertEquals(store.get(photoId, PhotoVariant.Original), PhotoReadResult.Read(pngContent))
       assertEquals(store.get(photoId, PhotoVariant.Thumbnail), PhotoReadResult.Read(thumbnailContent))
 
+  test("should publish photos with the same permissions as other files the process writes"):
+    withTempDir: dir =>
+      val store = FilePhotoContentStore.make(dir)
+      assertEquals(store.put(photoId, jpegContent, thumbnailContent), PhotoWriteResult.Written)
+      val published = Files.list(dir).toList
+      val expected  = Files.getPosixFilePermissions(Files.write(dir.resolve("reference"), Array.emptyByteArray))
+      assertEquals(published.size, 2)
+      published.forEach(path => assertEquals(Files.getPosixFilePermissions(path), expected))
+
   test("should return ContentMissing for an unknown photo id"):
     withTempDir: dir =>
       val store = FilePhotoContentStore.make(dir)

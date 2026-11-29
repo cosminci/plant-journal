@@ -3,6 +3,7 @@ package gardening.adapters.sqlite
 import gardening.ports.PhotoStore.GetPhotosResult
 import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
 import cats.syntax.traverse.*
+import cats.syntax.eq.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.plants.*
@@ -28,7 +29,7 @@ object SqlitePhotoStore:
       catch
         case error: SqlException =>
           error.getCause match
-            case sqlite: SQLiteException if sqlite.getResultCode.equals(SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) =>
+            case sqlite: SQLiteException if sqlite.getResultCode.code === SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY.code =>
               InsertPhotoResult.PlantMissing
             case _ => InsertPhotoResult.AddFailed(error)
 

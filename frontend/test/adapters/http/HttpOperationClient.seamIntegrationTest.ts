@@ -128,8 +128,8 @@ describe("HttpOperationClient", () => {
     ];
 
     const operationsResult = await client.getOperations(Journal.plantId("p1"), {
-      offset: 0,
-      size: 3,
+      offset: Journal.nonNegativeInt(0),
+      size: Journal.positiveInt(3),
     });
     const expectedResult = {
       kind: "read",
@@ -270,8 +270,8 @@ describe("HttpOperationClient", () => {
     );
 
     const failedRead = await httpFailures.getOperations(Journal.plantId("p1"), {
-      offset: 0,
-      size: 3,
+      offset: Journal.nonNegativeInt(0),
+      size: Journal.positiveInt(3),
     });
     const failedLog = await httpFailures.logOperation(
       Journal.plantId("p1"),
@@ -284,8 +284,8 @@ describe("HttpOperationClient", () => {
     );
     const failedEdit = await httpFailures.editOperation(Journal.operationId("o1"), details);
     const offlineRead = await networkFailures.getOperations(Journal.plantId("p1"), {
-      offset: 0,
-      size: 3,
+      offset: Journal.nonNegativeInt(0),
+      size: Journal.positiveInt(3),
     });
     const offlineLog = await networkFailures.logOperation(
       Journal.plantId("p1"),

@@ -13,7 +13,13 @@ interface DormancySheetProps {
   readonly onClose: () => void;
 }
 
-const revisedDate = (value: string) => (value === "" ? undefined : Journal.calendarDate(value));
+const revisedDate = (value: string) => {
+  try {
+    return Journal.calendarDate(value);
+  } catch {
+    return undefined;
+  }
+};
 
 const endTime = (period: Journal.DormancyPeriod) =>
   period.endedAt === null ? Infinity : Date.parse(period.endedAt);

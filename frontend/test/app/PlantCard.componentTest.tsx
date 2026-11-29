@@ -1,3 +1,4 @@
+import * as Journal from "../../src/domain/Journal";
 import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlantCard } from "../../src/app/PlantCard";
@@ -14,24 +15,24 @@ const ficusPlant = ficus();
 const attentionMeasuredAt = instant("2026-01-01T00:00:00Z");
 const currentWatering = {
   kind: "current" as const,
-  sampleCount: 5,
+  sampleCount: Journal.nonNegativeInt(5),
   averageInterval: milliseconds("187200000"),
   elapsed: milliseconds("144000000"),
 };
 const unknownWatering = {
   kind: "unavailable" as const,
-  sampleCount: 4,
+  sampleCount: Journal.nonNegativeInt(4),
   maybeElapsed: null,
 };
 const redAlertWatering = {
   kind: "redAlert" as const,
-  sampleCount: 5,
+  sampleCount: Journal.nonNegativeInt(5),
   averageInterval: milliseconds("3600000"),
   elapsed: milliseconds("176400000"),
 };
 const overdueWatering = {
   kind: "overdue" as const,
-  sampleCount: 5,
+  sampleCount: Journal.nonNegativeInt(5),
   averageInterval: milliseconds("86400000"),
   elapsed: milliseconds("90000000"),
 };

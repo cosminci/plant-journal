@@ -13,7 +13,7 @@ const unavailableFicusAttention: Journal.AttentionProjection = {
   plants: [
     {
       plant: JournalFixtures.ficus().id,
-      watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
     },
   ],
 };
@@ -40,7 +40,8 @@ Vitest.describe("changing the journal", () => {
           statuses.push(status);
           return base.getPlants(status);
         },
-        getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: countReads++ }),
+        getArchivedCount: () =>
+          Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(countReads++) }),
         archivePlant,
       };
       Testing.render(() => (
@@ -281,7 +282,8 @@ Vitest.describe("changing the journal", () => {
         deleteOperationResult: { kind: "deleted" },
         deleted,
       }),
-      getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: 1 }),
+      getArchivedCount: () =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
       getOperationDates: () =>
         Promise.resolve({
           kind: "read" as const,
@@ -395,7 +397,11 @@ Vitest.describe("changing the journal", () => {
       measuredAt: Journal.instant("2026-01-01T00:00:00Z"),
       plants: [ficusPlant, monsteraPlant].map((plant) => ({
         plant: plant.id,
-        watering: { kind: "unavailable" as const, sampleCount: 0, maybeElapsed: null },
+        watering: {
+          kind: "unavailable" as const,
+          sampleCount: Journal.nonNegativeInt(0),
+          maybeElapsed: null,
+        },
       })),
     };
     const base = JournalFixtures.buildJournal({
@@ -411,7 +417,8 @@ Vitest.describe("changing the journal", () => {
     });
     const journal = {
       ...base,
-      getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: 1 }),
+      getArchivedCount: () =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
       archivePlant: () => Promise.resolve({ kind: "archived" as const }),
       logOperation: () =>
         Promise.resolve({ kind: "logged" as const, id: Journal.operationId("recorded") }),
@@ -468,7 +475,11 @@ Vitest.describe("changing the journal", () => {
         measuredAt: Journal.instant("2026-01-01T00:00:00Z"),
         plants: [ficusPlant, monsteraPlant].map((plant) => ({
           plant: plant.id,
-          watering: { kind: "unavailable" as const, sampleCount: 0, maybeElapsed: null },
+          watering: {
+            kind: "unavailable" as const,
+            sampleCount: Journal.nonNegativeInt(0),
+            maybeElapsed: null,
+          },
         })),
       };
       const monsteraOnlyAttention: Journal.AttentionProjection = {
@@ -476,7 +487,11 @@ Vitest.describe("changing the journal", () => {
         plants: [
           {
             plant: monsteraPlant.id,
-            watering: { kind: "unavailable", sampleCount: 0, maybeElapsed: null },
+            watering: {
+              kind: "unavailable",
+              sampleCount: Journal.nonNegativeInt(0),
+              maybeElapsed: null,
+            },
           },
         ],
       };
@@ -654,7 +669,8 @@ Vitest.describe("changing the journal", () => {
         },
         editOperationResult: { kind: "edited", operation: editedOperation },
       }),
-      getArchivedCount: () => Promise.resolve({ kind: "read" as const, count: 1 }),
+      getArchivedCount: () =>
+        Promise.resolve({ kind: "read" as const, count: Journal.nonNegativeInt(1) }),
       getOperationDates: () =>
         Promise.resolve({
           kind: "read" as const,
@@ -1727,7 +1743,7 @@ Vitest.describe("changing the journal", () => {
         plant: ficusPlant.id,
         watering: {
           kind: "redAlert",
-          sampleCount: 5,
+          sampleCount: Journal.nonNegativeInt(5),
           averageInterval: Journal.milliseconds("86400000"),
           elapsed: Journal.milliseconds("176400000"),
         },
@@ -1736,7 +1752,7 @@ Vitest.describe("changing the journal", () => {
         plant: monsteraPlant.id,
         watering: {
           kind: "current",
-          sampleCount: 5,
+          sampleCount: Journal.nonNegativeInt(5),
           averageInterval: Journal.milliseconds("86400000"),
           elapsed: Journal.milliseconds("43200000"),
         },
@@ -1749,7 +1765,7 @@ Vitest.describe("changing the journal", () => {
         plant: ficusPlant.id,
         watering: {
           kind: "current",
-          sampleCount: 5,
+          sampleCount: Journal.nonNegativeInt(5),
           averageInterval: Journal.milliseconds("86400000"),
           elapsed: Journal.milliseconds("43200000"),
         },
@@ -1758,7 +1774,7 @@ Vitest.describe("changing the journal", () => {
         plant: monsteraPlant.id,
         watering: {
           kind: "redAlert",
-          sampleCount: 5,
+          sampleCount: Journal.nonNegativeInt(5),
           averageInterval: Journal.milliseconds("86400000"),
           elapsed: Journal.milliseconds("176400000"),
         },

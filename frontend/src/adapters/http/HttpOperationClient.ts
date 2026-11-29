@@ -3,7 +3,7 @@ import createClient from "openapi-fetch";
 import * as Journal from "../../domain/Journal";
 import type { OperationClient } from "../../domain/Operation";
 import { fromWireSubstrate, toWireSubstrate } from "./Codecs";
-import { coerceToError } from "./HttpError";
+import { coerceToError, httpFailure } from "./HttpError";
 
 type Wire = components["schemas"];
 
@@ -15,10 +15,11 @@ export const makeHttpOperationClient = (
   return {
     async getOperationDates(id): Promise<Journal.GetOperationDatesResult> {
       try {
-        const { data, error } = await client.GET("/operations/date-range", {
+        const { data, error, response } = await client.GET("/operations/date-range", {
           params: { query: { plantId: id } },
         });
-        if (data === undefined) return { kind: "readFailed", reason: requestFailure(error) };
+        if (data === undefined)
+          return { kind: "readFailed", reason: httpFailure(response.status, error) };
         if (data.kind === "empty") return { kind: "read", dates: { kind: "empty" } };
         if (
           typeof data.first === "string" &&
@@ -42,13 +43,13 @@ export const makeHttpOperationClient = (
 
     async getOperations(id, window): Promise<Journal.GetOperationsResult> {
       try {
-        const { data, error } = await client.GET("/operations", {
+        const { data, error, response } = await client.GET("/operations", {
           params: {
             query: { plantId: id, offset: window.offset, pageSize: window.size },
           },
         });
         return data === undefined
-          ? { kind: "readFailed", reason: requestFailure(error) }
+          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
           : {
               kind: "read",
               page: {
@@ -68,7 +69,7 @@ export const makeHttpOperationClient = (
         });
         if (response.status === 409) return { kind: "plantArchived" };
         return data === undefined
-          ? { kind: "loggingFailed", reason: requestFailure(error) }
+          ? { kind: "loggingFailed", reason: httpFailure(response.status, error) }
           : { kind: "logged", id: Journal.operationId(data.id) };
       } catch (error) {
         return { kind: "loggingFailed", reason: requestFailure(error) };
@@ -84,7 +85,7 @@ export const makeHttpOperationClient = (
         if (data !== undefined) return { kind: "edited", operation: toOperation(data) };
         if (response.status === 404) return { kind: "operationMissing" };
         if (response.status === 409) return { kind: "operationTypeMismatch" };
-        return { kind: "editFailed", reason: requestFailure(error) };
+        return { kind: "editFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "editFailed", reason: requestFailure(error) };
       }
@@ -98,7 +99,7 @@ export const makeHttpOperationClient = (
         if (response.status === 204) return { kind: "deleted" };
         if (response.status === 404) return { kind: "operationMissing" };
         if (response.status === 409) return { kind: "cannotDeleteLatestRepot" };
-        return { kind: "deleteFailed", reason: requestFailure(error) };
+        return { kind: "deleteFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "deleteFailed", reason: requestFailure(error) };
       }

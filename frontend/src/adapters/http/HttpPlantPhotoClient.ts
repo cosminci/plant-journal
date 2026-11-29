@@ -1,8 +1,8 @@
-import type { paths } from "@contract";
+import type { components, paths } from "@contract";
 import createClient from "openapi-fetch";
 import * as Journal from "../../domain/Journal";
 import type { PlantPhotoClient } from "../../domain/PlantPhoto";
-import { coerceToError } from "./HttpError";
+import { coerceToError, httpFailure } from "./HttpError";
 
 export type PhotoVariant = "original" | "thumbnail";
 
@@ -17,14 +17,14 @@ export const makeHttpPlantPhotoClient = (
   return {
     async getPhotos(plant, window): Promise<Journal.GetPhotosResult> {
       try {
-        const { data, error } = await client.GET("/plants/{plantId}/photos", {
+        const { data, error, response } = await client.GET("/plants/{plantId}/photos", {
           params: {
             path: { plantId: plant },
             query: { offset: window.offset, pageSize: window.size },
           },
         });
         return data === undefined
-          ? { kind: "readFailed", reason: requestFailure(error) }
+          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
           : {
               kind: "read",
               page: {
@@ -51,7 +51,7 @@ export const makeHttpPlantPhotoClient = (
         if (response.status === 404) return { kind: "plantMissing" };
         if (response.status === 413) return { kind: "tooLarge" };
         if (response.status === 415) return { kind: "unsupportedMediaType" };
-        return { kind: "addFailed", reason: requestFailure(error) };
+        return { kind: "addFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "addFailed", reason: requestFailure(error) };
       }
@@ -64,7 +64,7 @@ export const makeHttpPlantPhotoClient = (
         });
         if (response.status === 204) return { kind: "removed" };
         if (response.status === 404) return { kind: "photoMissing" };
-        return { kind: "removeFailed", reason: requestFailure(error) };
+        return { kind: "removeFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "removeFailed", reason: requestFailure(error) };
       }
@@ -72,7 +72,7 @@ export const makeHttpPlantPhotoClient = (
   };
 };
 
-const toPlantPhoto = (value: { id: string; capturedAt: string }): Journal.PlantPhoto => ({
+const toPlantPhoto = (value: components["schemas"]["PhotoItem"]): Journal.PlantPhoto => ({
   id: Journal.photoId(value.id),
   capturedAt: Journal.instant(value.capturedAt),
 });

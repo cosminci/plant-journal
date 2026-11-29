@@ -19,32 +19,85 @@ export type PesticideInfo = Brand<string, "PesticideInfo">;
 export type SubstrateMixName = Brand<string, "SubstrateMixName">;
 export type SubstrateMixNotes = Brand<string, "SubstrateMixNotes">;
 
-export const plantId = (value: string): PlantId => value as PlantId;
-export const operationId = (value: string): OperationId => value as OperationId;
-export const species = (value: string): Species => value as Species;
-export const nickname = (value: string): Nickname => value as Nickname;
-export const location = (value: string): Location => value as Location;
-export const note = (value: string): Note => value as Note;
-export const instant = (value: string): Instant => value as Instant;
+const text = <Name extends string>(value: unknown): Brand<string, Name> => {
+  if (typeof value !== "string") throw new RangeError("invalid text");
+  return value as Brand<string, Name>;
+};
+
+const nonBlank = <Name extends string>(value: unknown): Brand<string, Name> => {
+  const validated = text<Name>(value);
+  if (!/[\u0021-\uFFFF]/.test(validated)) throw new RangeError("invalid text");
+  return validated;
+};
+
+const uuid = <Name extends string>(value: string): Brand<string, Name> => {
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value))
+    throw new RangeError("invalid UUID");
+  return value as Brand<string, Name>;
+};
+
+export const plantId = (value: unknown): PlantId => nonBlank(value);
+export const operationId = (value: string): OperationId => nonBlank(value);
+export const species = (value: string): Species => nonBlank(value);
+export const nickname = (value: string): Nickname => nonBlank(value);
+export const location = (value: string): Location => nonBlank(value);
+export const note = (value: string): Note => text(value);
+
+export const instant = (value: unknown): Instant => {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+      value,
+    ) ||
+    !Number.isFinite(Date.parse(value))
+  )
+    throw new RangeError("invalid instant");
+  calendarDate(value.slice(0, 10));
+  return value as Instant;
+};
+
 export type CalendarDate = Brand<string, "CalendarDate">;
-export const calendarDate = (value: string): CalendarDate => value as CalendarDate;
-export const milliseconds = (value: string): Milliseconds => {
-  if (!/^[0-9]+$/.test(value)) throw new RangeError(`invalid milliseconds: ${value}`);
+export const calendarDate = (value: string): CalendarDate => {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    new Date(`${value}T00:00:00Z`).toJSON() !== `${value}T00:00:00.000Z`
+  )
+    throw new RangeError("invalid calendar date");
+  return value as CalendarDate;
+};
+export const milliseconds = (value: unknown): Milliseconds => {
+  if (typeof value !== "string" || !/^[0-9]+$/.test(value))
+    throw new RangeError("invalid milliseconds");
   return BigInt(value) as Milliseconds;
 };
-export const percentage = (value: number): Percentage => value as Percentage;
-export const substrateComponentId = (value: string): SubstrateComponentId =>
-  value as SubstrateComponentId;
-export const pesticideId = (value: string): PesticideId => value as PesticideId;
-export const substrateMixId = (value: string): SubstrateMixId => value as SubstrateMixId;
-export const substrateComponentName = (value: string): SubstrateComponentName =>
-  value as SubstrateComponentName;
-export const substrateComponentInfo = (value: string): SubstrateComponentInfo =>
-  value as SubstrateComponentInfo;
-export const pesticideName = (value: string): PesticideName => value as PesticideName;
-export const pesticideInfo = (value: string): PesticideInfo => value as PesticideInfo;
-export const substrateMixName = (value: string): SubstrateMixName => value as SubstrateMixName;
-export const substrateMixNotes = (value: string): SubstrateMixNotes => value as SubstrateMixNotes;
+export const percentage = (value: number): Percentage => {
+  if (!Number.isInteger(value) || value < 1 || value > 100)
+    throw new RangeError("invalid percentage");
+  return value as Percentage;
+};
+export const substrateComponentId = (value: string): SubstrateComponentId => uuid(value);
+export const pesticideId = (value: string): PesticideId => uuid(value);
+export const substrateMixId = (value: string): SubstrateMixId => uuid(value);
+export const substrateComponentName = (value: string): SubstrateComponentName => text(value);
+export const substrateComponentInfo = (value: string): SubstrateComponentInfo => text(value);
+export const pesticideName = (value: string): PesticideName => text(value);
+export const pesticideInfo = (value: string): PesticideInfo => text(value);
+export const substrateMixName = (value: string): SubstrateMixName => text(value);
+export const substrateMixNotes = (value: string): SubstrateMixNotes => text(value);
+
+export type NonNegativeInt = Brand<number, "NonNegativeInt">;
+export type PositiveInt = Brand<number, "PositiveInt">;
+
+export const nonNegativeInt = (value: unknown): NonNegativeInt => {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new RangeError("invalid non-negative integer");
+  return value as NonNegativeInt;
+};
+
+export const positiveInt = (value: number): PositiveInt => {
+  if (!Number.isSafeInteger(value) || value < 1) throw new RangeError("invalid positive integer");
+  return value as PositiveInt;
+};
 
 export const pesticideTypes = ["fungicide", "insecticide", "treatment"] as const;
 export type PesticideType = (typeof pesticideTypes)[number];
@@ -73,8 +126,17 @@ export interface SubstratePart {
   readonly share: Percentage;
 }
 
-export type Substrate = Brand<readonly SubstratePart[], "Substrate">;
-export const substrate = (parts: readonly SubstratePart[]): Substrate => parts as Substrate;
+export type Substrate = Brand<readonly [SubstratePart, ...SubstratePart[]], "Substrate">;
+export const substrate = (parts: readonly SubstratePart[]): Substrate => {
+  const [first, ...rest] = parts;
+  if (first === undefined) throw new RangeError("empty substrate");
+  if (new Set(parts.map((part) => part.component)).size !== parts.length)
+    throw new RangeError("duplicate substrate component");
+  if (parts.reduce((total, part) => total + part.share, 0) > 100)
+    throw new RangeError("substrate total exceeds 100");
+  const validated: readonly [SubstratePart, ...SubstratePart[]] = [first, ...rest];
+  return validated as Substrate;
+};
 
 export const substrateComponentStatuses = ["active", "archived"] as const;
 export type SubstrateComponentStatus = (typeof substrateComponentStatuses)[number];
@@ -150,24 +212,24 @@ export type NewPlantDetails = Pick<
 export type WateringAttention =
   | {
       readonly kind: "unavailable";
-      readonly sampleCount: number;
+      readonly sampleCount: NonNegativeInt;
       readonly maybeElapsed: Milliseconds | null;
     }
   | {
       readonly kind: "current";
-      readonly sampleCount: number;
+      readonly sampleCount: NonNegativeInt;
       readonly averageInterval: Milliseconds;
       readonly elapsed: Milliseconds;
     }
   | {
       readonly kind: "overdue";
-      readonly sampleCount: number;
+      readonly sampleCount: NonNegativeInt;
       readonly averageInterval: Milliseconds;
       readonly elapsed: Milliseconds;
     }
   | {
       readonly kind: "redAlert";
-      readonly sampleCount: number;
+      readonly sampleCount: NonNegativeInt;
       readonly averageInterval: Milliseconds;
       readonly elapsed: Milliseconds;
     };
@@ -211,8 +273,8 @@ export interface Operation {
 }
 
 export interface OperationWindow {
-  readonly offset: number;
-  readonly size: number;
+  readonly offset: NonNegativeInt;
+  readonly size: PositiveInt;
 }
 
 export interface OperationPage {
@@ -239,7 +301,7 @@ export type CreatePlantResult =
   | { readonly kind: "createFailed"; readonly reason: Error };
 
 export type GetArchivedCountResult =
-  | { readonly kind: "read"; readonly count: number }
+  | { readonly kind: "read"; readonly count: NonNegativeInt }
   | { readonly kind: "readFailed"; readonly reason: Error };
 
 export type GetOperationDatesResult =
@@ -327,7 +389,7 @@ export type AddSubstrateMixResult =
   | { readonly kind: "addFailed"; readonly reason: Error };
 
 export type PhotoId = Brand<string, "PhotoId">;
-export const photoId = (value: string): PhotoId => value as PhotoId;
+export const photoId = (value: string): PhotoId => uuid(value);
 
 export interface PlantPhoto {
   readonly id: PhotoId;
@@ -335,8 +397,8 @@ export interface PlantPhoto {
 }
 
 export interface PhotoWindow {
-  readonly offset: number;
-  readonly size: number;
+  readonly offset: NonNegativeInt;
+  readonly size: PositiveInt;
 }
 
 export interface PhotoPage {

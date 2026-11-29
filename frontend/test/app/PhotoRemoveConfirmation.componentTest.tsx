@@ -7,7 +7,7 @@ import {
 import * as Journal from "../../src/domain/Journal";
 
 const photo: Journal.PlantPhoto = {
-  id: Journal.photoId("ph1"),
+  id: Journal.photoId("00000000-0000-4000-8000-000000000031"),
   capturedAt: Journal.instant("2026-05-15T10:00:00Z"),
 };
 

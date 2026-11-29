@@ -3,7 +3,7 @@ import createClient from "openapi-fetch";
 import * as Journal from "../../domain/Journal";
 import type { SubstrateClient } from "../../domain/SubstrateCatalog";
 import { fromWireSubstrate, toWireSubstrate } from "./Codecs";
-import { coerceToError } from "./HttpError";
+import { coerceToError, httpFailure } from "./HttpError";
 
 type Wire = components["schemas"];
 
@@ -15,9 +15,9 @@ export const makeHttpSubstrateClient = (
   return {
     async getSubstrateComponents(): Promise<Journal.CatalogReadResult<Journal.SubstrateComponent>> {
       try {
-        const { data, error } = await client.GET("/substrates/components");
+        const { data, error, response } = await client.GET("/substrates/components");
         return data === undefined
-          ? { kind: "readFailed", reason: requestFailure(error) }
+          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
           : { kind: "read", entries: data.map(toSubstrateComponent) };
       } catch (error) {
         return { kind: "readFailed", reason: requestFailure(error) };
@@ -28,11 +28,11 @@ export const makeHttpSubstrateClient = (
       value: Journal.SubstrateComponentData,
     ): Promise<Journal.CatalogAddResult<Journal.SubstrateComponent>> {
       try {
-        const { data, error } = await client.POST("/substrates/components", {
+        const { data, error, response } = await client.POST("/substrates/components", {
           body: toWireSubstrateComponentData(value),
         });
         return data === undefined
-          ? { kind: "addFailed", reason: requestFailure(error) }
+          ? { kind: "addFailed", reason: httpFailure(response.status, error) }
           : { kind: "added", entry: toSubstrateComponent(data) };
       } catch (error) {
         return { kind: "addFailed", reason: requestFailure(error) };
@@ -48,7 +48,7 @@ export const makeHttpSubstrateClient = (
         if (data !== undefined) return { kind: "edited", entry: toSubstrateComponent(data) };
         if (response.status === 404) return { kind: "componentMissing" };
         if (response.status === 409) return { kind: "componentArchived" };
-        return { kind: "editFailed", reason: requestFailure(error) };
+        return { kind: "editFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "editFailed", reason: requestFailure(error) };
       }
@@ -63,7 +63,7 @@ export const makeHttpSubstrateClient = (
         if (data !== undefined) return { kind: "archived", entry: toSubstrateComponent(data) };
         if (response.status === 404) return { kind: "componentMissing" };
         if (response.status === 409) return { kind: "alreadyArchived" };
-        return { kind: "archiveFailed", reason: requestFailure(error) };
+        return { kind: "archiveFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "archiveFailed", reason: requestFailure(error) };
       }
@@ -71,9 +71,9 @@ export const makeHttpSubstrateClient = (
 
     async getSubstrateMixes(): Promise<Journal.CatalogReadResult<Journal.SubstrateMix>> {
       try {
-        const { data, error } = await client.GET("/substrates/mixes");
+        const { data, error, response } = await client.GET("/substrates/mixes");
         return data === undefined
-          ? { kind: "readFailed", reason: requestFailure(error) }
+          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
           : { kind: "read", entries: data.map(toSubstrateMix) };
       } catch (error) {
         return { kind: "readFailed", reason: requestFailure(error) };
@@ -87,7 +87,7 @@ export const makeHttpSubstrateClient = (
         });
         if (data !== undefined) return { kind: "added", entry: toSubstrateMix(data) };
         if (response.status === 409) return { kind: "duplicateSubstrate" };
-        return { kind: "addFailed", reason: requestFailure(error) };
+        return { kind: "addFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "addFailed", reason: requestFailure(error) };
       }
@@ -95,12 +95,12 @@ export const makeHttpSubstrateClient = (
 
     async deleteSubstrateMix(id): Promise<Journal.CatalogDeleteResult> {
       try {
-        const { error } = await client.DELETE("/substrates/mixes/{mixId}", {
+        const { error, response } = await client.DELETE("/substrates/mixes/{mixId}", {
           params: { path: { mixId: id } },
         });
-        return error === undefined
+        return response.status === 204
           ? { kind: "deleted" }
-          : { kind: "deleteFailed", reason: requestFailure(error) };
+          : { kind: "deleteFailed", reason: httpFailure(response.status, error) };
       } catch (error) {
         return { kind: "deleteFailed", reason: requestFailure(error) };
       }
@@ -131,4 +131,4 @@ const toSubstrateMix = (value: Wire["SubstrateMix"]): Journal.SubstrateMix => ({
   substrate: fromWireSubstrate(value.substrate),
 });
 
-const requestFailure = (error: unknown): Error => coerceToError(error, "journal request failed");
+const requestFailure = (error: unknown): Error => coerceToError(error, "substrate request failed");

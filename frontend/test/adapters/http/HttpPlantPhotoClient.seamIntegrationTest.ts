@@ -7,7 +7,7 @@ import * as Journal from "../../../src/domain/Journal";
 import { jsonResponse, respondingWith } from "./HttpTestSupport";
 
 const plantId = Journal.plantId("p1");
-const photoId1 = Journal.photoId("ph1");
+const photoId1 = Journal.photoId("00000000-0000-4000-8000-000000000031");
 
 describe("HttpPlantPhotoClient", () => {
   it("should read a page of plant photos", async () => {
@@ -17,8 +17,8 @@ describe("HttpPlantPhotoClient", () => {
         [
           jsonResponse({
             photos: [
-              { id: "ph1", capturedAt: "2026-05-15T10:00:00Z" },
-              { id: "ph2", capturedAt: "2026-05-14T08:30:00Z" },
+              { id: "00000000-0000-4000-8000-000000000031", capturedAt: "2026-05-15T10:00:00Z" },
+              { id: "00000000-0000-4000-8000-000000000032", capturedAt: "2026-05-14T08:30:00Z" },
             ],
             hasNextPage: true,
           }),
@@ -27,11 +27,20 @@ describe("HttpPlantPhotoClient", () => {
       ),
     );
 
-    const result = await client.getPhotos(plantId, { offset: 0, size: 12 });
+    const result = await client.getPhotos(plantId, {
+      offset: Journal.nonNegativeInt(0),
+      size: Journal.positiveInt(12),
+    });
 
     const expectedPhotos = [
-      { id: Journal.photoId("ph1"), capturedAt: Journal.instant("2026-05-15T10:00:00Z") },
-      { id: Journal.photoId("ph2"), capturedAt: Journal.instant("2026-05-14T08:30:00Z") },
+      {
+        id: Journal.photoId("00000000-0000-4000-8000-000000000031"),
+        capturedAt: Journal.instant("2026-05-15T10:00:00Z"),
+      },
+      {
+        id: Journal.photoId("00000000-0000-4000-8000-000000000032"),
+        capturedAt: Journal.instant("2026-05-14T08:30:00Z"),
+      },
     ];
     expect(result).toEqual({
       kind: "read",
@@ -48,8 +57,14 @@ describe("HttpPlantPhotoClient", () => {
     );
     const networkFailure = makeHttpPlantPhotoClient(respondingWith([reason]));
 
-    const httpResult = await httpFailure.getPhotos(plantId, { offset: 0, size: 12 });
-    const networkResult = await networkFailure.getPhotos(plantId, { offset: 0, size: 12 });
+    const httpResult = await httpFailure.getPhotos(plantId, {
+      offset: Journal.nonNegativeInt(0),
+      size: Journal.positiveInt(12),
+    });
+    const networkResult = await networkFailure.getPhotos(plantId, {
+      offset: Journal.nonNegativeInt(0),
+      size: Journal.positiveInt(12),
+    });
 
     expect(httpResult).toMatchObject({ kind: "readFailed" });
     expect(networkResult).toEqual({ kind: "readFailed", reason });
@@ -59,7 +74,12 @@ describe("HttpPlantPhotoClient", () => {
     const requests: Request[] = [];
     const client = makeHttpPlantPhotoClient(
       respondingWith(
-        [jsonResponse({ id: "ph-new", capturedAt: "2026-09-26T12:00:00Z" }, 201)],
+        [
+          jsonResponse(
+            { id: "00000000-0000-4000-8000-000000000033", capturedAt: "2026-09-26T12:00:00Z" },
+            201,
+          ),
+        ],
         requests,
       ),
     );
@@ -70,7 +90,7 @@ describe("HttpPlantPhotoClient", () => {
     expect(result).toEqual({
       kind: "added",
       photo: {
-        id: Journal.photoId("ph-new"),
+        id: Journal.photoId("00000000-0000-4000-8000-000000000033"),
         capturedAt: Journal.instant("2026-09-26T12:00:00Z"),
       },
     });
@@ -92,7 +112,12 @@ describe("HttpPlantPhotoClient", () => {
     delete crypto.randomUUID;
     try {
       const client = makeHttpPlantPhotoClient(
-        respondingWith([jsonResponse({ id: "ph-new", capturedAt: "2026-09-26T12:00:00Z" }, 201)]),
+        respondingWith([
+          jsonResponse(
+            { id: "00000000-0000-4000-8000-000000000033", capturedAt: "2026-09-26T12:00:00Z" },
+            201,
+          ),
+        ]),
       );
       const file = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
 
@@ -101,7 +126,7 @@ describe("HttpPlantPhotoClient", () => {
       expect(result).toEqual({
         kind: "added",
         photo: {
-          id: Journal.photoId("ph-new"),
+          id: Journal.photoId("00000000-0000-4000-8000-000000000033"),
           capturedAt: Journal.instant("2026-09-26T12:00:00Z"),
         },
       });
@@ -161,11 +186,19 @@ describe("HttpPlantPhotoClient", () => {
     expect(failed).toMatchObject({ kind: "removeFailed" });
     expect(offline).toEqual({ kind: "removeFailed", reason });
     const paths = requests.map((r) => `${r.method} ${new URL(r.url).pathname}`);
-    expect(paths).toEqual(["DELETE /photos/ph1", "DELETE /photos/ph1", "DELETE /photos/ph1"]);
+    expect(paths).toEqual([
+      "DELETE /photos/00000000-0000-4000-8000-000000000031",
+      "DELETE /photos/00000000-0000-4000-8000-000000000031",
+      "DELETE /photos/00000000-0000-4000-8000-000000000031",
+    ]);
   });
 
   it("should derive photo content URLs for all supported variants", () => {
-    expect(photoContentUrl(photoId1, "thumbnail")).toBe("/photos/ph1/content?variant=thumbnail");
-    expect(photoContentUrl(photoId1, "original")).toBe("/photos/ph1/content?variant=original");
+    expect(photoContentUrl(photoId1, "thumbnail")).toBe(
+      "/photos/00000000-0000-4000-8000-000000000031/content?variant=thumbnail",
+    );
+    expect(photoContentUrl(photoId1, "original")).toBe(
+      "/photos/00000000-0000-4000-8000-000000000031/content?variant=original",
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createSignal, onCleanup, onMount } from "solid-js";
 import type { Component } from "solid-js";
-import type * as Journal from "../domain/Journal";
+import * as Journal from "../domain/Journal";
 import type { PlantPhotoClient } from "../domain/PlantPhoto";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
 import { formatLocalDateTime, plantDisplayName } from "./JournalLabels";
@@ -11,7 +11,7 @@ import { photoContentUrl } from "../adapters/http/HttpPlantPhotoClient";
 import "./sheet.css";
 import "./plant-photos-sheet.css";
 
-const photosPageSize = 6;
+const photosPageSize = Journal.positiveInt(6);
 const acceptedMimeTypes = ["image/jpeg", "image/png"] as const;
 
 interface PlantPhotosSheetProps {
@@ -58,7 +58,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
     setState({ kind: "loading" });
     const outcome = await props.photos
       .getPhotos(props.plant.id, {
-        offset: (page - 1) * photosPageSize,
+        offset: Journal.nonNegativeInt((page - 1) * photosPageSize),
         size: photosPageSize,
       })
       .then(

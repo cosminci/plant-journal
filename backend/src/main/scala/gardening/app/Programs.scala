@@ -24,6 +24,8 @@ import io.prometheus.metrics.model.registry.PrometheusRegistry
 import ox.{Ox, discard, forkDiscard, sleep}
 import scala.util.chaining.scalaUtilChainingOps
 
+// Composition of adapters, usecases, and the refresh fiber.
+// $COVERAGE-OFF$
 final case class Programs(
     plants: PlantManager,
     photos: PhotoManager,
@@ -83,3 +85,4 @@ object Programs:
       SubstrateCatalog.make(using substrateStore, UuidIdGenerator).tap(_.getSubstrateComponents.discard),
       PesticideCatalog.make(using pesticideStore, UuidIdGenerator).tap(_.getPesticides.discard)
     )
+// $COVERAGE-ON$

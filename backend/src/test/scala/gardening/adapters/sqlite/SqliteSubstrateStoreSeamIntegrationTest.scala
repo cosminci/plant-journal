@@ -1,5 +1,6 @@
 package gardening.adapters.sqlite
 
+import gardening.TestIds.buildUuid
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
@@ -15,12 +16,12 @@ import scala.util.Using
 
 class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
 
-  private val componentId   = SubstrateComponentId(UUID.fromString("10000000-0000-4000-8000-000000000001"))
-  private val perliteId     = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000003"))
+  private val componentId   = SubstrateComponentId(buildUuid(31))
+  private val perliteId     = SubstrateComponentId(buildUuid(3))
   private val componentData = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
   private val component     = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
 
-  private val mixId     = UUID.fromString("20000000-0000-4000-8000-000000000001")
+  private val mixId     = buildUuid(41)
   private val substrate = Substrate.of(List(SubstratePart(perliteId, share = 100))).getOrElse(fail("invalid test substrate"))
   private val mix       = SubstrateMix(mixId, SubstrateMixName("Cactus mix"), SubstrateMixNotes("Free-draining").some, substrate)
 

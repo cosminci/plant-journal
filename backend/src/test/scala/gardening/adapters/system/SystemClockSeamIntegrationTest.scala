@@ -2,7 +2,7 @@ package gardening.adapters.system
 
 import gardening.capabilities.Clock
 
-class SystemClockComponentTest extends munit.FunSuite:
+class SystemClockSeamIntegrationTest extends munit.FunSuite:
 
   private val clock: Clock = SystemClock
 

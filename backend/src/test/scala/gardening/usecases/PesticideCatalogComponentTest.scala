@@ -13,7 +13,7 @@ import scala.util.chaining.scalaUtilChainingOps
 
 class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
 
-  private val pesticideId   = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000002"))
+  private val pesticideId   = PesticideId(buildUuid(32))
   private val pesticideData = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
   private val pesticide     = Pesticide(pesticideId, pesticideData, PesticideStatus.Active)
   private val archived      = pesticide.copy(status = PesticideStatus.Archived)
@@ -83,7 +83,7 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(writeFailingEdit, ChangePesticideResult.UpdateFailed(writeFailure))
     assertEquals(writeFailingArchive, ChangePesticideResult.UpdateFailed(writeFailure))
 
-  test("should hydrate display names from the store at startup and surface read failures"):
+  test("should publish display names after reading the catalog"):
     val refs    = Refs()
     val catalog = buildCatalog(refs)
 

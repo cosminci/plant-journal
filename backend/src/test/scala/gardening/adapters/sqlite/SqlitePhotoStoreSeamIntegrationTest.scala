@@ -1,11 +1,12 @@
 package gardening.adapters.sqlite
 
+import gardening.TestIds.buildUuid
 import gardening.ports.PhotoStore.GetPhotosResult
 import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoStore
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly, seedPlant}
+import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import com.augustnagro.magnum.Transactor
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
@@ -20,7 +21,7 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
 
   private val date            = Instant.parse("2026-01-01T00:00:00Z")
   private val fullPhotoWindow = PhotoWindow(offset = 0, size = 10)
-  private val photoId         = PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000001"))
+  private val photoId         = PhotoId(buildUuid(21))
 
   test("should report a write failure when the database is read-only"):
     Using.resource(storeResource): resource =>
@@ -86,10 +87,10 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val dataSource = resource.dataSource
       val photoStore = resource.photoStore
       seedPlant(dataSource, id = "p1")
-      val earliest = PlantPhoto(PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000001")), PlantId("p1"), date)
-      val middle1  = PlantPhoto(PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000002")), PlantId("p1"), date.plusMillis(100))
-      val middle2  = PlantPhoto(PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000003")), PlantId("p1"), date.plusMillis(100))
-      val latest   = PlantPhoto(PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000004")), PlantId("p1"), date.plusMillis(200))
+      val earliest = PlantPhoto(PhotoId(buildUuid(21)), PlantId("p1"), date)
+      val middle1  = PlantPhoto(PhotoId(buildUuid(22)), PlantId("p1"), date.plusMillis(100))
+      val middle2  = PlantPhoto(PhotoId(buildUuid(23)), PlantId("p1"), date.plusMillis(100))
+      val latest   = PlantPhoto(PhotoId(buildUuid(24)), PlantId("p1"), date.plusMillis(200))
       Vector(earliest, middle1, middle2, latest).foreach(photoStore.addPhoto)
 
       val firstPage  = photoStore.getPhotos(PlantId("p1"), PhotoWindow(offset = 0, size = 3))
@@ -145,3 +146,11 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
     val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, SqlitePhotoStore.make(connection.transactor))
+
+  private def seedPlant(source: DataSource, id: String): Unit =
+    execute(
+      source,
+      "insert into plant (id, species, location, status, substrate, registered_at) values (?, 'Ficus', 'Balcony', 'Active', '[]', ?)",
+      id,
+      sqliteInstant.format(Instant.EPOCH)
+    )

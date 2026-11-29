@@ -15,15 +15,14 @@ import scodec.bits.ByteVector
 import language.experimental.captureChecking
 
 import java.time.Instant
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.scalaUtilChainingOps
 
 class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
 
   private val date              = Instant.parse("2026-01-01T00:00:00Z")
-  private val plantId           = PlantId("p1")
-  private val photoId           = PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000001"))
+  private val plantId           = PlantId(buildUuid(1).toString)
+  private val photoId           = PhotoId(buildUuid(21))
   private val photo             = PlantPhoto(photoId, plantId, date)
   private val photoContent      = PhotoContent(ByteVector(Array[Byte](1, 2, 3)), Jpeg)
   private val expectedThumbnail = PhotoContent(ByteVector(Array[Byte](9, 9, 9)), Jpeg)

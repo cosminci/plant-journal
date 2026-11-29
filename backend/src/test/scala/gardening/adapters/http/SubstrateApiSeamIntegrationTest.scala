@@ -1,5 +1,6 @@
 package gardening.adapters.http
 
+import gardening.TestIds.buildUuid
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
 import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
 import cats.syntax.option.*
@@ -19,7 +20,7 @@ import scala.util.chaining.scalaUtilChainingOps
 
 class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
 
-  private val componentId           = SubstrateComponentId(UUID.fromString("10000000-0000-4000-8000-000000000001"))
+  private val componentId           = SubstrateComponentId(buildUuid(31))
   private val componentData         = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
   private val component             = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
   private val archivedComponent     = component.copy(status = SubstrateComponentStatus.Archived)
@@ -30,7 +31,7 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
   private val componentWriteError   = """{"message":"substrate component could not be saved"}"""
   private val archiveFailedError    = """{"message":"substrate component could not be archived"}"""
 
-  private val mixId       = UUID.fromString("20000000-0000-4000-8000-000000000001")
+  private val mixId       = buildUuid(41)
   private val substrate   = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
   private val mix         = SubstrateMix(mixId, SubstrateMixName("Cactus mix"), SubstrateMixNotes("Free-draining").some, substrate)
   private val mixDataJson = s"""{"name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""

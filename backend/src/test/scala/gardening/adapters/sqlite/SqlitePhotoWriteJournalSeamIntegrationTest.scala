@@ -1,5 +1,6 @@
 package gardening.adapters.sqlite
 
+import gardening.TestIds.buildUuid
 import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult, RecordAddResult}
 import gardening.domain.*
 import gardening.domain.plants.*
@@ -18,7 +19,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
 
   private val date    = Instant.parse("2026-01-01T00:00:00Z")
   private val plantId = PlantId("p1")
-  private val photoId = PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000001"))
+  private val photoId = PhotoId(buildUuid(21))
   private val key     = "idem-1"
 
   test("should record an in-flight add, mark it done, then discard it"):
@@ -65,7 +66,7 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
   test("should list every recorded intent"):
     Using.resource(journalResource): resource =>
       val journal     = resource.journal
-      val secondPlant = PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000002"))
+      val secondPlant = PhotoId(buildUuid(22))
 
       assertEquals(journal.recordAdd(key, plantId, date, photoId), RecordAddResult.Recorded)
       assertEquals(journal.recordRemove(secondPlant), PhotoWriteJournal.RecordRemoveResult.Recorded(secondPlant.value.toString))

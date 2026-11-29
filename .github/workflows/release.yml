@@ -97,7 +97,7 @@ jobs:
         shell: bash scripts/with_dagger_engine bash --noprofile --norc -euo pipefail {0}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: sh scripts/dagger_call publish --tag="$RELEASE_TAG" --token=env:GITHUB_TOKEN --registry-user="$GITHUB_ACTOR"
+        run: sh scripts/dagger_call publish --tag="$RELEASE_TAG" --token=env://GITHUB_TOKEN --registry-user="$GITHUB_ACTOR"
 
   tag:
     name: Push provenance tag

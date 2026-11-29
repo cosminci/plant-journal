@@ -5,7 +5,7 @@
 
 - Changed tapir endpoints or contract/ require `dagger api call contract-drift`.
 
-- Every change passes affected `dagger api call verify`; use all when impact is uncertain.
+- Every change passes affected `bash scripts/with_dagger_engine sh scripts/dagger_call verify`; add `--all` when impact is uncertain.
 
 - Component backend/frontend/pipeline gates and 100% coverage remain enforced by configuration.
 

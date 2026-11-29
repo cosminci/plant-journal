@@ -4,11 +4,13 @@
 
 1. Check [package visibility and pull credentials](../ci/specs/operational.md#publishing).
 
-2. Import `unraid/plant-journal.xml` as a Docker user template. Obtain the published tag and digest from the publish workflow output. Select that image tag, check the storage mounts, and apply the template. See the [release lifecycle](../ci/specs/design.md#release-lifecycle).
+2. Import `unraid/plant-journal.xml` as a Docker user template. Select the image tag from the publish workflow output. See the [release lifecycle](../ci/specs/design.md#release-lifecycle).
 
-3. If you use WUD, configure it in the saved template to watch timestamped release tags. Use `wud.watch=true` and `wud.tag.include=^\d{4}\.\d{1,2}\.\d{1,2}-T\d{6}$`.
+3. Before applying, make both mount paths writable as the template's path descriptions state.
 
-Check [backup coverage](../specs/operational.md#deployment-topology) and [supported exposure](../SECURITY.md) before first use.
+4. If you use WUD, configure it in the saved template to watch timestamped release tags. Use `wud.watch=true` and `wud.tag.include=^\d{4}\.\d{1,2}\.\d{1,2}-T\d{6}$`.
+
+5. Check [backup coverage](../specs/operational.md#deployment-topology) and [supported exposure](../SECURITY.md), then apply the template.
 
 ## One-time dormancy migration
 

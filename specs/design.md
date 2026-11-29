@@ -23,6 +23,7 @@ flowchart LR
 ```
 
 - Creation establishes the plant's initial mix independently of operation history; the latest repot by recorded date and identifier replaces it as the current mix, not the order of entry. Catalog identities remain stable across edits so historical references keep their meaning.
+
 - Editing or deleting a saved mix does not change a substrate already loaded from it.
 
 - Archiving keeps plant history and its care-date range but prevents new operations; existing operation details may still be corrected without changing their date or kind.
@@ -44,7 +45,7 @@ stateDiagram-v2
 
 Archived plants retain dormancy history but cannot change it. Corrections can move period dates without opening or closing a period. Periods use UTC dates and cannot overlap or precede registration.
 
-Dormant plants receive no watering assessment. After dormancy ends, the assessment excludes watering during the dormant period.
+Dormancy does not interrupt care recording. After dormancy ends, watering attention excludes both the waterings and the time within dormant periods.
 
 ## Use cases and workflows
 
@@ -56,11 +57,12 @@ flowchart LR
   Journal -->|watering history| Monitor["Watering attention"]
   Monitor -->|pushes projection over WebSocket| Browser
   Journal -->|current plant details| Browser
+  Journal -->|dormancy history| Browser
   Browser -->|join by identity| Garden["Garden / cemetery"]
 ```
 
 - Operation mutations are serialized. A latest-repot change that fails to update the plant compensates the operation write and preserves both failures if compensation also fails.
 
-- The garden loads active plants and an archived count; the cemetery loads archived histories only when opened. After creation, the garden joins the new plant to the last complete attention projection and shows unavailable cadence until it has enough watering history. Unrelated attention identity mismatches fail the garden load; a recently archived plant may still appear in the last measurement.
+- The garden shows care history during dormancy but suppresses watering attention, even if the latest projection still contains the plant.
 
-- Later refresh failures keep the last complete projection.
+- A failed refresh keeps the last complete projection. A recently archived plant may still appear in that projection, but the garden does not show it.

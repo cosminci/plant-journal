@@ -78,15 +78,15 @@ async function invoke(
         case "buildImage": {
           const __parent = rebuildGardening(parentJson)
           const __arg_source = args["source"] === undefined || args["source"] === null ? args["source"] : __loadCoreObject(args["source"], "Directory")
-          const __result = await __parent.buildImage(__arg_source)
+          const __arg_gitContext = args["gitContext"] === undefined || args["gitContext"] === null ? args["gitContext"] : __loadCoreObject(args["gitContext"], "Directory")
+          const __result = await __parent.buildImage(__arg_source, __arg_gitContext)
           return await (__result).id()
         }
 
         case "changed": {
           const __parent = rebuildGardening(parentJson)
-          const __arg_source = args["source"] === undefined || args["source"] === null ? args["source"] : __loadCoreObject(args["source"], "Directory")
-          const __arg_base = args["base"]
-          const __result = await __parent.changed(__arg_source, __arg_base)
+          const __arg_gitContext = args["gitContext"] === undefined || args["gitContext"] === null ? args["gitContext"] : __loadCoreObject(args["gitContext"], "Directory")
+          const __result = await __parent.changed(__arg_gitContext)
           return __result
         }
 
@@ -107,7 +107,8 @@ async function invoke(
         case "pipelineCheck": {
           const __parent = rebuildGardening(parentJson)
           const __arg_source = args["source"] === undefined || args["source"] === null ? args["source"] : __loadCoreObject(args["source"], "Directory")
-          const __result = await __parent.pipelineCheck(__arg_source)
+          const __arg_gitContext = args["gitContext"] === undefined || args["gitContext"] === null ? args["gitContext"] : __loadCoreObject(args["gitContext"], "Directory")
+          const __result = await __parent.pipelineCheck(__arg_source, __arg_gitContext)
           return __result
         }
 
@@ -116,8 +117,9 @@ async function invoke(
           const __arg_source = args["source"] === undefined || args["source"] === null ? args["source"] : __loadCoreObject(args["source"], "Directory")
           const __arg_tag = args["tag"] === undefined || args["tag"] === null ? args["tag"] : args["tag"]
           const __arg_token = args["token"] === undefined || args["token"] === null ? args["token"] : __loadCoreObject(args["token"], "Secret")
+          const __arg_gitContext = args["gitContext"] === undefined || args["gitContext"] === null ? args["gitContext"] : __loadCoreObject(args["gitContext"], "Directory")
           const __arg_registryUser = args["registryUser"]
-          const __result = await __parent.publish(__arg_source, __arg_tag, __arg_token, __arg_registryUser)
+          const __result = await __parent.publish(__arg_source, __arg_tag, __arg_token, __arg_gitContext, __arg_registryUser)
           return __result
         }
 
@@ -130,9 +132,9 @@ async function invoke(
         case "verify": {
           const __parent = rebuildGardening(parentJson)
           const __arg_source = args["source"] === undefined || args["source"] === null ? args["source"] : __loadCoreObject(args["source"], "Directory")
-          const __arg_base = args["base"]
+          const __arg_gitContext = args["gitContext"] === undefined || args["gitContext"] === null ? args["gitContext"] : __loadCoreObject(args["gitContext"], "Directory")
           const __arg_all = args["all"]
-          const __result = await __parent.verify(__arg_source, __arg_base, __arg_all)
+          const __result = await __parent.verify(__arg_source, __arg_gitContext, __arg_all)
           return __result
         }
 
@@ -140,9 +142,9 @@ async function invoke(
           const __parent = rebuildGardening(parentJson)
           const __arg_source = args["source"] === undefined || args["source"] === null ? args["source"] : __loadCoreObject(args["source"], "Directory")
           const __arg_state = args["state"] === undefined || args["state"] === null ? args["state"] : __loadCoreObject(args["state"], "Directory")
-          const __arg_base = args["base"]
+          const __arg_gitContext = args["gitContext"] === undefined || args["gitContext"] === null ? args["gitContext"] : __loadCoreObject(args["gitContext"], "Directory")
           const __arg_all = args["all"]
-          const __result = await __parent.verifyCached(__arg_source, __arg_state, __arg_base, __arg_all)
+          const __result = await __parent.verifyCached(__arg_source, __arg_state, __arg_gitContext, __arg_all)
           return await (__result).id()
         }
         default:

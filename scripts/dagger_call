@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+function_name=$1
+shift
+base=
+case "${1:-}" in
+  --base=*) base=${1#--base=}; shift ;;
+esac
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+umask 077
+mkdir -p node_modules
+context=node_modules/.dagger-git-$$
+mkdir "$context"
+trap 'rm -rf "$context"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+case "$function_name" in
+  changed|verify|verify-cached)
+    if [ "${1:-}" != --all ]; then
+      sh scripts/changed_paths "$base" > "$context/changed-paths"
+    fi
+    ;;
+esac
+case "$function_name" in
+  verify|verify-cached|pipeline-check)
+    git ls-files -z --cached --others --exclude-standard -- '*.md' > "$context/markdown"
+    ;;
+  build-image|publish)
+    git rev-parse --verify HEAD > "$context/revision"
+    if [ "$function_name" = build-image ]; then
+      git describe --tags --always --dirty > "$context/describe"
+    fi
+    ;;
+esac
+
+dagger api call "$function_name" --git-context="$context" "$@"

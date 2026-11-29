@@ -63,7 +63,7 @@ jobs:
           fi
           if [[ -n "${ACTIONS_BUILD_CACHE:-}" ]]; then
             mkdir -p "$ACTIONS_BUILD_CACHE"
-            dagger api call verify-cached --state="$ACTIONS_BUILD_CACHE" "${args[@]}" \
+            sh scripts/dagger_call verify-cached "${args[@]}" --state="$ACTIONS_BUILD_CACHE" \
               export --path="$ACTIONS_BUILD_CACHE" --wipe=true
             read -r bytes _ < <(du -sb "$ACTIONS_BUILD_CACHE")
             if [[ "$bytes" -le 1500000000 ]]; then
@@ -72,7 +72,7 @@ jobs:
               echo "::warning::Build cache is $bytes bytes; skipping save above the 1.5 GB snapshot budget."
             fi
           else
-            dagger api call verify "${args[@]}"
+            sh scripts/dagger_call verify "${args[@]}"
           fi
 
       - name: Save build cache

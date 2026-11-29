@@ -3,32 +3,91 @@ set -eu
 
 repo=$PWD
 script=$1
-mkdir -p "$2"
-cd "$2"
+caller=$2
+mkdir -p "$3"
+cd "$3"
 fixture=$PWD/selection-fixture-$$
 mkdir "$fixture"
 trap 'cd "$repo"; rm -rf "$fixture"' EXIT
-cd "$fixture"
+mkdir "$fixture/primary" "$fixture/bin"
+cd "$fixture/primary"
 
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 git init -q
 mkdir backend frontend scripts
-printf '*.ignored\n' > .gitignore
+printf '*.ignored\n/node_modules/\n/scripts/changed_paths\n' > .gitignore
 printf 'original\n' > backend/unstaged.scala
+touch 'tracked note.md'
 git add .
 export GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture
 export GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_EMAIL=fixture@example.invalid
 base=$(git commit-tree "$(git write-tree)" -m base)
 git update-ref HEAD "$base"
 git update-ref refs/remotes/origin/main "$base"
+git worktree add -q --detach "$fixture/linked worktree" "$base"
+cd "$fixture/linked worktree"
+test -f .git
+
+mkdir -p scripts frontend
+cp "$script" scripts/changed_paths
 
 touch 'scripts/committed path'
 git add scripts
 git update-ref HEAD "$(git commit-tree "$(git write-tree)" -p "$base" -m changes)"
 printf 'changed\n' > backend/unstaged.scala
+touch backend/staged.scala
+git add backend/staged.scala
 touch 'frontend/untracked, path'
+touch 'worktree note.md'
 
-printf '%s\0' backend/unstaged.scala 'scripts/committed path' \
-  'frontend/untracked, path' > expected.ignored
+printf '%s\0' backend/staged.scala backend/unstaged.scala 'scripts/committed path' \
+  'frontend/untracked, path' 'worktree note.md' > expected.ignored
 sh "$script" > paths.ignored
 cmp expected.ignored paths.ignored
+
+cat > "$fixture/bin/dagger" <<'STUB'
+#!/bin/sh
+set -eu
+test "$1" = api
+test "$2" = call
+test -f .git
+touch dagger-called.ignored
+context=${4#--git-context=}
+case "$3" in
+  changed)
+    cmp expected.ignored "$context/changed-paths"
+    ;;
+  verify)
+    test "$5" = --all
+    test ! -e "$context/changed-paths"
+    cmp markdown.ignored "$context/markdown"
+    ;;
+  verify-cached)
+    shift 4
+    test "$*" = '--state=state export --path=state'
+    cmp expected.ignored "$context/changed-paths"
+    cmp markdown.ignored "$context/markdown"
+    ;;
+  build-image)
+    test "$(cat "$context/revision")" = "$(git rev-parse HEAD)"
+    test "$(cat "$context/describe")" = "$(git describe --tags --always --dirty)"
+    ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$fixture/bin/dagger"
+PATH="$fixture/bin:$PATH"
+export PATH
+
+printf '%s\0' 'worktree note.md' 'tracked note.md' > markdown.ignored
+sh "$caller" changed
+(cd scripts && sh "$caller" verify-cached --base=origin/main --state=state export --path=state)
+sh "$caller" verify --all
+sh "$caller" build-image
+rm dagger-called.ignored
+if sh "$caller" verify-cached --base=bad-ref --state=state 2> invalid-base.ignored; then
+  exit 1
+fi
+test ! -e dagger-called.ignored
+set -- node_modules/.dagger-git-*
+test ! -e "$1"

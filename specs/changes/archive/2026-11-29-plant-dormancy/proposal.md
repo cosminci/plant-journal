@@ -19,60 +19,14 @@ stateDiagram-v2
 
 Plants start not dormant at registration. A period with no end date means the plant is currently dormant.
 
-## Scala types
+## Design evolution
 
-```scala
-final case class Plant(id: PlantId, details: PlantDetails, registeredAt: Instant)
-
-opaque type DormancyPeriodId = String
-final case class DormancyPeriod(id: DormancyPeriodId, startedAt: LocalDate, endedAt: Option[LocalDate])
-
-enum DormancyEdit:
-  case Start, End
-  case CorrectDates(periods: NonEmptyList[DormancyPeriod])
-
-trait PlantManager:
-  def getDormancyHistory(plant: PlantId): GetDormancyHistoryResult
-  def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult
-
-trait DormancyStore:
-  def listPeriods(plant: PlantId): ListDormancyPeriodsResult
-  def insertPeriod(plant: PlantId, period: DormancyPeriod): InsertDormancyPeriodResult
-  def updatePeriods(plant: PlantId, periods: NonEmptyList[DormancyPeriod]): UpdateDormancyPeriodsResult
-
-final case class AttentionPlant(id: PlantId, registeredAt: Instant)
-final case class WateringWindow(maybeFromInclusive: Option[Instant], maybeUntilExclusive: Option[Instant])
-
-trait PlantAttentionStore:
-  def listActivePlants(): ListAttentionPlantsResult
-  def readWaterings(plant: PlantId, window: WateringWindow, limit: WateringSampleSize): ReadWateringsResult
-```
-
-`PlantManager.createPlant` sets `registeredAt` from `Clock` and calls the unchanged `PlantStore.addPlant(plant)`. Under the existing lock, `editDormancy` validates history and uses `IdGenerator` to create a period, closes the open period, or corrects dates by ID. Corrections cannot open or close periods.
-
-`PlantAttentionMonitor` reads periods and skips dormant plants before reading waterings. For other plants it requests non-dormant windows newest first until it fills the sample or runs out of windows. SQLite applies only the supplied bounds and limit. The monitor subtracts dormant time from cadence intervals and elapsed time.
-
-### Factories
-
-```scala
-object PlantManager:
-  def make(using
-      store: PlantStore^, dormancy: DormancyStore^, substrateStore: SubstrateStore^,
-      idGen: IdGenerator^, clock: Clock^, lock: PlantUpdateLock^
-  )(using log: Logger^, metrics: PlantManagerMetricsApi^)
-      : PlantManager^{store, dormancy, substrateStore, idGen, clock, lock, log, metrics}
-
-object PlantAttentionMonitor:
-  def make(settings: Settings)(using
-      store: PlantAttentionStore^, dormancy: DormancyStore^, clock: Clock^
-  )(using log: Logger^, metrics: PlantAttentionMonitorMetricsApi^)
-      : PlantAttentionMonitor^{store, dormancy, clock, log, metrics}
-
-object SqliteDormancyStore:
-  def make(transactor: Transactor): DormancyStore
-```
-
-`Programs.make` keeps its signature. It constructs one `SqliteDormancyStore` and passes it to both use cases. It also passes `SystemClock` to `PlantManager.make`. `SqlitePlantStore.make` still supplies both `PlantStore` and `PlantAttentionStore`.
+| API | Before | After |
+| --- | --- | --- |
+| Plant | No fixed registration time | Stores the registration instant separately from operation dates. |
+| Plant manager | No dormancy API | Reads history and validates start, end, or date correction under the plant update lock. |
+| Dormancy store | New | Reads periods, inserts a period, and saves validated date edits in one transaction. |
+| Attention store | Reads recent waterings | Reads a bounded sample within requested time windows. The monitor requests non-dormant windows newest first. |
 
 ### Component diagram
 
@@ -108,7 +62,7 @@ A successful dormancy save requests an attention refresh. If refresh fails, the 
 
 ### SQLite
 
-Dormancy dates are stored as integer days since 1970-01-01. The migration converts existing UTC timestamps to their calendar dates and preserves period IDs and open periods.
+The first release stored dormancy boundaries as timestamps in V3. The calendar-day amendment (#262, V4) changed storage to integer days and start/end transitions to the server's UTC calendar. It converts existing boundaries to UTC dates and preserves period IDs and open periods.
 
 **Flyway: `V3__plant_dormancy.sql`**
 
@@ -133,31 +87,7 @@ create index operation_watering_plant_date_id_idx
 
 Scala determines whether an operation includes watering from its typed actions. The operation adapter stores that value with the payload on inserts and edits. Attention reads by the stored flag and supplied date bounds. The existing index still serves journal pagination.
 
-**One-time backfill: run against the NAS SQLite database after Flyway, before starting the updated app.**
-
-```sql
-begin;
-
-update plant
-set registered_at = coalesce(
-    (select min(date) from operation where plant_id = plant.id),
-    strftime('%Y-%m-%dT%H:%M:%f000000Z', 'now')
-)
-where registered_at is null;
-
-update operation
-set is_watering = (
-    kind = 'Care' and exists (
-        select 1 from json_each(operation.payload, '$.actions')
-        where value = 'Watered'
-    )
-)
-where is_watering is null;
-
-commit;
-```
-
-`registered_at` is nullable for the manual backfill; a missing timestamp after backfill is a read error. The adapter updates a batch of period dates in one transaction.
+Follow the [one-time dormancy migration](../../../../unraid/README.md#one-time-dormancy-migration) for journals created before V3. V4 does not require another backfill.
 
 ## Acceptance
 
@@ -177,7 +107,6 @@ commit;
 
 | Document / section | Required edit |
 | --- | --- |
-| `design.md` / Domain model | Add the plant's dormancy history and show how it limits watering attention without changing operation history. |
-| `design.md` / Use cases and workflows | Show the three-way garden join, the dormancy edit path, and the cemetery's registration-based birth date. |
-| `design.md` / Architecture | Add the component diagram showing the shared dormancy port and wiring. |
-| Contracts / WebSocket attention feed | Document that watering snapshots omit dormant plants. |
+| [Design](../../../design.md#dormancy) | Records the dormancy lifecycle and its effect on watering attention. |
+| [Contracts](../../../contracts.md#attention-feed) | Defines what absence from an attention projection means. |
+| [Unraid runbook](../../../../unraid/README.md#one-time-dormancy-migration) | Owns the pre-V3 backfill procedure. |

@@ -14,6 +14,7 @@ export const SOURCE_URL = `https://github.com/${GHCR_USER}/${IMAGE_NAME}`;
 export const APP_PORT = 8080;
 
 export const WORKSPACE_IGNORE = [
+  ".git",
   "**/node_modules",
   "**/target",
   "**/dist",

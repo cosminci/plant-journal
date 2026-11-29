@@ -2,7 +2,6 @@ import * as Dagger from "@dagger.io/dagger";
 import * as BuildEnv from "../buildEnv";
 import { backendStage } from "./backend";
 import { frontendBuild } from "./frontend";
-import { headSha } from "./git";
 
 export interface ImageInfo {
   readonly version: string;
@@ -10,8 +9,9 @@ export interface ImageInfo {
   readonly created: string;
 }
 
-export async function imageInfo(source: Dagger.Directory, version: string): Promise<ImageInfo> {
-  return { version, revision: (await headSha(source)).trim(), created: new Date().toISOString() };
+export async function imageInfo(gitContext: Dagger.Directory, version: string): Promise<ImageInfo> {
+  const revision = (await gitContext.file("revision").contents()).trim();
+  return { version, revision, created: new Date().toISOString() };
 }
 
 export function runtimeImage(source: Dagger.Directory, info: ImageInfo): Dagger.Container {

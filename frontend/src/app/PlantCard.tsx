@@ -186,15 +186,15 @@ export const PlantCard: Component<PlantCardProps> = (props) => {
               RIP
             </span>
             <span class="recorded-life__dates">
-              <time dateTime={props.plant.registeredAt}>
-                {formatLocalDate(props.plant.registeredAt)}
-              </time>
-              {props.dates.kind === "recorded" && (
-                <>
-                  <span aria-hidden="true">–</span>
-                  <time dateTime={props.dates.last}>{formatLocalDate(props.dates.last)}</time>
-                </>
-              )}
+              <Show when={props.dates.kind === "recorded" && props.dates} fallback="Unknown">
+                {(dates) => (
+                  <>
+                    <time dateTime={dates().first}>{formatLocalDate(dates().first)}</time>
+                    <span aria-hidden="true">–</span>
+                    <time dateTime={dates().last}>{formatLocalDate(dates().last)}</time>
+                  </>
+                )}
+              </Show>
             </span>
           </aside>
         ) : props.dormantSince !== undefined ? (

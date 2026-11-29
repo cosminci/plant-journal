@@ -636,7 +636,9 @@ Vitest.describe("changing the journal", () => {
       const alert = await Testing.screen.findByRole("alert");
 
       Vitest.expect(alert).toHaveTextContent("The journal could not be loaded.");
-      Vitest.expect(Testing.screen.queryByRole("alertdialog")).toBeNull();
+      await Testing.waitFor(() => {
+        Vitest.expect(Testing.screen.queryByRole("alertdialog")).toBeNull();
+      });
     },
   );
 

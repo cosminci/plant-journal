@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filterHistoriesBySearch } from "../../src/app/PlantSearch";
-import type { GardenHistory } from "../../src/app/JournalList";
+import type { GardenHistory } from "../../src/usecases/JournalLoader";
 import * as Journal from "../../src/domain/Journal";
 
 describe("plant search filtering", () => {

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  makeHttpPlantPhotoClient,
-  photoContentUrl,
-} from "../../../src/adapters/http/HttpPlantPhotoClient";
+import { makeHttpPlantPhotoClient } from "../../../src/adapters/http/HttpPlantPhotoClient";
 import * as Journal from "../../../src/domain/Journal";
 import { jsonResponse, respondingWith } from "./HttpTestSupport";
 
@@ -194,10 +191,12 @@ describe("HttpPlantPhotoClient", () => {
   });
 
   it("should derive photo content URLs for all supported variants", () => {
-    expect(photoContentUrl(photoId1, "thumbnail")).toBe(
+    const client = makeHttpPlantPhotoClient();
+
+    expect(client.contentUrl(photoId1, "thumbnail")).toBe(
       "/photos/00000000-0000-4000-8000-000000000031/content?variant=thumbnail",
     );
-    expect(photoContentUrl(photoId1, "original")).toBe(
+    expect(client.contentUrl(photoId1, "original")).toBe(
       "/photos/00000000-0000-4000-8000-000000000031/content?variant=original",
     );
   });

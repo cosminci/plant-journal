@@ -1,6 +1,7 @@
 import { Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
+import type { OperationTarget } from "../usecases/JournalCommands";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
@@ -14,10 +15,6 @@ import { waitForSheetTransition } from "./SheetTransition";
 import { SubstrateComponentArchiveConfirmation } from "./SubstrateComponentArchiveConfirmation";
 import { SubstrateComponentEditor } from "./SubstrateComponentEditor";
 import "./sheet.css";
-
-export type OperationTarget =
-  | { readonly kind: "log"; readonly plant: Journal.PlantId }
-  | { readonly kind: "edit"; readonly operation: Journal.Operation };
 
 export const operationControlId = (target: OperationTarget) =>
   target.kind === "log"

@@ -51,7 +51,12 @@ export const ConfirmationDialog: Component<ConfirmationDialogProps> = (props) =>
   const confirm = async () => {
     warning.focus();
     setPending(true);
-    const message = await props.onConfirm();
+    let message: string | undefined;
+    try {
+      message = await props.onConfirm();
+    } catch {
+      message = "The action could not be completed.";
+    }
     if (message !== undefined) {
       setError(message);
       setPending(false);

@@ -1,5 +1,5 @@
 import type * as Journal from "../domain/Journal";
-import type { CemeteryHistory, GardenHistory } from "./JournalList";
+import type { CemeteryHistory, GardenHistory } from "../usecases/JournalLoader";
 
 const matchesPlantSearch = (details: Journal.PlantDetails, query: string): boolean => {
   const trimmed = query.trim().toLowerCase();

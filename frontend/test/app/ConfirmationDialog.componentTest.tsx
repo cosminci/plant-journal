@@ -67,12 +67,15 @@ describe("confirmation dialog", () => {
     journal.remove();
   });
 
-  it("should block duplicate confirms, trap focus to the warning while pending, then show the error and restore cancel focus", async () => {
+  it.each([false, true])("should recover after a failure (%s)", async (rejected) => {
     let finish: (message: string) => void = () => undefined;
     const onConfirm = vi.fn(
       () =>
-        new Promise<string>((resolve) => {
-          finish = resolve;
+        new Promise<string>((resolve, reject) => {
+          finish = (message) => {
+            if (rejected) reject(new Error(message));
+            else resolve(message);
+          };
         }),
     );
     const onCancel = vi.fn();
@@ -110,7 +113,9 @@ describe("confirmation dialog", () => {
     await waitFor(() => {
       expect(confirm).toBeEnabled();
     });
-    expect(alert).toHaveTextContent("Something went wrong.");
+    expect(alert).toHaveTextContent(
+      rejected ? "The action could not be completed." : "Something went wrong.",
+    );
     // Focus restored to cancel after error
     expect(document.activeElement).toBe(cancel);
     // Escape after error does cancel

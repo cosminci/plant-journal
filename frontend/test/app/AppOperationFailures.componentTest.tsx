@@ -500,21 +500,16 @@ Vitest.describe("operation failures", () => {
     },
   );
 
-  Vitest.it("should not close a new form when an earlier save completes", async () => {
+  Vitest.it.each([true, false])("should preserve the new form (%s)", async (saved) => {
     const startViewTransition = Vitest.vi.fn();
     Object.defineProperty(document, "startViewTransition", {
       configurable: true,
       value: startViewTransition,
     });
-    let finishSaving: (result: {
-      kind: "logged";
-      id: ReturnType<typeof operationId>;
-    }) => void = () => undefined;
-    const saving = new Promise<{ kind: "logged"; id: ReturnType<typeof operationId> }>(
-      (resolve) => {
-        finishSaving = resolve;
-      },
-    );
+    let finishSaving: (result: Journal.LogOperationResult) => void = () => undefined;
+    const saving = new Promise<Journal.LogOperationResult>((resolve) => {
+      finishSaving = resolve;
+    });
     const base = buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [operationsPage()] },
@@ -544,14 +539,20 @@ Vitest.describe("operation failures", () => {
     Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Save operation" }));
     Testing.fireEvent.keyDown(window, { key: "Escape" });
     Testing.fireEvent.click(Testing.screen.getByRole("button", { name: "Log operation for Fern" }));
-    finishSaving({ kind: "logged", id: operationId("new") });
+    finishSaving(
+      saved
+        ? { kind: "logged", id: operationId("new") }
+        : { kind: "loggingFailed", reason: new Error("offline") },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     const editor = await Testing.screen.findByRole("dialog", { name: "Operation editor" });
     await Testing.waitFor(() => {
-      Vitest.expect(plantReads).toBe(2);
+      Vitest.expect(plantReads).toBe(saved ? 2 : 1);
     });
 
     Vitest.expect(editor).toBeInTheDocument();
+    Vitest.expect(Testing.within(editor).queryByRole("alert")).toBeNull();
     Vitest.expect(startViewTransition).not.toHaveBeenCalled();
   });
 

@@ -35,12 +35,11 @@ export function backendCheck(source: Dagger.Directory): Dagger.Container {
 
 export function backendStage(source: Dagger.Directory): Dagger.Directory {
   return backendCache(backendSources(sbtBase(TARGET_PLATFORM), source), "stage")
+    .withExec(["sbt", "-batch", "-Dsbt.color=false", "stage"])
     .withExec([
-      "sbt",
-      "-batch",
-      "-Dsbt.color=false",
-      'set Universal / stagingDirectory := file("/stage")',
-      "stage",
+      "sh",
+      "-ec",
+      "cp -R target/out/jvm/scala-*/gardening-backend/universal/stage /stage",
     ])
     .directory("/stage");
 }

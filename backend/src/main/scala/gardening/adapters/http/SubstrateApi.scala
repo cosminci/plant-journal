@@ -55,14 +55,15 @@ object SubstrateApi:
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
 
-  private val catalogEndpoint = endpoint.errorOut(ApiError.generic)
-  private val getCompEndpoint = catalogEndpoint.get.in("substrates" / "components")
+  private val catalogEndpoint                 = endpoint.errorOut(ApiError.generic)
+  private val listSubstrateComponentsEndpoint = catalogEndpoint.get.in("substrates" / "components")
     .out(jsonBody[Vector[SubstrateComponent]]).summary("List substrate components")
-  private val addCompEndpoint = catalogEndpoint.post.in("substrates" / "components").in(jsonBody[SubstrateComponentData])
+  private val addSubstrateComponentEndpoint = catalogEndpoint.post.in("substrates" / "components").in(jsonBody[SubstrateComponentData])
     .out(statusCode(StatusCode.Created)).out(jsonBody[SubstrateComponent]).summary("Add a substrate component")
-  private val editCompEndpoint = endpoint.put.in("substrates" / "components" / path[String]("componentId")).in(jsonBody[SubstrateComponentData])
-    .errorOut(componentEditErrors).out(jsonBody[SubstrateComponent]).summary("Edit a substrate component")
-  private val archiveCompEndpoint = endpoint.post.in("substrates" / "components" / path[String]("componentId") / "archive")
+  private val editSubstrateComponentEndpoint =
+    endpoint.put.in("substrates" / "components" / path[String]("componentId")).in(jsonBody[SubstrateComponentData])
+      .errorOut(componentEditErrors).out(jsonBody[SubstrateComponent]).summary("Edit a substrate component")
+  private val archiveSubstrateComponentEndpoint = endpoint.post.in("substrates" / "components" / path[String]("componentId") / "archive")
     .errorOut(componentArchiveErrors).out(jsonBody[SubstrateComponent]).summary("Archive a substrate component")
 
   private val getMixesEndpoint = catalogEndpoint.get.in("substrates" / "mixes").out(jsonBody[Vector[SubstrateMix]]).summary("List substrate mixes")
@@ -72,26 +73,34 @@ object SubstrateApi:
     .errorOut(deleteMixErrors).out(statusCode(StatusCode.NoContent)).summary("Delete a substrate mix")
 
   private[http] val publicEndpoints: List[AnyEndpoint] =
-    List(getCompEndpoint, addCompEndpoint, editCompEndpoint, archiveCompEndpoint, getMixesEndpoint, addMixEndpoint, deleteMixEndpoint)
+    List(
+      listSubstrateComponentsEndpoint,
+      addSubstrateComponentEndpoint,
+      editSubstrateComponentEndpoint,
+      archiveSubstrateComponentEndpoint,
+      getMixesEndpoint,
+      addMixEndpoint,
+      deleteMixEndpoint
+    )
 
   def serverEndpoints(using catalog: SubstrateCatalog): List[ServerEndpoint[Any, Identity]] =
     List(
-      getCompEndpoint.handle: _ =>
+      listSubstrateComponentsEndpoint.handle: _ =>
         catalog.getSubstrateComponents match
           case GetSubstrateComponentsResult.Read(components) => components.asRight
           case _: GetSubstrateComponentsResult.ReadFailed    => (StatusCode.InternalServerError, componentsReadFailed).asLeft,
-      addCompEndpoint.handle: data =>
+      addSubstrateComponentEndpoint.handle: data =>
         catalog.addSubstrateComponent(data) match
           case AddSubstrateComponentResult.Added(component) => component.asRight
           case _: AddSubstrateComponentResult.AddFailed     => (StatusCode.InternalServerError, componentWriteFailed).asLeft,
-      editCompEndpoint.handle: (encodedId, data) =>
+      editSubstrateComponentEndpoint.handle: (encodedId, data) =>
         SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
           catalog.editSubstrateComponent(id, data) match
             case ChangeSubstrateComponentResult.Updated(component) => component.asRight
             case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
             case ChangeSubstrateComponentResult.ComponentArchived  => componentArchived.asLeft
             case _: ChangeSubstrateComponentResult.UpdateFailed    => componentWriteFailed.asLeft,
-      archiveCompEndpoint.handle: encodedId =>
+      archiveSubstrateComponentEndpoint.handle: encodedId =>
         SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
           catalog.archiveSubstrateComponent(id) match
             case ChangeSubstrateComponentResult.Updated(component) => component.asRight

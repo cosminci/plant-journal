@@ -141,11 +141,11 @@ object PlantManager:
           refreshAttention()
         case _ => ()
 
-    private def failedDormancyEdit(reason: Throwable): EditDormancyResult =
+    private def failedDormancyEdit(reason: Throwable) =
       log.error("edit dormancy", reason)
       EditDormancyResult.EditFailed(reason)
 
-    private def changeDormancy(plant: Plant, periods: Vector[DormancyPeriod], edit: DormancyEdit): EditDormancyResult =
+    private def changeDormancy(plant: Plant, periods: Vector[DormancyPeriod], edit: DormancyEdit) =
       val today      = DormancyDay.fromInstant(clock.now())
       val registered = DormancyDay.fromInstant(plant.registeredAt)
       edit match
@@ -159,11 +159,13 @@ object PlantManager:
           periods.lastOption.filter(_.maybeEndedAt.isEmpty) match
             case Some(period) => reviseDormancy(plant, periods, NonEmptyList.one(period.copy(maybeEndedAt = today.some)), registered, today)
             case None         => EditDormancyResult.InvalidDates
-        case DormancyEdit.CorrectDates(updates) =>
-          val existing = periods.map(period => period.id -> period).toMap
-          if updates.forall(period => existing.get(period.id).exists(_.maybeEndedAt.isDefined === period.maybeEndedAt.isDefined)) then
-            reviseDormancy(plant, periods, updates, registered, today)
-          else EditDormancyResult.InvalidDates
+        case DormancyEdit.CorrectDates(updates) if preservesDormancyStatus(periods, updates) =>
+          reviseDormancy(plant, periods, updates, registered, today)
+        case _: DormancyEdit.CorrectDates => EditDormancyResult.InvalidDates
+
+    private def preservesDormancyStatus(periods: Vector[DormancyPeriod], updates: NonEmptyList[DormancyPeriod]) =
+      val existing = periods.map(period => period.id -> period).toMap
+      updates.forall(period => existing.get(period.id).exists(_.maybeEndedAt.isDefined === period.maybeEndedAt.isDefined))
 
     private def reviseDormancy(
         plant: Plant,
@@ -171,15 +173,14 @@ object PlantManager:
         updates: NonEmptyList[DormancyPeriod],
         registered: LocalDate,
         today: LocalDate
-    )
-        : EditDormancyResult =
+    ) =
       val changes = updates.toList.map(period => period.id -> period).toMap
       val revised = periods.map(period => changes.getOrElse(period.id, period))
       if changes.size === updates.length && validDormancy(revised, registered, today) then
         savedDormancy(dormancy.updatePeriods(plant.id, updates), revised)
       else EditDormancyResult.InvalidDates
 
-    private def validDormancy(periods: Vector[DormancyPeriod], registeredAt: LocalDate, now: LocalDate): Boolean =
+    private def validDormancy(periods: Vector[DormancyPeriod], registeredAt: LocalDate, now: LocalDate) =
       periods.zipWithIndex.forall: (period, index) =>
         val maybeEarliest = if index === 0 then registeredAt.some else periods.lift(index - 1).flatMap(_.maybeEndedAt)
         maybeEarliest.exists(from => !period.startedAt.isBefore(from)) &&

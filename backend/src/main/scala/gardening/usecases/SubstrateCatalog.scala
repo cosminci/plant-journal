@@ -71,7 +71,7 @@ object SubstrateCatalog:
         case ChangeSubstrateComponentResult.UpdateFailed(reason) => log.error("archive substrate component", reason)
         case _                                                   => ()
 
-    private def update(id: SubstrateComponentId)(editFn: SubstrateComponent => SubstrateComponent): ChangeSubstrateComponentResult =
+    private def update(id: SubstrateComponentId)(editFn: SubstrateComponent => SubstrateComponent) =
       store.getSubstrateComponent(id) match
         case GetSubstrateComponentResult.RecordMissing      => ChangeSubstrateComponentResult.ComponentMissing
         case GetSubstrateComponentResult.ReadFailed(reason) => ChangeSubstrateComponentResult.UpdateFailed(reason)

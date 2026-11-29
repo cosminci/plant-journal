@@ -145,30 +145,30 @@ object OperationLedger:
         yield deleted.tap(_ => log.info(s"operation deleted ${found.id.value}"))
       deletionResult.merge
 
-    private def readOperation(operation: OperationId): Either[DeleteOperationResult, Operation] =
+    private def readOperation(operation: OperationId) =
       store.getOperation(operation) match
         case GetOperationResult.Read(found)        => found.asRight
         case GetOperationResult.RecordMissing      => DeleteOperationResult.OperationMissing.asLeft
         case GetOperationResult.ReadFailed(reason) =>
-          DeleteOperationResult.DeleteFailed(reason).asLeft.tap(_ => log.error("delete operation", reason))
+          DeleteOperationResult.DeleteFailed(reason).asLeft[Operation].tap(_ => log.error("delete operation", reason))
 
-    private def rejectLatestRepot(operation: Operation): Either[DeleteOperationResult, Unit] =
+    private def rejectLatestRepot(operation: Operation) =
       operation.details match
         case _: OperationDetails.Care  => ().asRight
         case _: OperationDetails.Repot =>
           latestRepot(operation.plantId).map(_.exists(_.id.value === operation.id.value)) match
             case Right(true)  => DeleteOperationResult.CannotDeleteLatestRepot.asLeft
             case Right(false) => ().asRight
-            case Left(reason) => DeleteOperationResult.DeleteFailed(reason).asLeft.tap(_ => log.error("delete operation", reason))
+            case Left(reason) => DeleteOperationResult.DeleteFailed(reason).asLeft[Unit].tap(_ => log.error("delete operation", reason))
 
-    private def deleteFromStore(operation: OperationId): Either[DeleteOperationResult, DeleteOperationResult] =
+    private def deleteFromStore(operation: OperationId) =
       store.removeOperation(operation) match
         case RemoveOperationResult.Removed              => DeleteOperationResult.Deleted.asRight
         case RemoveOperationResult.OperationMissing     => DeleteOperationResult.OperationMissing.asLeft
         case RemoveOperationResult.RemoveFailed(reason) =>
-          DeleteOperationResult.DeleteFailed(reason).asLeft.tap(_ => log.error("delete operation", reason))
+          DeleteOperationResult.DeleteFailed(reason).asLeft[DeleteOperationResult].tap(_ => log.error("delete operation", reason))
 
-    private def recordOperationMetrics(plant: PlantId, details: OperationDetails): Unit =
+    private def recordOperationMetrics(plant: PlantId, details: OperationDetails) =
       details match
         case care: OperationDetails.Care =>
           care.actions.foreach(metrics.incrementAction)
@@ -182,7 +182,7 @@ object OperationLedger:
       case Unavailable(reason: InvalidOperationReferences)
       case ReadFailed(reason: Throwable)
 
-    private def validateOperationDetails(details: OperationDetails, maybePrevious: Option[OperationDetails]): Either[ReferenceValidation, Unit] =
+    private def validateOperationDetails(details: OperationDetails, maybePrevious: Option[OperationDetails]) =
       details match
         case op: OperationDetails.Care if
               (op.pesticides.nonEmpty && !op.actions.contains(ActionType.Pesticide)) ||
@@ -196,7 +196,7 @@ object OperationLedger:
             .getOrElse(Set.empty)
           validateSubstrateComponents(ActiveCatalogReferences.componentIds(op.substrate).diff(retained))
 
-    private def validatePesticides(selected: Set[PesticideId]): Either[ReferenceValidation, Unit] =
+    private def validatePesticides(selected: Set[PesticideId]) =
       if selected.isEmpty then ().asRight
       else
         pesticideStore.getPesticides match
@@ -205,7 +205,7 @@ object OperationLedger:
             Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(missing)))
           case GetPesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
-    private def validateSubstrateComponents(selected: Set[SubstrateComponentId]): Either[ReferenceValidation, Unit] =
+    private def validateSubstrateComponents(selected: Set[SubstrateComponentId]) =
       if selected.isEmpty then ().asRight
       else
         substrateStore.getSubstrateComponents match

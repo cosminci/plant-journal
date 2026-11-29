@@ -28,11 +28,9 @@ object Main:
         val _ = Flyway.configure().dataSource(resources.dataSource).load().migrate()
     else serve(config)
 
-  private def serve(config: AppConfig): Unit =
-    given log: Logger = new Logger:
-      private val underlying           = LoggerFactory.getLogger("gardening")
-      def info(message: String): Unit  = underlying.info(message)
-      def error(message: String): Unit = underlying.error(message)
+  private def serve(config: AppConfig) =
+    val underlying    = LoggerFactory.getLogger("gardening")
+    given log: Logger = Logger.make(underlying.info, underlying.error)
 
     val registry          = (new PrometheusRegistry).tap(JvmMetrics.builder().register(_))
     val prometheusMetrics = PrometheusMetrics[Identity](namespace = "gardening", registry = registry).addRequestsTotal().addRequestsDuration()

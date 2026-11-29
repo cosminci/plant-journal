@@ -46,24 +46,24 @@ object PhotoWriteRecovery:
           ReconcileResult.ListFailed(reason)
         case PhotoJournalListResult.Listed(intents) => ReconcileResult.Listed(intents.map(reconcileIntent))
 
-    private def reconcileIntent(intent: PhotoWriteIntent): IntentOutcome = intent match
+    private def reconcileIntent(intent: PhotoWriteIntent) = intent match
       case add: PhotoWriteIntent.Add       => reconcileAdd(add)
       case remove: PhotoWriteIntent.Remove => reconcileRemove(remove)
 
-    private def reconcileAdd(intent: PhotoWriteIntent.Add): IntentOutcome = intent.status match
+    private def reconcileAdd(intent: PhotoWriteIntent.Add) = intent.status match
       case PhotoWriteIntentStatus.Done    => discard(intent.key)
       case PhotoWriteIntentStatus.Pending =>
         (contentStore.get(intent.photoId, PhotoVariant.Original), contentStore.get(intent.photoId, PhotoVariant.Thumbnail)) match
           case (_: PhotoReadResult.Read, _: PhotoReadResult.Read) => finishAdd(intent)
           case _                                                  => discardPartialContent(intent.key, intent.photoId)
 
-    private def finishAdd(intent: PhotoWriteIntent.Add): IntentOutcome =
+    private def finishAdd(intent: PhotoWriteIntent.Add) =
       store.addPhoto(PlantPhoto(intent.photoId, intent.plantId, intent.capturedAt)) match
         case _: InsertPhotoResult.Added =>
           outcome(intent.key, "mark photo write intent done", journal.markDone(intent.key))
         case InsertPhotoResult.PlantMissing | _: InsertPhotoResult.AddFailed => discardPartialContent(intent.key, intent.photoId)
 
-    private def reconcileRemove(intent: PhotoWriteIntent.Remove): IntentOutcome =
+    private def reconcileRemove(intent: PhotoWriteIntent.Remove) =
       store.removePhoto(intent.photoId) match
         case _: DeletePhotoResult.Removed | DeletePhotoResult.PhotoMissing =>
           contentStore.delete(intent.photoId) match
@@ -71,7 +71,7 @@ object PhotoWriteRecovery:
             case PhotoWriteResult.WriteFailed(reason) => failed(intent.key, "recover photo removal content cleanup", reason)
         case DeletePhotoResult.RemoveFailed(reason) => failed(intent.key, "recover photo removal", reason)
 
-    private def discardPartialContent(key: String, photoId: PhotoId): IntentOutcome =
+    private def discardPartialContent(key: String, photoId: PhotoId) =
       contentStore.delete(photoId) match
         case PhotoWriteResult.Written             => discard(key)
         case PhotoWriteResult.WriteFailed(reason) => failed(key, "recover photo write intent content cleanup", reason)

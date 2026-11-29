@@ -20,7 +20,7 @@ object PrometheusPesticideCatalogMetrics:
       .register(registry)
     LivePesticideCatalogMetrics(displayNames)
 
-  private class LivePesticideCatalogMetrics(displayNames: AtomicReference[Vector[(PesticideId, String)]]) extends PesticideCatalogMetricsApi:
+  final private class LivePesticideCatalogMetrics(displayNames: AtomicReference[Vector[(PesticideId, String)]]) extends PesticideCatalogMetricsApi:
 
     override def setPesticideDisplayNames(pesticides: Vector[(PesticideId, String)]): Unit =
       displayNames.set(pesticides)

@@ -24,7 +24,7 @@ object PrometheusPlantAttentionMonitorMetrics:
       .register(registry)
     LivePlantAttentionMonitorMetrics(urgencyRatio, wateringCadenceSeconds)
 
-  private class LivePlantAttentionMonitorMetrics(urgencyRatio: Gauge, wateringCadenceSeconds: Gauge)
+  final private class LivePlantAttentionMonitorMetrics(urgencyRatio: Gauge, wateringCadenceSeconds: Gauge)
       extends PlantAttentionMonitorMetricsApi:
 
     override def setWateringUrgencyRatio(plant: PlantId, ratio: Double): Unit =

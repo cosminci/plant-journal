@@ -23,7 +23,7 @@ object SqlitePlantStore:
 
   def make(transactor: Transactor): PlantStore & PlantAttentionStore = LiveSqlitePlantStore(transactor)
 
-  private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionStore:
+  final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionStore:
 
     override def addPlant(plant: Plant): AddPlantResult =
       try
@@ -42,7 +42,7 @@ object SqlitePlantStore:
           val query =
             sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.toString} order by rowid"
           query.query[PlantRow].run()
-        GetPlantsResult.Read(trust(rows.traverse(toPlant)))
+        GetPlantsResult.Read(decodeOrThrowCorruption(rows.traverse(toPlant)))
       catch
         case error: SqlException       => GetPlantsResult.ReadFailed(error)
         case error: DatabaseCorruption => GetPlantsResult.ReadFailed(error)
@@ -67,7 +67,7 @@ object SqlitePlantStore:
       try
         connect(transactor)(selectPlant(plant.value).query[PlantRow].run().headOption) match
           case None      => GetPlantResult.RecordMissing
-          case Some(row) => GetPlantResult.Read(trust(toPlant(row)))
+          case Some(row) => GetPlantResult.Read(decodeOrThrowCorruption(toPlant(row)))
       catch
         case error: SqlException       => GetPlantResult.ReadFailed(error)
         case error: DatabaseCorruption => GetPlantResult.ReadFailed(error)

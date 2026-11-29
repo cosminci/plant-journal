@@ -145,18 +145,15 @@ object PhotoApi:
   private[http] def readUpload(file: File): Either[ApiError, Array[Byte]] =
     Either.catchOnly[IOException](Files.readAllBytes(file.toPath)).leftMap(_ => addFailed)
 
-  // The client's declared Content-Type is never trusted for validation (and tapir's multipart
-  // decoder doesn't even surface it for Part[File] parts) - the media type is sniffed from the
-  // content's own magic bytes instead.
-  private def sniffPhotoMediaType(bytes: Array[Byte]): Option[PhotoMediaType] =
-    def prefixMatches(signature: Int*): Boolean =
+  private def sniffPhotoMediaType(bytes: Array[Byte]) =
+    def prefixMatches(signature: Int*) =
       bytes.length >= signature.size && bytes.take(signature.size).map(_ & 0xff).toSeq === signature.toSeq
     if prefixMatches(0xff, 0xd8) then PhotoMediaType.Jpeg.some
     else if prefixMatches(0x89, 0x50, 0x4e, 0x47) then PhotoMediaType.Png.some
     else None
 
   extension (result: AddPhotoResult)
-    private def toEither: Either[ApiError, PlantPhoto] = result match
+    private def toEither = result match
       case AddPhotoResult.Added(photo)     => photo.asRight
       case AddPhotoResult.PlantMissing     => plantMissing.asLeft
       case AddPhotoResult.UploadInProgress => uploadInProgress.asLeft

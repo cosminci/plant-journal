@@ -1,5 +1,7 @@
 package gardening.domain.operations
 
+import gardening.domain.{PesticideId, SubstrateComponentId}
+
 enum GetOperationDateRangeResult:
   case Read(range: OperationDateRange)
   case PlantMissing
@@ -23,7 +25,12 @@ enum LogOperationResult:
   case Logged(id: OperationId)
   case PlantMissing
   case PlantArchived
+  case InvalidReferences(reason: InvalidOperationReferences)
   case LoggingFailed(reason: Throwable)
+
+enum InvalidOperationReferences:
+  case UnknownPesticides(ids: Set[PesticideId])
+  case UnknownSubstrateComponents(ids: Set[SubstrateComponentId])
 
 enum AddOperationResult:
   case Logged(id: OperationId)
@@ -33,6 +40,7 @@ enum EditOperationResult:
   case Edited(operation: Operation)
   case OperationMissing
   case OperationTypeMismatch
+  case InvalidReferences(reason: InvalidOperationReferences)
   case EditFailed(reason: Throwable)
 
 enum DeleteOperationResult:

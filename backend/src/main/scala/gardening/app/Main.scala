@@ -55,7 +55,8 @@ object Main:
           StaticSite.endpoint(config.server.staticDir)
 
         val metricsInterceptor = prometheusMetrics.metricsInterceptor(Seq(AttentionApi.attentionFeedEndpoint))
-        val serverOptions      = NettySyncServerOptions.customiseInterceptors.metricsInterceptor(metricsInterceptor).options
+        val serverOptions      = NettySyncServerOptions.customiseInterceptors
+          .metricsInterceptor(metricsInterceptor).decodeFailureHandler(PhotoApi.decodeFailureHandler).options
         log.info(s"gardening backend starting on host=${config.server.host} port=${config.server.port}")
         NettySyncServer(serverOptions).host(config.server.host).port(config.server.port).addEndpoints(endpoints).startAndWait().asRight
 

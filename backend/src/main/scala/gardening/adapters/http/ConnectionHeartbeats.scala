@@ -10,6 +10,7 @@ import scala.concurrent.duration.FiniteDuration
 
 trait ConnectionHeartbeats extends LiveConnectionsGauge:
   def touch(connection: UUID): Unit
+  def remove(connection: UUID): Unit
 
 object ConnectionHeartbeats:
 
@@ -20,6 +21,8 @@ object ConnectionHeartbeats:
     private val staleAfter = JavaDuration.ofNanos(staleness.toNanos)
 
     override def touch(connection: UUID): Unit = lastSeen.updateAndGet(_.updated(connection, clock.now())).discard
+
+    override def remove(connection: UUID): Unit = lastSeen.updateAndGet(_ - connection).discard
 
     override def liveCount: Int =
       lastSeen.updateAndGet(seen => seen.filter((_, at) => JavaDuration.between(at, clock.now()).compareTo(staleAfter) <= 0)).size

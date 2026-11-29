@@ -1,7 +1,6 @@
 package gardening.adapters.http
 
 import cats.syntax.either.*
-import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.pesticide.{AddPesticideResult, GetPesticidesResult, PesticideUpdateResult}
 import gardening.usecases.PesticideCatalog
@@ -16,6 +15,9 @@ import sttp.tapir.json.circe.*
 import sttp.tapir.server.ServerEndpoint
 
 object PesticideApi:
+
+  private given CirceConfiguration = Codecs.pesticideCirceConfiguration
+  private given TapirConfiguration = Codecs.pesticideTapirConfiguration
 
   private val recordMissing     = ApiError("pesticide not found")
   private val invalidId         = ApiError("invalid pesticide id")
@@ -75,19 +77,6 @@ object PesticideApi:
             case _: PesticideUpdateResult.UpdateFailed    => archiveFailed.asLeft
     )
 
-  private given CirceConfiguration = CirceConfiguration.default.withTransformMemberNames {
-    case "maybeInfo" => "info"
-    case "kind"      => "type"
-    case name        => name
-  }.withTransformConstructorNames(lowerCamel)
-
-  private def pesticideFieldName(field: String): String = field match
-    case "maybeInfo" => "info"
-    case "kind"      => "type"
-    case name        => name
-
-  private given TapirConfiguration = TapirConfiguration.default.copy(toEncodedName = pesticideFieldName)
-
   private given Codec[PesticideName] = Codec.from(Decoder.decodeString.map(PesticideName.apply), Encoder.encodeString.contramap(_.value))
   private given Codec[PesticideInfo] = Codec.from(Decoder.decodeString.map(PesticideInfo.apply), Encoder.encodeString.contramap(_.value))
   private given Codec[PesticideId]   = Codec.from(
@@ -104,17 +93,10 @@ object PesticideApi:
 
   // JSON bodies use Circe; Tapir does not invoke these identifier schema mappings at runtime.
   // $COVERAGE-OFF$
-  private given Schema[PesticideId]   = Schema.string.map(PesticideId.parse)(_.value.toString).format("uuid")
-  private given Schema[PesticideType] =
-    val encode: PesticideType => String = value => lowerCamel(value.productPrefix)
-    Schema.derivedEnumeration[PesticideType].apply(encode = encode.some)
-  private given Schema[PesticideStatus] =
-    val encode: PesticideStatus => String = value => lowerCamel(value.productPrefix)
-    Schema.derivedEnumeration[PesticideStatus].apply(encode = encode.some)
+  private given Schema[PesticideId]     = Schema.string.map(PesticideId.parse)(_.value.toString).format("uuid")
+  private given Schema[PesticideType]   = Codecs.enumSchema[PesticideType]
+  private given Schema[PesticideStatus] = Codecs.enumSchema[PesticideStatus]
   // $COVERAGE-ON$
   private given Schema[PesticideName] = Schema.string
   private given Schema[PesticideInfo] = Schema.string
   private given Schema[PesticideData] = Schema.derived[PesticideData].modify(_.maybeInfo)(_.copy(isOptional = false).nullable)
-
-  private def lowerCamel(name: String) =
-    name.substring(0, 1).toLowerCase + name.substring(1)

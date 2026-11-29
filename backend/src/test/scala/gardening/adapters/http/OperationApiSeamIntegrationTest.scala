@@ -182,6 +182,17 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val expected = StatusCode.InternalServerError -> json("""{"message":"operation could not be edited"}""")
     assertEquals(response.code -> jsonBody(response), expected)
 
+  test("should return 422 when logging or editing with unavailable catalog references"):
+    val server = buildOperationApi(
+      logOperationResult = LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set.empty)),
+      editOperationResult = EditOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set.empty))
+    )
+    val logged   = post("/operations", loggedCareRequest, server)
+    val edited   = put(s"/operations/${careOperation.id.value}", careRequest, server)
+    val expected = StatusCode.UnprocessableEntity -> json("""{"message":"operation references unknown or archived catalog entries"}""")
+    assertEquals(logged.code -> jsonBody(logged), expected)
+    assertEquals(edited.code -> jsonBody(edited), expected)
+
   test("should delete an operation"):
     val refs   = Refs()
     val server = buildOperationApi(refs, deleteOperationResult = DeleteOperationResult.Deleted)

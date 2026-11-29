@@ -8,13 +8,10 @@ import gardening.domain.plants.*
 import gardening.ports.PhotoWriteJournal
 
 import java.time.Instant
-import java.time.format.DateTimeFormatterBuilder
 import java.util.UUID
 import scala.util.Try
 
 object SqlitePhotoWriteJournal:
-
-  private val timestampFormatter = DateTimeFormatterBuilder().appendInstant(9).toFormatter
 
   def make(transactor: Transactor): PhotoWriteJournal = LiveSqlitePhotoWriteJournal(transactor)
 
@@ -24,7 +21,7 @@ object SqlitePhotoWriteJournal:
       try
         transact(transactor):
           sql"""insert into photo_write_intent (key, operation, status, plant_id, captured_at, photo_id)
-                values ($idempotencyKey, 'Add', 'Pending', ${plant.value}, ${timestampFormatter.format(capturedAt)}, ${photo.value.toString})"""
+                values ($idempotencyKey, 'Add', 'Pending', ${plant.value}, ${sqliteInstant.format(capturedAt)}, ${photo.value.toString})"""
             .update.run()
         PhotoJournalWriteResult.Recorded
       catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)

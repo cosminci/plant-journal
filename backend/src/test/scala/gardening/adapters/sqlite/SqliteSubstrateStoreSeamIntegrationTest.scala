@@ -61,9 +61,10 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
       val _          = resource.store.addSubstrateComponent(component)
       execute(dataSource, "update substrate_component set id = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' where name = 'Pumice'")
 
-      val actualError = intercept[DatabaseCorruption](resource.store.getSubstrateComponents).err.getMessage
-
-      assertEquals(actualError, "invalid substrate component id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
+      resource.store.getSubstrateComponents match
+        case GetSubstrateComponentsResult.ReadFailed(DatabaseCorruption(reason)) =>
+          assertEquals(reason.getMessage, "invalid substrate component id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
+        case other => fail(s"expected corrupt substrate components, got $other")
 
   test("should reject invalid stored substrate component status"):
     Using.resource(storeResource): resource =>
@@ -72,6 +73,14 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
       val rejected            = intercept[java.sql.SQLException](execute(resource.dataSource, invalidStatusUpdate))
 
       assert(rejected.getMessage.contains("CHECK constraint failed"))
+
+      Using.resource(resource.dataSource.getConnection()): connection =>
+        Using.resource(connection.createStatement()): statement =>
+          val _ = statement.execute("pragma ignore_check_constraints = on")
+          val _ = statement.executeUpdate(invalidStatusUpdate)
+      resource.store.getSubstrateComponent(componentId) match
+        case GetSubstrateComponentResult.ReadFailed(_: DatabaseCorruption) => ()
+        case other                                                         => fail(s"expected corrupt substrate component, got $other")
 
   test("should report write failures when the database is read-only"):
     Using.resource(storeResource): resource =>
@@ -130,9 +139,10 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
       val _          = store.saveSubstrateMix(mix)
       execute(dataSource, s"update substrate_mix set id = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' where id = '$mixId'")
 
-      val actualError = intercept[DatabaseCorruption](store.getSubstrateMixes).err.getMessage
-
-      assertEquals(actualError, "invalid substrate mix id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
+      store.getSubstrateMixes match
+        case GetSubstrateMixesResult.ReadFailed(DatabaseCorruption(reason)) =>
+          assertEquals(reason.getMessage, "invalid substrate mix id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
+        case other => fail(s"expected corrupt substrate mix id, got $other")
 
   test("should report invalid stored substrate mix substrate"):
     Using.resource(storeResource): resource =>
@@ -141,9 +151,10 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
       val _          = store.saveSubstrateMix(mix)
       execute(dataSource, s"update substrate_mix set substrate = '[]' where id = '$mixId'")
 
-      val actualError = intercept[DatabaseCorruption](store.getSubstrateMixes).err.getMessage
-
-      assert(actualError.startsWith("invalid stored substrate mix substrate: "), s"unexpected message: $actualError")
+      store.getSubstrateMixes match
+        case GetSubstrateMixesResult.ReadFailed(DatabaseCorruption(reason)) =>
+          assert(reason.getMessage.startsWith("invalid stored substrate mix substrate: "))
+        case other => fail(s"expected corrupt substrate mix content, got $other")
 
   test("should report substrate mix write and delete failures when the database is read-only"):
     Using.resource(storeResource): resource =>

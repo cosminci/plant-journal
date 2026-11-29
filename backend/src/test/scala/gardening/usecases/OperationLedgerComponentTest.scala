@@ -128,12 +128,9 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val archivedResult =
       buildLedger(refs, pesticideReadResult = GetPesticidesResult.Read(archivedPesticides)).logOperation(plant.id, date, selectedCare)
 
-    unknownResult match
-      case LogOperationResult.LoggingFailed(reason) => assert(reason.getMessage.contains("unknown pesticide ids"))
-      case other                                    => fail(s"expected LoggingFailed, got $other")
-    archivedResult match
-      case LogOperationResult.LoggingFailed(reason) => assert(reason.getMessage.contains("unknown pesticide ids"))
-      case other                                    => fail(s"expected LoggingFailed, got $other")
+    val expected = LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set(vertabId, neemOilId)))
+    assertEquals(unknownResult, expected)
+    assertEquals(archivedResult, expected)
     assertEquals(refs.recordedOperations.get(), Vector.empty)
 
   test("should reject logging a repot operation that references unknown or archived substrate components, without recording it"):
@@ -149,12 +146,8 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val unknownResult  = buildLedger(refs, componentReadResult = unknownComponentsResult).logOperation(plant.id, date, repotWithUnknownComponents)
     val archivedResult = buildLedger(refs, componentReadResult = archivedComponentsResult).logOperation(plant.id, date, repot)
 
-    unknownResult match
-      case LogOperationResult.LoggingFailed(reason) => assert(reason.getMessage.contains("unknown substrate component ids"))
-      case other                                    => fail(s"expected LoggingFailed, got $other")
-    archivedResult match
-      case LogOperationResult.LoggingFailed(reason) => assert(reason.getMessage.contains("unknown substrate component ids"))
-      case other                                    => fail(s"expected LoggingFailed, got $other")
+    assertEquals(unknownResult, LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set(perliteId, lecaId))))
+    assertEquals(archivedResult, LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set(perliteId))))
     assertEquals(refs.recordedOperations.get(), Vector.empty)
     assertEquals(refs.recordedRepots.get(), Vector.empty)
 
@@ -164,19 +157,18 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
 
     val careResult  = buildLedger(pesticideReadResult = GetPesticidesResult.ReadFailed(readFailure)).logOperation(plant.id, date, selectedCare)
     val repotResult = buildLedger(componentReadResult = GetSubstrateComponentsResult.ReadFailed(readFailure)).logOperation(plant.id, date, repot)
+    val editResult  = buildLedger(pesticideReadResult = GetPesticidesResult.ReadFailed(readFailure)).editOperation(operation.id, selectedCare)
 
     assertEquals(careResult, LogOperationResult.LoggingFailed(readFailure))
     assertEquals(repotResult, LogOperationResult.LoggingFailed(readFailure))
+    assertEquals(editResult, EditOperationResult.EditFailed(readFailure))
 
   test("should reject editing an operation to reference unknown pesticides, without writing"):
     val selectedCare = care.copy(pesticides = Set(vertabId, neemOilId))
     val refs         = Refs()
 
-    buildLedger(refs).editOperation(operation.id, selectedCare) match
-      case EditOperationResult.EditFailed(reason) =>
-        assert(reason.getMessage.contains(vertabId.value.toString))
-        assert(reason.getMessage.contains(neemOilId.value.toString))
-      case other => fail(s"expected EditFailed, got $other")
+    val result = buildLedger(refs).editOperation(operation.id, selectedCare)
+    assertEquals(result, EditOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set(vertabId, neemOilId))))
     assertEquals(refs.updatedOperations.get(), Vector.empty)
 
   test("should record the caller's operation instant"):

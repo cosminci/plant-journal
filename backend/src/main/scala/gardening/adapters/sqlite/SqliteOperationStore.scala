@@ -12,15 +12,12 @@ import io.circe.{Codec, Decoder, DecodingFailure, Encoder}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import java.time.Instant
-import java.time.format.DateTimeFormatterBuilder
 import scala.util.Try
 import scala.util.chaining.scalaUtilChainingOps
 
 import Codecs.given
 
 object SqliteOperationStore:
-
-  private val operationDateFormatter = DateTimeFormatterBuilder().appendInstant(9).toFormatter
 
   def make(transactor: Transactor): OperationStore = LiveSqliteOperationStore(transactor)
 
@@ -31,7 +28,7 @@ object SqliteOperationStore:
         val rows       = connect(transactor)(selectOperationsForPlant(plant.value, window).query[OperationRow].run())
         val operations = trust(rows.traverse(toOperation))
         GetOperationsResult.Read(OperationPage(operations.take(window.size), operations.size > window.size))
-      catch case error: SqlException => GetOperationsResult.ReadFailed(error)
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => GetOperationsResult.ReadFailed(error)
 
     override def getOperationDateRange(plant: PlantId): GetOperationDateRangeResult =
       try
@@ -61,7 +58,7 @@ object SqliteOperationStore:
         connect(transactor)(selectLatestRepot(plant.value).query[OperationRow].run().headOption) match
           case Some(row) => GetLatestRepotResult.Found(trust(toOperation(row)))
           case None      => GetLatestRepotResult.NotRecorded
-      catch case error: SqlException => GetLatestRepotResult.ReadFailed(error)
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => GetLatestRepotResult.ReadFailed(error)
 
     private def selectLatestRepot(plantId: String) =
       sql"""select id, plant_id, date, kind, payload
@@ -75,7 +72,7 @@ object SqliteOperationStore:
         connect(transactor)(selectOperation(operation.value).query[OperationRow].run().headOption) match
           case None      => GetOperationResult.RecordMissing
           case Some(row) => GetOperationResult.Read(trust(toOperation(row)))
-      catch case error: SqlException => GetOperationResult.ReadFailed(error)
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => GetOperationResult.ReadFailed(error)
 
     private def selectOperation(id: String) =
       sql"select id, plant_id, date, kind, payload from operation where id = $id"
@@ -99,13 +96,13 @@ object SqliteOperationStore:
       try
         transact(transactor):
           val _ = insertOperationRow(Operation(id, plant, date, details)).update.run()
-          val _ = syncPlantSubstrateIfLatestRepot(plant, id.value, operationDateFormatter.format(date), details.substrate).update.run()
+          val _ = syncPlantSubstrateIfLatestRepot(plant, id.value, sqliteInstant.format(date), details.substrate).update.run()
           Logged(id)
       catch case error: SqlException => LoggingFailed(error)
 
     private def insertOperationRow(operation: Operation) =
       val (operationKind, payload) = encodeOperationDetails(operation.details)
-      val storedDate               = operationDateFormatter.format(operation.date)
+      val storedDate               = sqliteInstant.format(operation.date)
       val watering                 = isWatering(operation.details)
       sql"""insert into operation (id, plant_id, date, kind, payload, is_watering)
             values (${operation.id.value}, ${operation.plantId.value}, $storedDate, $operationKind, $payload, $watering)"""
@@ -127,7 +124,7 @@ object SqliteOperationStore:
         transact(transactor):
           updateOperationRow(operation.value, details).query[OperationRow].run().headOption
             .fold[EditOperationResult](OperationMissing)(row => Edited(trust(toOperation(row))))
-      catch case e: SqlException => EditFailed(e)
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => EditFailed(error)
 
     override def editRepot(operation: OperationId, details: OperationDetails.Repot): EditOperationResult =
       try
@@ -137,7 +134,7 @@ object SqliteOperationStore:
             case Some(row) =>
               val _ = syncPlantSubstrateIfLatestRepot(PlantId(row.plantId), row.id, row.date, details.substrate).update.run()
               Edited(trust(toOperation(row)))
-      catch case error: SqlException => EditFailed(error)
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => EditFailed(error)
 
     override def removeOperation(operation: OperationId): OperationCompensationResult =
       try

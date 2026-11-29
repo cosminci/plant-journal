@@ -6,8 +6,6 @@ import io.circe.{Codec, Decoder, Encoder}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.Interval
 
-// Shared between SqlitePlantStore and SqliteOperationStore: a plant's substrate and a repot
-// operation's substrate are both JSON-encoded with the same shape.
 private[sqlite] object Codecs:
 
   given Codec[SubstrateComponentId] = Codec.from(

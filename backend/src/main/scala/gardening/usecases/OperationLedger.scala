@@ -65,8 +65,10 @@ object OperationLedger:
         case _: GetPlantResult.Read                                                      =>
           val operation = Operation(OperationId(idGen.nextId()), plant, date, details)
           validateOperationDetails(details) match
-            case Left(reason) => LogOperationResult.LoggingFailed(reason)
-            case Right(_)     =>
+            case Left(ReferenceValidation.Unavailable(reason)) => LogOperationResult.InvalidReferences(reason)
+            case Left(ReferenceValidation.ReadFailed(reason))  =>
+              LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
+            case Right(_) =>
               recordOperation(operation) match
                 case AddOperationResult.Logged(id) =>
                   log.info(s"operation logged $operation")
@@ -88,8 +90,10 @@ object OperationLedger:
           EditOperationResult.OperationTypeMismatch
         case _: GetOperationResult.Read =>
           validateOperationDetails(details) match
-            case Left(reason) => EditOperationResult.EditFailed(reason)
-            case Right(_)     =>
+            case Left(ReferenceValidation.Unavailable(reason)) => EditOperationResult.InvalidReferences(reason)
+            case Left(ReferenceValidation.ReadFailed(reason))  =>
+              EditOperationResult.EditFailed(reason).tap(_ => log.error("edit operation", reason))
+            case Right(_) =>
               amendOperation(operation, details) match
                 case res @ EditOperationResult.Edited(edited) =>
                   log.info(s"operation edited $edited")
@@ -143,34 +147,32 @@ object OperationLedger:
           metrics.incrementRepot(plant)
           repot.substrate.parts.foreach(part => metrics.incrementSubstrateComponent(part.componentId))
 
-    private def validateOperationDetails(details: OperationDetails) =
+    private enum ReferenceValidation:
+      case Unavailable(reason: InvalidOperationReferences)
+      case ReadFailed(reason: Throwable)
+
+    private def validateOperationDetails(details: OperationDetails): Either[ReferenceValidation, Unit] =
       details match
         case op: OperationDetails.Care  => validatePesticides(op.pesticides)
         case op: OperationDetails.Repot => validateSubstrateComponents(op.substrate)
 
-    private def validatePesticides(selected: Set[PesticideId]) =
+    private def validatePesticides(selected: Set[PesticideId]): Either[ReferenceValidation, Unit] =
       if selected.isEmpty then ().asRight
       else
         pesticideStore.getPesticides match
           case GetPesticidesResult.Read(pesticides) =>
             val known   = pesticides.filter(_.status === PesticideStatus.Active).map(_.id).toSet
             val missing = selected.diff(known)
-            Either.cond(missing.isEmpty, right = (), unknownPesticides(missing))
-          case GetPesticidesResult.ReadFailed(reason) => reason.asLeft
+            Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(missing)))
+          case GetPesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
-    private def validateSubstrateComponents(substrate: Substrate) =
+    private def validateSubstrateComponents(substrate: Substrate): Either[ReferenceValidation, Unit] =
       substrateStore.getSubstrateComponents match
         case GetSubstrateComponentsResult.Read(components) =>
           val known   = components.filter(_.status === SubstrateComponentStatus.Active).map(_.id).toSet
           val missing = substrate.parts.map(_.componentId).toSet.diff(known)
-          Either.cond(missing.isEmpty, right = (), unknownSubstrateComponents(missing))
-        case GetSubstrateComponentsResult.ReadFailed(reason) => reason.asLeft
-
-    private def unknownPesticides(ids: Set[PesticideId]) =
-      RuntimeException(s"unknown pesticide ids: ${ids.toVector.map(_.value).sorted.mkString(", ")}")
-
-    private def unknownSubstrateComponents(ids: Set[SubstrateComponentId]) =
-      RuntimeException(s"unknown substrate component ids: ${ids.toVector.map(_.value).sorted.mkString(", ")}")
+          Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(missing)))
+        case GetSubstrateComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def isLatestRepot(operation: Operation): Either[Throwable, Boolean] =
       store.getLatestRepot(operation.plantId) match

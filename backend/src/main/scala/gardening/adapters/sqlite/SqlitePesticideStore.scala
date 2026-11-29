@@ -19,14 +19,14 @@ object SqlitePesticideStore:
         val query      = sql"select id, name, type, info, status from pesticide order by rowid"
         val pesticides = trust(connect(transactor)(query.query[PesticideRow].run()).traverse(toPesticide))
         GetPesticidesResult.Read(pesticides)
-      catch case error: SqlException => GetPesticidesResult.ReadFailed(error)
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => GetPesticidesResult.ReadFailed(error)
 
     override def getPesticide(id: PesticideId): GetPesticideResult =
       try
         connect(transactor)(selectPesticide(id.value.toString).query[PesticideRow].run().headOption) match
           case None      => GetPesticideResult.RecordMissing
           case Some(row) => GetPesticideResult.Read(trust(toPesticide(row)))
-      catch case error: SqlException => GetPesticideResult.ReadFailed(error)
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => GetPesticideResult.ReadFailed(error)
 
     override def addPesticide(pesticide: Pesticide): AddPesticideResult =
       try

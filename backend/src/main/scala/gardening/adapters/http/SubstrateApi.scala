@@ -1,24 +1,22 @@
 package gardening.adapters.http
 
 import cats.syntax.either.*
-import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.substrate.{AddSubstrateComponentResult, DeleteSubstrateMixResult, GetSubstrateComponentsResult, GetSubstrateMixesResult, SubstrateComponentUpdateResult}
 import gardening.usecases.{AddSubstrateMixResult, SubstrateCatalog}
-import io.circe.derivation.{Configuration, ConfiguredCodec, ConfiguredEnumCodec}
+import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
 import io.circe.{Codec, Decoder, Encoder}
-import io.github.iltotore.iron.*
-import io.github.iltotore.iron.constraint.numeric.Interval
 import sttp.model.StatusCode
 import sttp.shared.Identity
 import sttp.tapir.*
-import sttp.tapir.generic.Configuration as TapirConfiguration
 import sttp.tapir.generic.auto.*
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.ServerEndpoint
 
 import java.util.UUID
 import scala.util.Try
+
+import Codecs.given
 
 object SubstrateApi:
 
@@ -117,87 +115,33 @@ object SubstrateApi:
 
   private case class SubstrateMixData(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate)
 
-  private given Configuration = Configuration.default
-    .withTransformMemberNames {
-      case "maybeInfo"  => "info"
-      case "maybeNotes" => "notes"
-      case name         => name
-    }
-    .withTransformConstructorNames(lowerCamel)
-  private def substrateFieldName(field: String): String = field match
-    case "maybeInfo"  => "info"
-    case "maybeNotes" => "notes"
-    case name         => name
-
-  private given TapirConfiguration = TapirConfiguration.default.copy(toEncodedName = substrateFieldName)
-
   private given Codec[SubstrateComponentName] =
     Codec.from(Decoder.decodeString.map(SubstrateComponentName.apply), Encoder.encodeString.contramap(_.value))
   private given Codec[SubstrateComponentInfo] =
     Codec.from(Decoder.decodeString.map(SubstrateComponentInfo.apply), Encoder.encodeString.contramap(_.value))
-  private given Codec[SubstrateComponentId] = Codec.from(
-    // No endpoint accepts a SubstrateComponentId in a request body, so this Decoder branch is never invoked.
-    // $COVERAGE-OFF$
-    Decoder.decodeString.emap(value => SubstrateComponentId.parse(value).toRight(s"invalid substrate component id: $value")),
-    // $COVERAGE-ON$
-    Encoder.encodeString.contramap(_.value.toString)
-  )
   private given Codec[SubstrateComponentStatus]        = ConfiguredEnumCodec.derived
   private given Codec.AsObject[SubstrateComponentData] = ConfiguredCodec.derived
   private given Codec.AsObject[SubstrateComponent]     = ConfiguredCodec.derived
 
-  private given Codec[Percentage] = Codec.from(
-    Decoder.decodeInt.emap(value => value.refineOption[Interval.Closed[1, 100]].toRight(s"invalid share: $value")),
-    Encoder.encodeInt.contramap(value => value: Int)
-  )
-  private given Codec[SubstrateMixName]       = Codec.from(Decoder.decodeString.map(SubstrateMixName.apply), Encoder.encodeString.contramap(_.value))
-  private given Codec[SubstrateMixNotes]      = Codec.from(Decoder.decodeString.map(SubstrateMixNotes.apply), Encoder.encodeString.contramap(_.value))
-  private given Codec.AsObject[SubstratePart] = ConfiguredCodec.derived
-  private given Codec[Substrate]              = Codec.from(
-    Decoder.decodeList[SubstratePart].emap(parts => Substrate.of(parts).left.map(_.toString)),
-    Encoder.encodeList[SubstratePart].contramap(_.parts)
-  )
+  private given Codec[SubstrateMixName]  = Codec.from(Decoder.decodeString.map(SubstrateMixName.apply), Encoder.encodeString.contramap(_.value))
+  private given Codec[SubstrateMixNotes] = Codec.from(Decoder.decodeString.map(SubstrateMixNotes.apply), Encoder.encodeString.contramap(_.value))
   private given Codec.AsObject[SubstrateMixData] = ConfiguredCodec.derived
   private given Codec.AsObject[SubstrateMix]     = ConfiguredCodec.derived
 
-  private given Schema[SubstrateComponentId] = Schema.string
-    // JSON bodies use Circe; Tapir does not invoke these identifier schema mappings at runtime.
-    // $COVERAGE-OFF$
-    .map(SubstrateComponentId.parse)(_.value.toString).format("uuid")
-  // $COVERAGE-ON$
   private given Schema[SubstrateComponentName] = Schema.string
   private given Schema[SubstrateComponentInfo] = Schema.string
   // JSON bodies use Circe; Tapir does not invoke these enum schema mappings at runtime.
   // $COVERAGE-OFF$
-  private given Schema[SubstrateComponentStatus] =
-    val encode: SubstrateComponentStatus => String = value => lowerCamel(value.productPrefix)
-    Schema.derivedEnumeration[SubstrateComponentStatus].apply(encode = encode.some)
+  private given Schema[SubstrateComponentStatus] = Codecs.enumSchema[SubstrateComponentStatus]
   // $COVERAGE-ON$
   private given Schema[SubstrateComponentData] = Schema.derived[SubstrateComponentData]
     .modify(_.maybeInfo)(_.copy(isOptional = false).nullable)
 
-  // value => value is identity (nothing to verify); the forward function only re-derives a Schema
-  // `.default` value for docs, which none of these schemas set, so it's unreachable either way.
-  // $COVERAGE-OFF$
-  private given Schema[Percentage] = Schema.schemaForInt
-    .validate(Validator.min(1).and(Validator.max(100)))
-    .map(_.refineOption[Interval.Closed[1, 100]])(value => value)
-  // $COVERAGE-ON$
   private given Schema[SubstrateMixName]  = Schema.string
   private given Schema[SubstrateMixNotes] = Schema.string
-  private given Schema[SubstratePart]     = Schema.derived[SubstratePart]
-  private given Schema[Substrate]         = summon[Schema[List[SubstratePart]]]
-    .validate(Validator.minSize(1))
-    // Only re-derives a Schema `.default` value for docs; none of these schemas set one, so this is unreachable.
-    // $COVERAGE-OFF$
-    .map(parts => Substrate.of(parts).toOption)(_.parts)
-  // $COVERAGE-ON$
-  private given Schema[SubstrateMixData] = Schema.derived[SubstrateMixData]
+  private given Schema[SubstrateMixData]  = Schema.derived[SubstrateMixData]
     .modify(_.maybeNotes)(_.copy(isOptional = false).nullable)
     .modify(_.substrate)(_.copy(isOptional = false))
   private given Schema[SubstrateMix] = Schema.derived[SubstrateMix]
     .modify(_.maybeNotes)(_.copy(isOptional = false).nullable)
     .modify(_.substrate)(_.copy(isOptional = false))
-
-  private def lowerCamel(name: String) =
-    name.substring(0, 1).toLowerCase + name.substring(1)

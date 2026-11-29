@@ -51,11 +51,6 @@ object AttentionApi:
   private[http] def httpServerEndpoint(using attention: PlantAttentionMonitor): ServerEndpoint[Any, Identity] =
     getAttentionEndpoint.handleSuccess(_ => attention.current)
 
-  /**
-   * Neither tapir's `webSocketBody` nor Ox provide a broadcast/topic primitive, so each connection independently ticks and pushes the monitor's
-   * current projection (an in-memory read, kept fresh by the recompute loop), deduplicating unchanged values. Merging the drained incoming frames
-   * ends the feed as soon as the client disconnects.
-   */
   def serverEndpoints(using
       attention: PlantAttentionMonitor,
       heartbeats: ConnectionHeartbeats

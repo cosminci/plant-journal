@@ -28,14 +28,9 @@ object PlantStore:
     case Added
     case AddFailed(reason: Throwable)
 
-  sealed trait ArchivedCountResult
-
-  object ArchivedCountResult:
-    sealed abstract case class Counted(count: Long :| GreaterEqual[0L]) extends ArchivedCountResult
-
-    object Counted:
-      def apply(count: Long :| GreaterEqual[0L]): Counted = new Counted(count) {}
-    final case class ReadFailed(reason: Throwable) extends ArchivedCountResult
+  enum ArchivedCountResult:
+    case Counted(count: Long :| GreaterEqual[0L])
+    case ReadFailed(reason: Throwable)
 
   enum UpdatePlantResult:
     case Updated, PlantMissing, TransitionRejected

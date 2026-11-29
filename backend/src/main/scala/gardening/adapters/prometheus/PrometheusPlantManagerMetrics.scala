@@ -34,7 +34,7 @@ object PrometheusPlantManagerMetrics:
       .register(registry)
     LivePlantsMetrics(plantsCount, substrateComponentUsageTotal, displayNames)
 
-  private class LivePlantsMetrics(
+  final private class LivePlantsMetrics(
       plantsCount: Gauge,
       substrateComponentUsageTotal: Counter,
       displayNames: AtomicReference[Map[PlantStatus, Vector[(PlantId, String)]]]
@@ -49,6 +49,6 @@ object PrometheusPlantManagerMetrics:
     override def setPlantsDisplayNames(status: PlantStatus, plants: Vector[(PlantId, String)]): Unit =
       displayNames.updateAndGet(_.updated(status, plants)).discard
 
-    private def statusLabel(status: PlantStatus): String = status match
+    private def statusLabel(status: PlantStatus) = status match
       case PlantStatus.Active   => "active"
       case PlantStatus.Archived => "archived"

@@ -59,7 +59,7 @@ object PesticideCatalog:
         case ChangePesticideResult.UpdateFailed(reason) => log.error("archive pesticide", reason)
         case _                                          => ()
 
-    private def update(id: PesticideId)(editFn: Pesticide => Pesticide): ChangePesticideResult =
+    private def update(id: PesticideId)(editFn: Pesticide => Pesticide) =
       store.getPesticide(id) match
         case GetPesticideResult.RecordMissing                                                    => ChangePesticideResult.PesticideMissing
         case GetPesticideResult.ReadFailed(reason)                                               => ChangePesticideResult.UpdateFailed(reason)

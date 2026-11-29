@@ -35,7 +35,7 @@ object PrometheusOperationLedgerMetrics:
       .register(registry)
     LiveOperationsMetrics(operationsTotal, moistureReadingsTotal, repotsTotal, recordSubstrateComponent, pesticideApplicationsTotal)
 
-  private class LiveOperationsMetrics(
+  final private class LiveOperationsMetrics(
       operationsTotal: Counter,
       moistureReadingsTotal: Counter,
       repotsTotal: Counter,
@@ -53,7 +53,7 @@ object PrometheusOperationLedgerMetrics:
     override def incrementPesticide(pesticide: PesticideId): Unit =
       pesticideApplicationsTotal.labelValues(pesticide.value.toString).inc()
 
-    private def actionLabel(kind: ActionType): String = kind match
+    private def actionLabel(kind: ActionType) = kind match
       case ActionType.Watered    => "watered"
       case ActionType.Showered   => "showered"
       case ActionType.Fertilized => "fertilized"
@@ -61,7 +61,7 @@ object PrometheusOperationLedgerMetrics:
       case ActionType.Pruned     => "pruned"
       case ActionType.NoAction   => "noAction"
 
-    private def moistureLabel(level: MoistureLevel): String = level match
+    private def moistureLabel(level: MoistureLevel) = level match
       case MoistureLevel.Wet           => "wet"
       case MoistureLevel.ModeratePlus  => "moderatePlus"
       case MoistureLevel.ModerateMinus => "moderateMinus"

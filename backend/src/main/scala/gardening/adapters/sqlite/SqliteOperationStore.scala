@@ -27,7 +27,7 @@ object SqliteOperationStore:
     override def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult =
       try
         val rows       = connect(transactor)(selectOperationsForPlant(plant.value, window).query[OperationRow].run())
-        val operations = trust(rows.traverse(toOperation))
+        val operations = decodeOrThrowCorruption(rows.traverse(toOperation))
         GetOperationsResult.Read(OperationPage(operations.take(window.size), operations.size > window.size))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetOperationsResult.ReadFailed(error)
 
@@ -57,7 +57,7 @@ object SqliteOperationStore:
     override def getLatestRepot(plant: PlantId): GetLatestRepotResult =
       try
         connect(transactor)(selectLatestRepot(plant.value).query[OperationRow].run().headOption) match
-          case Some(row) => GetLatestRepotResult.Found(trust(toOperation(row)))
+          case Some(row) => GetLatestRepotResult.Found(decodeOrThrowCorruption(toOperation(row)))
           case None      => GetLatestRepotResult.NotRecorded
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetLatestRepotResult.ReadFailed(error)
 
@@ -72,7 +72,7 @@ object SqliteOperationStore:
       try
         connect(transactor)(selectOperation(operation.value).query[OperationRow].run().headOption) match
           case None      => GetOperationResult.RecordMissing
-          case Some(row) => GetOperationResult.Read(trust(toOperation(row)))
+          case Some(row) => GetOperationResult.Read(decodeOrThrowCorruption(toOperation(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetOperationResult.ReadFailed(error)
 
     private def selectOperation(id: String) =
@@ -116,7 +116,7 @@ object SqliteOperationStore:
             case Some(row) =>
               maybePlantSubstrate.foreach: substrate =>
                 val _ = updatePlantSubstrate(row.plantId, substrate).update.run()
-              Edited(trust(toOperation(row)))
+              Edited(decodeOrThrowCorruption(toOperation(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => EditFailed(error)
 
     override def removeOperation(operation: OperationId): RemoveOperationResult =

@@ -20,7 +20,8 @@ object PrometheusSubstrateCatalogMetrics:
       .register(registry)
     LiveSubstrateCatalogMetrics(displayNames)
 
-  private class LiveSubstrateCatalogMetrics(displayNames: AtomicReference[Vector[(SubstrateComponentId, String)]]) extends SubstrateCatalogMetricsApi:
+  final private class LiveSubstrateCatalogMetrics(displayNames: AtomicReference[Vector[(SubstrateComponentId, String)]])
+      extends SubstrateCatalogMetricsApi:
 
     override def setComponentDisplayNames(components: Vector[(SubstrateComponentId, String)]): Unit =
       displayNames.set(components)

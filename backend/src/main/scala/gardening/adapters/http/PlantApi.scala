@@ -31,12 +31,14 @@ private enum DormancyPatchBody:
 
 object PlantApi:
 
-  private val unknownComponent    = ApiError("unknown substrate component")
-  private val catalogReadFailed   = ApiError("substrate catalog could not be read")
-  private val plantCreationFailed = ApiError("plant could not be created")
-  private val plantCreationErrors = oneOf[ApiError](
-    oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(unknownComponent),
-    oneOfVariantExactMatcher(StatusCode.ServiceUnavailable, jsonBody[ApiError])(catalogReadFailed),
+  private val unknownComponent      = ApiError("unknown substrate component")
+  private val catalogReadFailed     = ApiError("substrate catalog could not be read")
+  private val plantCreationFailed   = ApiError("plant could not be created")
+  private val unknownComponentError = oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(unknownComponent)
+  private val catalogReadError      = oneOfVariantExactMatcher(StatusCode.ServiceUnavailable, jsonBody[ApiError])(catalogReadFailed)
+  private val plantCreationErrors   = oneOf[ApiError](
+    unknownComponentError,
+    catalogReadError,
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
   private val plantMissing              = ApiError("plant not found")
@@ -48,14 +50,16 @@ object PlantApi:
     oneOfVariantExactMatcher(StatusCode.BadRequest, jsonBody[ApiError])(unsupportedPlantPatch),
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(plantMissing),
     oneOfVariantExactMatcher(StatusCode.Conflict, jsonBody[ApiError])(plantArchived),
-    oneOfVariantExactMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError])(unknownComponent),
-    oneOfVariantExactMatcher(StatusCode.ServiceUnavailable, jsonBody[ApiError])(catalogReadFailed),
+    unknownComponentError,
+    catalogReadError,
     oneOfVariantExactMatcher(StatusCode.UnsupportedMediaType, jsonBody[ApiError])(unsupportedPatchMediaType),
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
 
   final private case class JsonPatchFormat() extends CodecFormat:
     override val mediaType: MediaType = MediaType.unsafeApply("application", "json-patch+json")
+
+  private given Schema[PlantPatchOperation] = Schema.derived
 
   private val plantPatchBody =
     stringBodyUtf8AnyFormat(summon[TapirCodec.JsonCodec[Vector[PlantPatchOperation]]].schema(_.copy(isOptional = false)).format(JsonPatchFormat()))
@@ -75,7 +79,8 @@ object PlantApi:
       .errorOut(plantPatchErrors).out(statusCode(StatusCode.NoContent)).summary("Patch a plant")
 
   private val dormancyEndpoint     = plantEndpoint.in("plants" / path[String]("plantId") / "dormancy")
-  private val getDormancyEndpoint  = dormancyEndpoint.get.out(jsonBody[DormancyHistoryBody]).summary("Read dormancy periods")
+  private val dormancyHistoryBody  = jsonBody[DormancyHistoryBody]
+  private val getDormancyEndpoint  = dormancyEndpoint.get.out(dormancyHistoryBody).summary("Read dormancy periods")
   private val invalidDormancyDates = ApiError("invalid dormancy dates")
   private val invalidDormancyEdit  = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
     case `invalidDormancyDates` | `plantArchived` => true
@@ -85,9 +90,10 @@ object PlantApi:
     invalidDormancyEdit,
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
+  private val dormancyPatchBody     = jsonBody[DormancyPatchBody]
   private val patchDormancyEndpoint = endpoint.patch.in("plants" / path[String]("plantId") / "dormancy")
-    .in(jsonBody[DormancyPatchBody]).errorOut(dormancyPatchErrors)
-    .out(jsonBody[DormancyHistoryBody]).summary("Edit dormancy periods")
+    .in(dormancyPatchBody).errorOut(dormancyPatchErrors)
+    .out(dormancyHistoryBody).summary("Edit dormancy periods")
 
   private[http] val publicEndpoints: List[AnyEndpoint] =
     List(createPlantEndpoint, getPlantsEndpoint, getArchivedCountEndpoint, patchPlantEndpoint, getDormancyEndpoint, patchDormancyEndpoint)

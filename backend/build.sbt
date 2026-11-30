@@ -1,12 +1,12 @@
-ThisBuild / scalaVersion := "3.8.4"
+ThisBuild / scalaVersion := "3.10.1"
 ThisBuild / organization := "com.cosminci.gardening"
 ThisBuild / version      := "0.1.0"
 
-val tapirV         = "1.13.31"
-val apispecV       = "0.11.10"
+val tapirV         = "1.14.2"
+val apispecV       = "0.12.1"
 val ironV          = "3.3.2"
 val munitV         = "1.3.6"
-val magnumV        = "1.3.1"
+val magnumV        = "2.0.0"
 val sqliteV        = "3.54.1.0"
 val flywayV        = "13.7.0"
 val archUnitV      = "1.5.1"
@@ -14,7 +14,7 @@ val catsV          = "2.13.0"
 val circeV         = "0.14.16"
 val monocleV       = "3.3.0"
 val slf4jV         = "2.0.20"
-val oxV            = "1.0.8"
+val oxV            = "1.1.1"
 val scodecV        = "1.2.5"
 val prometheusV    = "1.10.0"
 val squantsV       = "1.8.3"
@@ -58,8 +58,9 @@ lazy val root = (project in file("."))
       "-java-output-version",
       "25"
     ),
-    semanticdbEnabled := true,
-    semanticdbVersion := scalafixSemanticdb.revision,
+    semanticdbEnabled      := true,
+    semanticdbVersion      := scalafixSemanticdb.revision,
+    semanticdbIncludeInJar := true,
     wartremoverErrors ++= Seq(
       Wart.Null,
       Wart.Return,
@@ -75,6 +76,15 @@ lazy val root = (project in file("."))
     coverageFailOnMinimum      := true,
     coverageMinimumStmtTotal   := 100,
     coverageMinimumBranchTotal := 100,
+    coverageDataDir            := (Compile / classDirectory).value,
+    // Keep diagnostic data in sbt's cached class output, not the application JAR.
+    Compile / packageBin / mappings ~=
+      (_.filterNot { case (_, path) =>
+        path.startsWith("META-INF/semanticdb/") ||
+        path.startsWith("scoverage-data/") ||
+        path.startsWith("coverage-report/") ||
+        path.startsWith("scoverage-report/")
+      }),
     Test / fork := true,
     Test / javaOptions ++= nativeAccessJavaOptions,
     Compile / run / javaOptions ++= nativeAccessJavaOptions,

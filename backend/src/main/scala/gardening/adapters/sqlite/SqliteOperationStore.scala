@@ -52,7 +52,7 @@ object SqliteOperationStore:
             from operation
             where plant_id = $plantId
             order by date desc, id desc
-            limit ${window.size + 1} offset ${window.offset}"""
+            limit ${window.size + 1} offset ${window.offset: Int}"""
 
     override def getLatestRepot(plant: PlantId): GetLatestRepotResult =
       try

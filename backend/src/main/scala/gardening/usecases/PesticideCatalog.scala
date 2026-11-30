@@ -1,7 +1,7 @@
 package gardening.usecases
 
 import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
-import PesticideCatalog.ChangePesticideResult
+import PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.eq.*
 import gardening.domain.*
 import gardening.ports.{PesticideStore, PesticideCatalogMetricsApi}
@@ -13,6 +13,7 @@ import scala.util.chaining.scalaUtilChainingOps
 
 trait PesticideCatalog:
   def getPesticides: GetPesticidesResult
+  def findUnavailablePesticides(selected: Set[PesticideId]): FindUnavailablePesticidesResult
   def addPesticide(data: PesticideData): AddPesticideResult
   def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult
   def archivePesticide(id: PesticideId): ChangePesticideResult
@@ -24,6 +25,10 @@ object PesticideCatalog:
     case PesticideMissing
     case PesticideArchived
     case UpdateFailed(reason: Throwable)
+
+  enum FindUnavailablePesticidesResult:
+    case Checked(unavailable: Set[PesticideId])
+    case ReadFailed(reason: Throwable)
 
   def make(using
       store: PesticideStore^,
@@ -41,6 +46,13 @@ object PesticideCatalog:
         case GetPesticidesResult.ReadFailed(reason) => log.error("get pesticides", reason)
         case GetPesticidesResult.Read(found)        =>
           metrics.setPesticideDisplayNames(found.map(pesticide => pesticide.id -> pesticide.data.name.value))
+
+    override def findUnavailablePesticides(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
+      store.getPesticides match
+        case GetPesticidesResult.ReadFailed(reason) => FindUnavailablePesticidesResult.ReadFailed(reason)
+        case GetPesticidesResult.Read(pesticides)   =>
+          val active = pesticides.iterator.filter(_.status === PesticideStatus.Active).map(_.id).toSet
+          FindUnavailablePesticidesResult.Checked(selected.diff(active))
 
     override def addPesticide(data: PesticideData): AddPesticideResult =
       store.addPesticide(Pesticide(PesticideId(idGen.nextId()), data, PesticideStatus.Active)).tap:

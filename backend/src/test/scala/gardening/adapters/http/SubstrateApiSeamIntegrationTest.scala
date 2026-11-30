@@ -2,7 +2,7 @@ package gardening.adapters.http
 
 import gardening.TestIds.buildUuid
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
-import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
+import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
 import gardening.domain.*
@@ -173,7 +173,9 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
       mixDeleteResult: DeleteSubstrateMixResult = DeleteSubstrateMixResult.Deleted
   ) =
     val catalog = new SubstrateCatalog:
-      override def getSubstrateComponents: GetSubstrateComponentsResult                             = readResult
+      override def getSubstrateComponents: GetSubstrateComponentsResult                                            = readResult
+      override def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult =
+        fail("substrate endpoints must not check component availability")
       override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
         refs.addedComponents.updateAndGet(_ :+ data).pipe(_ => addResult)
       override def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult =

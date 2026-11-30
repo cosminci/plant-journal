@@ -1,7 +1,7 @@
 package gardening.usecases
 
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
-import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
+import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
 import gardening.domain.*
@@ -156,6 +156,23 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val _ = catalog.getSubstrateComponents
 
     assertEquals(refs.displayNameWrites.get(), Vector.empty)
+
+  test("should report unknown and archived selected components as unavailable without publishing display names"):
+    val refs       = Refs()
+    val archivedId = SubstrateComponentId(buildUuid(32))
+    val unknownId  = SubstrateComponentId(buildUuid(33))
+    val catalog    = buildCatalog(refs, readResult = GetSubstrateComponentsResult.Read(Vector(component, archived.copy(id = archivedId))))
+
+    val result = catalog.findUnavailableComponents(Set(componentId, archivedId, unknownId))
+
+    assertEquals(result, FindUnavailableComponentsResult.Checked(Set(archivedId, unknownId)))
+    assertEquals(refs.displayNameWrites.get(), Vector.empty)
+
+  test("should preserve a catalog read failure when finding unavailable components"):
+    val failure = RuntimeException("storage unavailable")
+    val catalog = buildCatalog(readResult = GetSubstrateComponentsResult.ReadFailed(failure))
+
+    assertEquals(catalog.findUnavailableComponents(Set(componentId)), FindUnavailableComponentsResult.ReadFailed(failure))
 
   private case class Refs(
       addedComponents: AtomicReference[Vector[SubstrateComponent]] = AtomicReference(Vector.empty),

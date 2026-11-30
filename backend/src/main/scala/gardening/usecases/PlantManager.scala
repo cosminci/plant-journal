@@ -2,7 +2,7 @@ package gardening.usecases
 
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
-import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
+import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 import PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
@@ -10,7 +10,7 @@ import cats.syntax.option.*
 import cats.data.NonEmptyList
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, PlantStore, PlantManagerMetricsApi, SubstrateStore}
+import gardening.ports.{DormancyStore, PlantStore, PlantManagerMetricsApi}
 import gardening.capabilities.{Clock, IdGenerator, ExclusiveLock, Logger}
 import monocle.syntax.all.*
 
@@ -62,7 +62,7 @@ object PlantManager:
   def make(using
       store: PlantStore^,
       dormancy: DormancyStore^,
-      substrateStore: SubstrateStore^,
+      substrateCatalog: SubstrateCatalog^,
       idGen: IdGenerator^,
       clock: Clock^,
       lock: ExclusiveLock^,
@@ -70,13 +70,13 @@ object PlantManager:
   )(using
       log: Logger^,
       metrics: PlantManagerMetricsApi^
-  ): PlantManager^{store, dormancy, substrateStore, idGen, clock, lock, refreshAttention, log, metrics} =
+  ): PlantManager^{store, dormancy, substrateCatalog, idGen, clock, lock, refreshAttention, log, metrics} =
     new LivePlantManager
 
   final private class LivePlantManager(using
       store: PlantStore^,
       dormancy: DormancyStore^,
-      substrateStore: SubstrateStore^,
+      substrateCatalog: SubstrateCatalog^,
       idGen: IdGenerator^,
       clock: Clock^,
       lock: ExclusiveLock^,
@@ -84,12 +84,15 @@ object PlantManager:
   )(using log: Logger^, metrics: PlantManagerMetricsApi^) extends PlantManager:
 
     override def createPlant(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
-      substrateStore.getSubstrateComponents match
-        case GetSubstrateComponentsResult.ReadFailed(reason) =>
+      findUnavailableComponents(substrate) match
+        case FindUnavailableComponentsResult.ReadFailed(reason) =>
           CreatePlantResult.CatalogReadFailed(reason).tap(_ => log.error("create plant", reason))
-        case GetSubstrateComponentsResult.Read(components) =>
-          if ActiveCatalogReferences.findMissingComponents(substrate, components).nonEmpty then CreatePlantResult.UnknownComponent
+        case FindUnavailableComponentsResult.Checked(unavailable) =>
+          if unavailable.nonEmpty then CreatePlantResult.UnknownComponent
           else persistNewPlant(PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active))
+
+    private def findUnavailableComponents(substrate: Substrate) =
+      substrateCatalog.findUnavailableComponents(substrate.parts.iterator.map(_.componentId).toSet)
 
     private def persistNewPlant(details: PlantDetails) =
       val plant = Plant(PlantId(idGen.nextId().toString), details, clock.now())
@@ -234,11 +237,11 @@ object PlantManager:
         case GetPlantResult.Read(found)                                                  => found.focus(_.details).modify(revise).asRight
 
     private def rejectUnknownSubstrate(substrate: Substrate) =
-      substrateStore.getSubstrateComponents match
-        case GetSubstrateComponentsResult.ReadFailed(reason) =>
+      findUnavailableComponents(substrate) match
+        case FindUnavailableComponentsResult.ReadFailed(reason) =>
           EditPlantResult.CatalogReadFailed(reason).asLeft.tap(_ => log.error("edit plant", reason))
-        case GetSubstrateComponentsResult.Read(components) =>
-          Either.cond(ActiveCatalogReferences.findMissingComponents(substrate, components).isEmpty, right = (), EditPlantResult.UnknownComponent)
+        case FindUnavailableComponentsResult.Checked(unavailable) =>
+          Either.cond(unavailable.isEmpty, right = (), EditPlantResult.UnknownComponent)
 
     private def persistEdit(plant: Plant): Either[EditPlantResult, Plant] =
       store.updatePlant(plant) match

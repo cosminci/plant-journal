@@ -1,7 +1,7 @@
 package gardening.usecases
 
 import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
-import gardening.usecases.PesticideCatalog.ChangePesticideResult
+import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.ports.{PesticideStore, PesticideCatalogMetricsApi}
@@ -98,6 +98,23 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val _ = catalog.getPesticides
 
     assertEquals(refs.displayNameWrites.get(), Vector.empty)
+
+  test("should report unknown and archived selected pesticides as unavailable without publishing display names"):
+    val refs       = Refs()
+    val archivedId = PesticideId(buildUuid(33))
+    val unknownId  = PesticideId(buildUuid(34))
+    val catalog    = buildCatalog(refs, readResult = GetPesticidesResult.Read(Vector(pesticide, archived.copy(id = archivedId))))
+
+    val result = catalog.findUnavailablePesticides(Set(pesticideId, archivedId, unknownId))
+
+    assertEquals(result, FindUnavailablePesticidesResult.Checked(Set(archivedId, unknownId)))
+    assertEquals(refs.displayNameWrites.get(), Vector.empty)
+
+  test("should preserve a catalog read failure when finding unavailable pesticides"):
+    val failure = RuntimeException("storage unavailable")
+    val catalog = buildCatalog(readResult = GetPesticidesResult.ReadFailed(failure))
+
+    assertEquals(catalog.findUnavailablePesticides(Set(pesticideId)), FindUnavailablePesticidesResult.ReadFailed(failure))
 
   private case class Refs(
       added: AtomicReference[Vector[Pesticide]] = AtomicReference(Vector.empty),

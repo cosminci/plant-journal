@@ -2,13 +2,14 @@ package gardening.usecases
 
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
-import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
+import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
 import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
+import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.data.NonEmptyList
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, SubstrateStore, PlantStore, PlantManagerMetricsApi}
+import gardening.ports.{DormancyStore, PlantStore, PlantManagerMetricsApi}
 import gardening.capabilities.{IdGenerator, ExclusiveLock, TestImplicits}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.autoRefine
@@ -22,10 +23,8 @@ import scala.util.chaining.scalaUtilChainingOps
 
 class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
-  private val perliteId  = SubstrateComponentId(buildUuid(3))
-  private val pineBarkId = SubstrateComponentId(buildUuid(4))
-  private val sand3to5Id = SubstrateComponentId(buildUuid(5))
-  private val lecaId     = SubstrateComponentId(buildUuid(7))
+  private val perliteId = SubstrateComponentId(buildUuid(3))
+  private val lecaId    = SubstrateComponentId(buildUuid(7))
 
   private val substrate = Substrate
     .of(List(SubstratePart(perliteId, share = 100)))
@@ -39,9 +38,6 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     status = PlantStatus.Active
   )
   private val plant = Plant(id = PlantId(buildUuid(1).toString), details = plantDetails, registeredAt = Instant.EPOCH)
-
-  private val seededComponents = Vector(perliteId, pineBarkId, sand3to5Id, lecaId)
-    .map(id => SubstrateComponent(id, SubstrateComponentData(SubstrateComponentName(id.value.toString), none), SubstrateComponentStatus.Active))
 
   test("should create an active plant with initial substrate independently of operations"):
     val refs    = Refs()
@@ -60,11 +56,11 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
     val missing = buildManager(
       missingRefs,
-      componentReadResult = GetSubstrateComponentsResult.Read(Vector.empty)
+      unavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set(perliteId))
     ).createPlant(plant.details.species, none, plant.details.location, substrate)
     val readFailed = buildManager(
       readFailedRefs,
-      componentReadResult = GetSubstrateComponentsResult.ReadFailed(failure)
+      unavailableComponentsResult = FindUnavailableComponentsResult.ReadFailed(failure)
     ).createPlant(plant.details.species, none, plant.details.location, substrate)
     val writeFailed =
       buildManager(addPlantResult = AddPlantResult.AddFailed(failure)).createPlant(plant.details.species, none, plant.details.location, substrate)
@@ -72,6 +68,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(missing, CreatePlantResult.UnknownComponent)
     assertEquals(readFailed, CreatePlantResult.CatalogReadFailed(failure))
     assertEquals(writeFailed, CreatePlantResult.CreateFailed(failure))
+    assertEquals(missingRefs.checkedComponents.get(), Vector(Set(perliteId)))
     assertEquals(missingRefs.createdPlants.get(), Vector.empty)
     assertEquals(readFailedRefs.createdPlants.get(), Vector.empty)
 
@@ -129,10 +126,11 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val archivedPlant = plant.copy(details = plant.details.copy(status = PlantStatus.Archived))
     val refs          = Refs()
 
-    val result = buildManager(refs, componentReadResult = GetSubstrateComponentsResult.ReadFailed(RuntimeException("catalog unavailable")))
+    val result = buildManager(refs, unavailableComponentsResult = FindUnavailableComponentsResult.ReadFailed(RuntimeException("catalog unavailable")))
       .archivePlant(plant.id)
 
     assertEquals(result, ArchivePlantResult.Archived)
+    assertEquals(refs.checkedComponents.get(), Vector.empty)
     assertEquals(refs.updatedPlants.get(), Vector(archivedPlant))
     assertEquals(refs.attentionRefreshes.get(), Vector(Vector(archivedPlant)))
 
@@ -189,7 +187,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val archivedWithUnknownComponentResult = buildManager(
       refs,
       getPlantResult = GetPlantResult.Read(archivedPlant),
-      componentReadResult = GetSubstrateComponentsResult.Read(Vector.empty)
+      unavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set(perliteId))
     ).editPlant(plant.id, details.species, details.maybeNickname, details.location, details.substrate)
     val missingResult = buildManager(refs, getPlantResult = GetPlantResult.RecordMissing)
       .editPlant(plant.id, details.species, details.maybeNickname, details.location, details.substrate)
@@ -210,13 +208,14 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val failure      = RuntimeException("unavailable")
     val refs         = Refs()
 
-    val unknownResult = buildManager(refs, componentReadResult = GetSubstrateComponentsResult.Read(Vector.empty))
+    val unknownResult = buildManager(refs, unavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set(lecaId)))
       .editPlant(plant.id, plant.details.species, plant.details.maybeNickname, plant.details.location, newSubstrate)
-    val readFailedResult = buildManager(refs, componentReadResult = GetSubstrateComponentsResult.ReadFailed(failure))
+    val readFailedResult = buildManager(refs, unavailableComponentsResult = FindUnavailableComponentsResult.ReadFailed(failure))
       .editPlant(plant.id, plant.details.species, plant.details.maybeNickname, plant.details.location, newSubstrate)
 
     assertEquals(unknownResult, EditPlantResult.UnknownComponent)
     assertEquals(readFailedResult, EditPlantResult.CatalogReadFailed(failure))
+    assertEquals(refs.checkedComponents.get(), Vector(Set(lecaId), Set(lecaId)))
     assertEquals(refs.updatedPlants.get(), Vector.empty)
 
   test("should reject starting dormancy for an archived plant without refreshing attention"):
@@ -386,6 +385,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val periodUpdates: AtomicReference[Vector[(PlantId, NonEmptyList[DormancyPeriod])]]      = AtomicReference(Vector.empty)
     val attentionRefreshes: AtomicReference[Vector[Vector[Plant]]]                           = AtomicReference(Vector.empty)
     val displayNameWrites: AtomicReference[Vector[(PlantStatus, Vector[(PlantId, String)])]] = AtomicReference(Vector.empty)
+    val checkedComponents: AtomicReference[Vector[Set[SubstrateComponentId]]]                = AtomicReference(Vector.empty)
 
   private def buildRecordingMetrics(refs: Refs): PlantManagerMetricsApi = new PlantManagerMetricsApi:
     def setPlantsCount(status: PlantStatus, count: Long): Unit                              = ()
@@ -401,7 +401,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       archivedCountResult: ArchivedCountResult = ArchivedCountResult.Counted(0L),
       getPlantResult: GetPlantResult = GetPlantResult.Read(plant),
       updatePlantResult: UpdatePlantResult = UpdatePlantResult.Updated,
-      componentReadResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.Read(seededComponents),
+      unavailableComponentsResult: FindUnavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set.empty),
       now: Instant = plant.registeredAt,
       dormancyReadResult: ListDormancyPeriodsResult = ListDormancyPeriodsResult.Read(Vector.empty),
       dormancyWriteResult: WriteDormancyResult = WriteDormancyResult.Written,
@@ -419,17 +419,20 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       override def getPlant(plant: PlantId): GetPlantResult     = getPlantResult
       override def updatePlant(plant: Plant): UpdatePlantResult =
         refs.updatedPlants.updateAndGet(_ :+ plant).pipe(_ => updatePlantResult)
-    val substrateStore = new SubstrateStore:
-      override def getSubstrateComponents: GetSubstrateComponentsResult                         = componentReadResult
-      override def getSubstrateComponent(id: SubstrateComponentId): GetSubstrateComponentResult =
-        fail("plants must not read a single substrate component")
-      override def addSubstrateComponent(component: SubstrateComponent): AddSubstrateComponentResult =
+    val substrateCatalog = new SubstrateCatalog:
+      override def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult =
+        refs.checkedComponents.updateAndGet(_ :+ selected).pipe(_ => unavailableComponentsResult)
+      override def getSubstrateComponents: GetSubstrateComponentsResult =
+        fail("plants must not list substrate components")
+      override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
         fail("plants must not write substrate components")
-      override def updateSubstrateComponent(component: SubstrateComponent): UpdateSubstrateComponentResult =
+      override def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult =
         fail("plants must not edit substrate components")
+      override def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult =
+        fail("plants must not archive substrate components")
       override def getSubstrateMixes: GetSubstrateMixesResult =
         fail("plants must not read substrate mixes")
-      override def saveSubstrateMix(mix: SubstrateMix): SaveSubstrateMixResult =
+      override def addSubstrateMix(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate): AddSubstrateMixResult =
         fail("plants must not write substrate mixes")
       override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
         fail("plants must not delete substrate mixes")
@@ -442,7 +445,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
         refs.periodUpdates.updateAndGet(_ :+ (plant -> updates)).pipe(_ => dormancyWriteResult)
     val refresh = () =>
       val _ = refs.attentionRefreshes.updateAndGet(_ :+ refs.updatedPlants.get())
-    PlantManager.make(using store, dormancy, substrateStore, () => buildUuid(1), () => now, lock, refresh)(
+    PlantManager.make(using store, dormancy, substrateCatalog, () => buildUuid(1), () => now, lock, refresh)(
       using
       log,
       buildRecordingMetrics(refs)

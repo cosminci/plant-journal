@@ -1,16 +1,17 @@
 package gardening.usecases
 
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult, InvalidOperationReferences}
-import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
+import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult}
 import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
-import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
+import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
 import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
+import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
+import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.ports.{PesticideStore, OperationStore, PlantStore, OperationLedgerMetricsApi}
+import gardening.ports.{OperationStore, PlantStore, OperationLedgerMetricsApi}
 import gardening.domain.plants.*
-import gardening.ports.SubstrateStore
 import gardening.capabilities.{IdGenerator, ExclusiveLock, TestImplicits}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.autoRefine
@@ -33,13 +34,11 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     def incrementSubstrateComponent(component: SubstrateComponentId): Unit = ()
     def incrementPesticide(pesticide: PesticideId): Unit                   = ()
 
-  private val date       = Instant.parse("2026-01-01T00:00:00Z")
-  private val perliteId  = SubstrateComponentId(buildUuid(3))
-  private val pineBarkId = SubstrateComponentId(buildUuid(4))
-  private val sand3to5Id = SubstrateComponentId(buildUuid(5))
-  private val lecaId     = SubstrateComponentId(buildUuid(7))
-  private val vertabId   = PesticideId(buildUuid(13))
-  private val neemOilId  = PesticideId(buildUuid(17))
+  private val date      = Instant.parse("2026-01-01T00:00:00Z")
+  private val perliteId = SubstrateComponentId(buildUuid(3))
+  private val lecaId    = SubstrateComponentId(buildUuid(7))
+  private val vertabId  = PesticideId(buildUuid(13))
+  private val neemOilId = PesticideId(buildUuid(17))
 
   private def substrateOf(parts: SubstratePart*) = Substrate.of(parts.toList).getOrElse(fail("invalid test substrate"))
 
@@ -64,10 +63,8 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
   private val repot         = OperationDetails.Repot(substrate, maybeNote = Note("repotted").some)
   private val pesticideCare = care.copy(actions = Set(ActionType.Pesticide))
 
-  private val operation        = Operation(OperationId(buildUuid(11).toString), PlantId(buildUuid(1).toString), date, care)
-  private val firstPage        = OperationWindow(offset = 0, size = 3)
-  private val seededComponents = Vector(perliteId, pineBarkId, sand3to5Id, lecaId)
-    .map(id => SubstrateComponent(id, SubstrateComponentData(SubstrateComponentName(id.value.toString), none), SubstrateComponentStatus.Active))
+  private val operation = Operation(OperationId(buildUuid(11).toString), PlantId(buildUuid(1).toString), date, care)
+  private val firstPage = OperationWindow(offset = 0, size = 3)
 
   test("should return operation history while preserving read failures"):
     val readFailure         = RuntimeException("store down")
@@ -104,60 +101,46 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(recordedRefs.requestedDateRanges.get(), Vector(plant.id))
     assertEquals(recordedRefs.requestedOperationWindows.get(), Vector.empty)
 
-  test("should log a care operation once its referenced pesticides are all active"):
+  test("should log a care operation once the catalog finds all its pesticides available"):
     val selectedCare = pesticideCare.copy(pesticides = Set(vertabId, neemOilId))
-    val vertabData   = PesticideData(PesticideName("VERTAB"), PesticideType.Insecticide, PesticideInfo("0.8ml/L").some)
-    val neemOilData  = PesticideData(PesticideName("Neem oil"), PesticideType.Insecticide, none)
-    val pesticides   = Vector(
-      Pesticide(vertabId, vertabData, status = PesticideStatus.Active),
-      Pesticide(neemOilId, neemOilData, status = PesticideStatus.Active)
-    )
+    val refs         = Refs()
 
-    val ledger = buildLedger(pesticideReadResult = GetPesticidesResult.Read(pesticides))
+    val ledger = buildLedger(refs)
     val result = ledger.logOperation(plant.id, date, selectedCare)
     assertEquals(result, LogOperationResult.Logged(OperationId(buildUuid(1).toString)))
+    assertEquals(refs.checkedPesticides.get(), Vector(Set(vertabId, neemOilId)))
 
-  test("should reject logging a care operation that references unknown or archived pesticides, without recording it"):
-    val selectedCare       = pesticideCare.copy(pesticides = Set(vertabId, neemOilId))
-    val archivedPesticides = Vector(
-      Pesticide(vertabId, PesticideData(PesticideName("VERTAB"), PesticideType.Insecticide, none), PesticideStatus.Archived),
-      Pesticide(neemOilId, PesticideData(PesticideName("Neem oil"), PesticideType.Insecticide, none), PesticideStatus.Archived)
-    )
-    val refs = Refs()
+  test("should reject logging a care operation that references unavailable pesticides, without recording it"):
+    val selectedCare = pesticideCare.copy(pesticides = Set(vertabId, neemOilId))
+    val refs         = Refs()
+    val unavailable  = FindUnavailablePesticidesResult.Checked(Set(vertabId, neemOilId))
 
-    val unknownResult  = buildLedger(refs).logOperation(plant.id, date, selectedCare)
-    val archivedResult =
-      buildLedger(refs, pesticideReadResult = GetPesticidesResult.Read(archivedPesticides)).logOperation(plant.id, date, selectedCare)
+    val result = buildLedger(refs, unavailablePesticidesResult = unavailable).logOperation(plant.id, date, selectedCare)
 
-    val expected = LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set(vertabId, neemOilId)))
-    assertEquals(unknownResult, expected)
-    assertEquals(archivedResult, expected)
+    assertEquals(result, LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set(vertabId, neemOilId))))
     assertEquals(refs.recordedOperations.get(), Vector.empty)
 
-  test("should reject logging a repot operation that references unknown or archived substrate components, without recording it"):
-    val unknownComponents          = substrateOf(SubstratePart(perliteId, 50), SubstratePart(lecaId, 50))
-    val repotWithUnknownComponents = OperationDetails.Repot(unknownComponents, none)
-    val archivedPerlite            =
-      SubstrateComponent(perliteId, SubstrateComponentData(SubstrateComponentName(perliteId.value.toString), none), SubstrateComponentStatus.Archived)
-    val archivedComponents       = archivedPerlite +: seededComponents.drop(1)
-    val unknownComponentsResult  = GetSubstrateComponentsResult.Read(Vector.empty)
-    val archivedComponentsResult = GetSubstrateComponentsResult.Read(archivedComponents)
-    val refs                     = Refs()
+  test("should reject logging a repot operation that references unavailable substrate components, without recording it"):
+    val selectedSubstrate = substrateOf(SubstratePart(perliteId, 50), SubstratePart(lecaId, 50))
+    val unavailable       = FindUnavailableComponentsResult.Checked(Set(lecaId))
+    val refs              = Refs()
 
-    val unknownResult  = buildLedger(refs, componentReadResult = unknownComponentsResult).logOperation(plant.id, date, repotWithUnknownComponents)
-    val archivedResult = buildLedger(refs, componentReadResult = archivedComponentsResult).logOperation(plant.id, date, repot)
+    val result =
+      buildLedger(refs, unavailableComponentsResult = unavailable).logOperation(plant.id, date, OperationDetails.Repot(selectedSubstrate, none))
 
-    assertEquals(unknownResult, LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set(perliteId, lecaId))))
-    assertEquals(archivedResult, LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set(perliteId))))
+    assertEquals(result, LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set(lecaId))))
+    assertEquals(refs.checkedComponents.get(), Vector(Set(perliteId, lecaId)))
     assertEquals(refs.recordedOperations.get(), Vector.empty)
 
   test("should preserve pesticide and substrate catalog read failures when validating an operation"):
-    val readFailure  = RuntimeException("catalog unavailable")
-    val selectedCare = pesticideCare.copy(pesticides = Set(vertabId))
+    val readFailure          = RuntimeException("catalog unavailable")
+    val selectedCare         = pesticideCare.copy(pesticides = Set(vertabId))
+    val failedPesticideCheck = FindUnavailablePesticidesResult.ReadFailed(readFailure)
 
-    val careResult  = buildLedger(pesticideReadResult = GetPesticidesResult.ReadFailed(readFailure)).logOperation(plant.id, date, selectedCare)
-    val repotResult = buildLedger(componentReadResult = GetSubstrateComponentsResult.ReadFailed(readFailure)).logOperation(plant.id, date, repot)
-    val editResult  = buildLedger(pesticideReadResult = GetPesticidesResult.ReadFailed(readFailure)).editOperation(operation.id, selectedCare)
+    val careResult  = buildLedger(unavailablePesticidesResult = failedPesticideCheck).logOperation(plant.id, date, selectedCare)
+    val repotResult =
+      buildLedger(unavailableComponentsResult = FindUnavailableComponentsResult.ReadFailed(readFailure)).logOperation(plant.id, date, repot)
+    val editResult = buildLedger(unavailablePesticidesResult = failedPesticideCheck).editOperation(operation.id, selectedCare)
 
     assertEquals(careResult, LogOperationResult.LoggingFailed(readFailure))
     assertEquals(repotResult, LogOperationResult.LoggingFailed(readFailure))
@@ -167,50 +150,50 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val existing     = operation.copy(details = pesticideCare.copy(pesticides = Set(vertabId)))
     val selectedCare = pesticideCare.copy(pesticides = Set(vertabId, neemOilId))
     val refs         = Refs()
+    val unavailable  = FindUnavailablePesticidesResult.Checked(Set(neemOilId))
 
-    val result = buildLedger(refs, getOperationResult = GetOperationResult.Read(existing)).editOperation(operation.id, selectedCare)
+    val result = buildLedger(refs, getOperationResult = GetOperationResult.Read(existing), unavailablePesticidesResult = unavailable)
+      .editOperation(operation.id, selectedCare)
     assertEquals(result, EditOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set(neemOilId))))
     assertEquals(refs.updatedOperations.get(), Vector.empty)
 
   test("should allow an edit that retains an archived pesticide and adds an active pesticide"):
     val existing = operation.copy(details = pesticideCare.copy(pesticides = Set(vertabId)))
     val revised  = pesticideCare.copy(pesticides = Set(vertabId, neemOilId))
-    val catalog  = Vector(
-      Pesticide(vertabId, PesticideData(PesticideName("VERTAB"), PesticideType.Insecticide, none), PesticideStatus.Archived),
-      Pesticide(neemOilId, PesticideData(PesticideName("Neem oil"), PesticideType.Insecticide, none), PesticideStatus.Active)
-    )
-    val edited = EditOperationResult.Edited(existing.copy(details = revised))
-    val ledger = buildLedger(
-      getOperationResult = GetOperationResult.Read(existing),
-      pesticideReadResult = GetPesticidesResult.Read(catalog),
-      updateOperationResult = edited
-    )
+    val edited   = EditOperationResult.Edited(existing.copy(details = revised))
+    val refs     = Refs()
+    val ledger   = buildLedger(refs, getOperationResult = GetOperationResult.Read(existing), updateOperationResult = edited)
 
     val result = ledger.editOperation(existing.id, revised)
 
     assertEquals(result, edited)
+    assertEquals(refs.checkedPesticides.get(), Vector(Set(neemOilId)))
 
   test("should allow a repot edit retaining an archived component without reading the catalog"):
     val existing = operation.copy(details = repot)
     val revised  = repot.copy(maybeNote = Note("Corrected note").some)
     val edited   = EditOperationResult.Edited(existing.copy(details = revised))
-    val offline  = GetSubstrateComponentsResult.ReadFailed(RuntimeException("catalog unavailable"))
-    val ledger   = buildLedger(getOperationResult = GetOperationResult.Read(existing), componentReadResult = offline, updateOperationResult = edited)
+    val offline  = FindUnavailableComponentsResult.ReadFailed(RuntimeException("catalog unavailable"))
+    val refs     = Refs()
+    val ledger   =
+      buildLedger(refs, getOperationResult = GetOperationResult.Read(existing), unavailableComponentsResult = offline, updateOperationResult = edited)
 
     val result = ledger.editOperation(existing.id, revised)
 
     assertEquals(result, edited)
+    assertEquals(refs.checkedComponents.get(), Vector.empty)
 
   test("should reject adding an unavailable component to a repot without rejecting the retained component"):
-    val existing = operation.copy(details = repot)
-    val revised  = repot.copy(substrate = substrateOf(SubstratePart(perliteId, 50), SubstratePart(lecaId, 50)))
-    val refs     = Refs()
-    val ledger   =
-      buildLedger(refs, getOperationResult = GetOperationResult.Read(existing), componentReadResult = GetSubstrateComponentsResult.Read(Vector.empty))
+    val existing    = operation.copy(details = repot)
+    val revised     = repot.copy(substrate = substrateOf(SubstratePart(perliteId, 50), SubstratePart(lecaId, 50)))
+    val unavailable = FindUnavailableComponentsResult.Checked(Set(lecaId))
+    val refs        = Refs()
+    val ledger      = buildLedger(refs, getOperationResult = GetOperationResult.Read(existing), unavailableComponentsResult = unavailable)
 
     val result = ledger.editOperation(existing.id, revised)
 
     assertEquals(result, EditOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set(lecaId))))
+    assertEquals(refs.checkedComponents.get(), Vector(Set(lecaId)))
     assertEquals(refs.updatedOperations.get(), Vector.empty)
 
   List(
@@ -446,6 +429,8 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val updatedOperations: AtomicReference[Vector[(OperationId, OperationDetails)]]    = AtomicReference(Vector.empty)
     val updatedSubstrates: AtomicReference[Vector[Option[Substrate]]]                  = AtomicReference(Vector.empty)
     val removedOperations: AtomicReference[Vector[OperationId]]                        = AtomicReference(Vector.empty)
+    val checkedComponents: AtomicReference[Vector[Set[SubstrateComponentId]]]          = AtomicReference(Vector.empty)
+    val checkedPesticides: AtomicReference[Vector[Set[PesticideId]]]                   = AtomicReference(Vector.empty)
 
   private def buildLedger(
       refs: Refs = Refs(),
@@ -457,8 +442,8 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       addOperationResult: AddOperationResult = AddOperationResult.Logged(OperationId(buildUuid(1).toString)),
       updateOperationResult: EditOperationResult = EditOperationResult.Edited(operation),
       removeOperationResult: RemoveOperationResult = RemoveOperationResult.Removed,
-      componentReadResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.Read(seededComponents),
-      pesticideReadResult: GetPesticidesResult = GetPesticidesResult.Read(Vector.empty),
+      unavailableComponentsResult: FindUnavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set.empty),
+      unavailablePesticidesResult: FindUnavailablePesticidesResult = FindUnavailablePesticidesResult.Checked(Set.empty),
       nextId: () => UUID = () => buildUuid(1)
   ) =
     val plantStore = new PlantStore:
@@ -482,25 +467,30 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
         refs.updatedOperations.updateAndGet(_ :+ (operation -> details)).pipe(_ => updateOperationResult)
       override def removeOperation(operation: OperationId): RemoveOperationResult =
         refs.removedOperations.updateAndGet(_ :+ operation).pipe(_ => removeOperationResult)
-    val substrateStore = new SubstrateStore:
-      override def getSubstrateComponents: GetSubstrateComponentsResult                         = componentReadResult
-      override def getSubstrateComponent(id: SubstrateComponentId): GetSubstrateComponentResult =
-        fail("operations must not read a single substrate component")
-      override def addSubstrateComponent(component: SubstrateComponent): AddSubstrateComponentResult =
+    val substrateCatalog = new SubstrateCatalog:
+      override def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult =
+        refs.checkedComponents.updateAndGet(_ :+ selected).pipe(_ => unavailableComponentsResult)
+      override def getSubstrateComponents: GetSubstrateComponentsResult =
+        fail("operations must not list substrate components")
+      override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
         fail("operations must not write substrate components")
-      override def updateSubstrateComponent(component: SubstrateComponent): UpdateSubstrateComponentResult =
+      override def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult =
         fail("operations must not edit substrate components")
+      override def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult =
+        fail("operations must not archive substrate components")
       override def getSubstrateMixes: GetSubstrateMixesResult =
         fail("operations must not read substrate mixes")
-      override def saveSubstrateMix(mix: SubstrateMix): SaveSubstrateMixResult =
+      override def addSubstrateMix(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate): AddSubstrateMixResult =
         fail("operations must not write substrate mixes")
       override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
         fail("operations must not delete substrate mixes")
-    val pesticideStore = new PesticideStore:
-      override def getPesticides: GetPesticidesResult                     = pesticideReadResult
-      override def getPesticide(id: PesticideId): GetPesticideResult      = fail("operations must not read a single pesticide")
-      override def addPesticide(pesticide: Pesticide): AddPesticideResult =
-        fail("operations must not write pesticides")
-      override def updatePesticide(pesticide: Pesticide): UpdatePesticideResult =
-        fail("operations must not update pesticides")
-    OperationLedger.make(using store, plantStore, substrateStore, pesticideStore, () => nextId(), ExclusiveLock.make())
+    val pesticideCatalog = new PesticideCatalog:
+      override def findUnavailablePesticides(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
+        refs.checkedPesticides.updateAndGet(_ :+ selected).pipe(_ => unavailablePesticidesResult)
+      override def getPesticides: GetPesticidesResult                                         = fail("operations must not list pesticides")
+      override def addPesticide(data: PesticideData): AddPesticideResult                      = fail("operations must not write pesticides")
+      override def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult =
+        fail("operations must not edit pesticides")
+      override def archivePesticide(id: PesticideId): ChangePesticideResult =
+        fail("operations must not archive pesticides")
+    OperationLedger.make(using store, plantStore, substrateCatalog, pesticideCatalog, () => nextId(), ExclusiveLock.make())

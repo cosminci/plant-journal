@@ -2,16 +2,16 @@ package gardening.usecases
 
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult}
 import gardening.ports.OperationStore.{InvalidOperationReferences, EditOperationResult}
-import gardening.ports.PesticideStore.GetPesticidesResult
 import gardening.ports.PlantStore.GetPlantResult
-import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
+import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
+import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 import OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.ports.{OperationStore, PlantStore, SubstrateStore, PesticideStore, OperationLedgerMetricsApi}
+import gardening.ports.{OperationStore, PlantStore, OperationLedgerMetricsApi}
 import gardening.capabilities.{IdGenerator, ExclusiveLock, Logger}
 import gardening.domain.plants.*
 
@@ -45,21 +45,21 @@ object OperationLedger:
   def make(using
       store: OperationStore^,
       plantStore: PlantStore^,
-      substrateStore: SubstrateStore^,
-      pesticideStore: PesticideStore^,
+      substrateCatalog: SubstrateCatalog^,
+      pesticideCatalog: PesticideCatalog^,
       idGen: IdGenerator^,
       lock: ExclusiveLock^
   )(using
       log: Logger^,
       metrics: OperationLedgerMetricsApi^
-  ): OperationLedger^{store, plantStore, substrateStore, pesticideStore, idGen, lock, log, metrics} =
+  ): OperationLedger^{store, plantStore, substrateCatalog, pesticideCatalog, idGen, lock, log, metrics} =
     new LiveOperationLedger
 
   final private class LiveOperationLedger(using
       store: OperationStore^,
       plantStore: PlantStore^,
-      substrateStore: SubstrateStore^,
-      pesticideStore: PesticideStore^,
+      substrateCatalog: SubstrateCatalog^,
+      pesticideCatalog: PesticideCatalog^,
       idGen: IdGenerator^,
       lock: ExclusiveLock^
   )(using log: Logger^, metrics: OperationLedgerMetricsApi^) extends OperationLedger:
@@ -192,27 +192,28 @@ object OperationLedger:
           val retained = maybePrevious.collect { case care: OperationDetails.Care => care.pesticides }.getOrElse(Set.empty)
           validatePesticides(op.pesticides.diff(retained))
         case op: OperationDetails.Repot =>
-          val retained = maybePrevious.collect { case repot: OperationDetails.Repot => ActiveCatalogReferences.collectComponentIds(repot.substrate) }
-            .getOrElse(Set.empty)
-          validateSubstrateComponents(ActiveCatalogReferences.collectComponentIds(op.substrate).diff(retained))
+          val retained = maybePrevious.collect { case repot: OperationDetails.Repot => componentIds(repot.substrate) }.getOrElse(Set.empty)
+          validateSubstrateComponents(componentIds(op.substrate).diff(retained))
+
+    private def componentIds(substrate: Substrate) =
+      substrate.parts.iterator.map(_.componentId).toSet
 
     private def validatePesticides(selected: Set[PesticideId]) =
       if selected.isEmpty then ().asRight
       else
-        pesticideStore.getPesticides match
-          case GetPesticidesResult.Read(pesticides) =>
-            val missing = ActiveCatalogReferences.findMissingPesticides(selected, pesticides)
-            Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(missing)))
-          case GetPesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
+        pesticideCatalog.findUnavailablePesticides(selected) match
+          case FindUnavailablePesticidesResult.Checked(unavailable) =>
+            Either.cond(unavailable.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(unavailable)))
+          case FindUnavailablePesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def validateSubstrateComponents(selected: Set[SubstrateComponentId]) =
       if selected.isEmpty then ().asRight
       else
-        substrateStore.getSubstrateComponents match
-          case GetSubstrateComponentsResult.Read(components) =>
-            val missing = ActiveCatalogReferences.findMissingComponents(selected, components)
-            Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(missing)))
-          case GetSubstrateComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
+        substrateCatalog.findUnavailableComponents(selected) match
+          case FindUnavailableComponentsResult.Checked(unavailable) =>
+            if unavailable.isEmpty then ().asRight
+            else ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(unavailable)).asLeft
+          case FindUnavailableComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def readLatestRepot(plant: PlantId) =
       store.getLatestRepot(plant) match

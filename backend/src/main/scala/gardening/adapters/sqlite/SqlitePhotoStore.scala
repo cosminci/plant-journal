@@ -46,9 +46,9 @@ object SqlitePhotoStore:
 
     override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
       try
-        val readSize = window.size + 1
-        val offset   = window.offset
-        val rows     = connect(transactor):
+        val readSize    = window.size + 1
+        val offset: Int = window.offset
+        val rows        = connect(transactor):
           sql"""select id, plant_id, captured_at from plant_photo
                 where plant_id = ${plant.value}
                 order by captured_at desc, id desc

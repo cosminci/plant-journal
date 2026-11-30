@@ -2,7 +2,7 @@ package gardening.adapters.http
 
 import gardening.TestIds.buildUuid
 import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult}
-import gardening.usecases.PesticideCatalog.ChangePesticideResult
+import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.usecases.PesticideCatalog
@@ -118,7 +118,9 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
       archiveResult: ChangePesticideResult = ChangePesticideResult.PesticideMissing
   ) =
     val catalog = new PesticideCatalog:
-      override def getPesticides: GetPesticidesResult                    = readResult
+      override def getPesticides: GetPesticidesResult                                                     = readResult
+      override def findUnavailablePesticides(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
+        fail("pesticide endpoints must not check pesticide availability")
       override def addPesticide(data: PesticideData): AddPesticideResult =
         refs.added.updateAndGet(_ :+ data).pipe(_ => addResult)
       override def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult =

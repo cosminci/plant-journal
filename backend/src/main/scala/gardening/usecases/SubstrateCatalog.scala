@@ -1,7 +1,7 @@
 package gardening.usecases
 
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
-import SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
+import SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.eq.*
 import gardening.domain.*
 import gardening.ports.{SubstrateStore, SubstrateCatalogMetricsApi}
@@ -15,6 +15,7 @@ import scala.util.chaining.scalaUtilChainingOps
 
 trait SubstrateCatalog:
   def getSubstrateComponents: GetSubstrateComponentsResult
+  def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult
   def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult
   def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult
   def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult
@@ -35,6 +36,10 @@ object SubstrateCatalog:
     case DuplicateSubstrate
     case AddFailed(reason: Throwable)
 
+  enum FindUnavailableComponentsResult:
+    case Checked(unavailable: Set[SubstrateComponentId])
+    case ReadFailed(reason: Throwable)
+
   def make(using
       store: SubstrateStore^,
       idGen: IdGenerator^
@@ -51,6 +56,13 @@ object SubstrateCatalog:
         case GetSubstrateComponentsResult.ReadFailed(reason) => log.error("get substrate components", reason)
         case GetSubstrateComponentsResult.Read(found)        =>
           metrics.setComponentDisplayNames(found.map(component => component.id -> component.data.name.value))
+
+    override def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult =
+      store.getSubstrateComponents match
+        case GetSubstrateComponentsResult.ReadFailed(reason) => FindUnavailableComponentsResult.ReadFailed(reason)
+        case GetSubstrateComponentsResult.Read(components)   =>
+          val active = components.iterator.filter(_.status === SubstrateComponentStatus.Active).map(_.id).toSet
+          FindUnavailableComponentsResult.Checked(selected.diff(active))
 
     override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
       store

@@ -65,11 +65,13 @@ object Programs:
         sleep(config.attention.recomputeInterval)
         attention.refreshAll().discard
       refreshes.foreach(identity)
-    val plants =
+    val substrateCatalog = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
+    val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
+    val plants           =
       PlantManager.make(using
         plantStore,
         dormancyStore,
-        substrateStore,
+        substrateCatalog,
         UuidIdGenerator,
         SystemClock,
         plantLock,
@@ -80,9 +82,9 @@ object Programs:
     Programs(
       plants,
       PhotoManager.make(using photoStore, contentStore, photoWriteJournal, thumbnailGenerator, UuidIdGenerator, SystemClock),
-      OperationLedger.make(using operationStore, plantStore, substrateStore, pesticideStore, UuidIdGenerator, plantLock),
+      OperationLedger.make(using operationStore, plantStore, substrateCatalog, pesticideCatalog, UuidIdGenerator, plantLock),
       attention,
-      SubstrateCatalog.make(using substrateStore, UuidIdGenerator).tap(_.getSubstrateComponents.discard),
-      PesticideCatalog.make(using pesticideStore, UuidIdGenerator).tap(_.getPesticides.discard)
+      substrateCatalog.tap(_.getSubstrateComponents.discard),
+      pesticideCatalog.tap(_.getPesticides.discard)
     )
 // $COVERAGE-ON$

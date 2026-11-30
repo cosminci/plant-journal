@@ -211,11 +211,8 @@ object OperationLedger:
       else
         substrateCatalog.findUnavailableComponents(selected) match
           case FindUnavailableComponentsResult.Checked(unavailable) =>
-            Either.cond(
-              unavailable.isEmpty,
-              right = (),
-              ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(unavailable))
-            )
+            if unavailable.isEmpty then ().asRight
+            else ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(unavailable)).asLeft
           case FindUnavailableComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def readLatestRepot(plant: PlantId) =

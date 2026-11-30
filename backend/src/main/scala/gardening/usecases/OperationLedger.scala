@@ -202,16 +202,20 @@ object OperationLedger:
       if selected.isEmpty then ().asRight
       else
         pesticideCatalog.findUnavailablePesticides(selected) match
-          case FindUnavailablePesticidesResult.Checked(missing) =>
-            Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(missing)))
+          case FindUnavailablePesticidesResult.Checked(unavailable) =>
+            Either.cond(unavailable.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(unavailable)))
           case FindUnavailablePesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def validateSubstrateComponents(selected: Set[SubstrateComponentId]) =
       if selected.isEmpty then ().asRight
       else
         substrateCatalog.findUnavailableComponents(selected) match
-          case FindUnavailableComponentsResult.Checked(missing) =>
-            Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(missing)))
+          case FindUnavailableComponentsResult.Checked(unavailable) =>
+            Either.cond(
+              unavailable.isEmpty,
+              right = (),
+              ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(unavailable))
+            )
           case FindUnavailableComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def readLatestRepot(plant: PlantId) =

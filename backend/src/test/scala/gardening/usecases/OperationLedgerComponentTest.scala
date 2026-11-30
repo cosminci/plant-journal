@@ -133,14 +133,14 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.recordedOperations.get(), Vector.empty)
 
   test("should preserve pesticide and substrate catalog read failures when validating an operation"):
-    val readFailure  = RuntimeException("catalog unavailable")
-    val selectedCare = pesticideCare.copy(pesticides = Set(vertabId))
-    val pesticides   = FindUnavailablePesticidesResult.ReadFailed(readFailure)
+    val readFailure          = RuntimeException("catalog unavailable")
+    val selectedCare         = pesticideCare.copy(pesticides = Set(vertabId))
+    val failedPesticideCheck = FindUnavailablePesticidesResult.ReadFailed(readFailure)
 
-    val careResult  = buildLedger(unavailablePesticidesResult = pesticides).logOperation(plant.id, date, selectedCare)
+    val careResult  = buildLedger(unavailablePesticidesResult = failedPesticideCheck).logOperation(plant.id, date, selectedCare)
     val repotResult =
       buildLedger(unavailableComponentsResult = FindUnavailableComponentsResult.ReadFailed(readFailure)).logOperation(plant.id, date, repot)
-    val editResult = buildLedger(unavailablePesticidesResult = pesticides).editOperation(operation.id, selectedCare)
+    val editResult = buildLedger(unavailablePesticidesResult = failedPesticideCheck).editOperation(operation.id, selectedCare)
 
     assertEquals(careResult, LogOperationResult.LoggingFailed(readFailure))
     assertEquals(repotResult, LogOperationResult.LoggingFailed(readFailure))

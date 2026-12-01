@@ -34,15 +34,19 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.updated.get(), Vector.empty)
 
   test("should edit an active pesticide's data while preserving its status"):
-    val previous = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
-    val revised  = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
-    val existing = Pesticide(PesticideId(buildUuid(32)), previous, PesticideStatus.Active)
-    val edited   = existing.copy(data = revised)
-    val refs     = Refs()
-    val catalog  = buildPesticideCatalog(refs, getResult = GetPesticideResult.Read(existing))
+    val withoutInfo = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
+    val previous    = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
+    val revised     = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("3g/L").some)
+    val cases       = List((before = withoutInfo, after = previous), (before = previous, after = previous), (before = previous, after = revised))
 
-    assertEquals(catalog.editPesticide(existing.id, revised), ChangePesticideResult.Updated(edited))
-    assertEquals(refs.updated.get(), Vector(edited))
+    cases.foreach: scenario =>
+      val existing = Pesticide(PesticideId(buildUuid(32)), scenario.before, PesticideStatus.Active)
+      val edited   = existing.copy(data = scenario.after)
+      val refs     = Refs()
+      val catalog  = buildPesticideCatalog(refs, getResult = GetPesticideResult.Read(existing))
+
+      assertEquals(catalog.editPesticide(existing.id, scenario.after), ChangePesticideResult.Updated(edited))
+      assertEquals(refs.updated.get(), Vector(edited))
 
   test("should archive an active pesticide"):
     val data     = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)

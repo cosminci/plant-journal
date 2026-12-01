@@ -44,7 +44,7 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val getOpResult = GetOperationsResult.Read(OperationPage(Vector(careOperation, repotOperation), hasNextPage = true))
 
     val server             = buildOperationApi(refs, getOperationsResult = getOpResult)
-    val operationsResponse = getOperations(server)
+    val operationsResponse = sendGetOperationsRequest(server)
 
     assertEquals(operationsResponse.code -> decodeJsonBody(operationsResponse), StatusCode.Ok -> parseJson(operationsJson))
     assertEquals(refs.requestedWindows.get(), Vector(OperationWindow(offset = 3, size = 10)))
@@ -52,16 +52,16 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
   test("should reject invalid operation windows"):
     val server = buildOperationApi()
 
-    assertEquals(get("/operations?offset=0&pageSize=3", server).code, StatusCode.BadRequest)
-    assertEquals(get("/operations?plantId=", server).code, StatusCode.BadRequest)
-    assertEquals(getOperations(server, offset = -1, pageSize = 3).code, StatusCode.BadRequest)
-    assertEquals(getOperations(server, offset = 0, pageSize = 0).code, StatusCode.BadRequest)
-    assertEquals(getOperations(server, offset = 0, pageSize = 10).code, StatusCode.Ok)
-    assertEquals(getOperations(server, offset = 0, pageSize = 11).code, StatusCode.BadRequest)
+    assertEquals(sendGetRequest(path = "/operations?offset=0&pageSize=3", server).code, StatusCode.BadRequest)
+    assertEquals(sendGetRequest(path = "/operations?plantId=", server).code, StatusCode.BadRequest)
+    assertEquals(sendGetOperationsRequest(server, offset = -1, pageSize = 3).code, StatusCode.BadRequest)
+    assertEquals(sendGetOperationsRequest(server, offset = 0, pageSize = 0).code, StatusCode.BadRequest)
+    assertEquals(sendGetOperationsRequest(server, offset = 0, pageSize = 10).code, StatusCode.Ok)
+    assertEquals(sendGetOperationsRequest(server, offset = 0, pageSize = 11).code, StatusCode.BadRequest)
 
   test("should use the recent-operation window by default"):
     val refs     = Refs()
-    val response = get(s"/operations?plantId=${plantId.value}", buildOperationApi(refs))
+    val response = sendGetRequest(path = s"/operations?plantId=${plantId.value}", buildOperationApi(refs))
 
     assertEquals(response.code, StatusCode.Ok)
     assertEquals(refs.requestedWindows.get(), Vector(OperationWindow(offset = 0, size = 3)))
@@ -71,9 +71,11 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val rangePath     = s"/operations/date-range?plantId=${plantId.value}"
     val recordedRange = OperationDateRange.fromDates(List(date, lastDate))
 
-    val recordedRefs     = Refs()
-    val recordedResponse = get(rangePath, buildOperationApi(recordedRefs, operationDateRangeResult = GetOperationDateRangeResult.Read(recordedRange)))
-    val emptyResponse    = get(rangePath, buildOperationApi())
+    val recordedRefs   = Refs()
+    val recordedServer = buildOperationApi(recordedRefs, operationDateRangeResult = GetOperationDateRangeResult.Read(recordedRange))
+
+    val recordedResponse = sendGetRequest(rangePath, recordedServer)
+    val emptyResponse    = sendGetRequest(rangePath, buildOperationApi())
 
     val recordedJson     = s"""{"kind":"recorded","first":"$date","last":"$lastDate"}"""
     val expectedRecorded = StatusCode.Ok         -> parseJson(recordedJson)
@@ -86,10 +88,12 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(recordedRefs.requestedWindows.get(), Vector.empty)
 
   test("should distinguish an unknown plant from a failed date-range read"):
-    val rangePath       = s"/operations/date-range?plantId=${plantId.value}"
-    val missingResponse = get(rangePath, buildOperationApi(operationDateRangeResult = GetOperationDateRangeResult.PlantMissing))
-    val failedResponse  =
-      get(rangePath, buildOperationApi(operationDateRangeResult = GetOperationDateRangeResult.ReadFailed(RuntimeException("secret"))))
+    val rangePath     = s"/operations/date-range?plantId=${plantId.value}"
+    val missingServer = buildOperationApi(operationDateRangeResult = GetOperationDateRangeResult.PlantMissing)
+    val failedServer  = buildOperationApi(operationDateRangeResult = GetOperationDateRangeResult.ReadFailed(RuntimeException("secret")))
+
+    val missingResponse = sendGetRequest(rangePath, missingServer)
+    val failedResponse  = sendGetRequest(rangePath, failedServer)
 
     val expectedMissing = StatusCode.NotFound            -> parseJson("""{"message":"plant not found"}""")
     val expectedFailed  = StatusCode.InternalServerError -> parseJson("""{"message":"operation dates could not be read"}""")
@@ -100,18 +104,22 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should expose invalid care actions as 422"):
     val server   = buildOperationApi(logOperationResult = LogOperationResult.InvalidReferences(InvalidOperationReferences.InvalidCareActions))
-    val response = post("/operations", loggedCareRequest, server)
+    val response = sendPostRequest(path = "/operations", loggedCareRequest, server)
     val expected = parseJson("""{"message":"pesticides require the pesticide action; noAction must be exclusive"}""")
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.UnprocessableEntity -> expected)
 
   test("should reject new operations on archived plants with a conflict"):
-    val response = post("/operations", loggedCareRequest, buildOperationApi(logOperationResult = LogOperationResult.PlantArchived))
+    val server = buildOperationApi(logOperationResult = LogOperationResult.PlantArchived)
+
+    val response = sendPostRequest(path = "/operations", loggedCareRequest, server)
 
     val expected = StatusCode.Conflict -> parseJson("""{"message":"plant already archived"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should report when logging is attempted for an unknown plant"):
-    val response = post("/operations", loggedCareRequest, buildOperationApi(logOperationResult = LogOperationResult.PlantMissing))
+    val server = buildOperationApi(logOperationResult = LogOperationResult.PlantMissing)
+
+    val response = sendPostRequest(path = "/operations", loggedCareRequest, server)
 
     val expected = StatusCode.NotFound -> parseJson("""{"message":"plant not found"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
@@ -120,8 +128,8 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val refs   = Refs()
     val server = buildOperationApi(refs, editOperationResult = EditOperationResult.Edited(repotOperation))
 
-    val logResponse  = post("/operations", loggedCareRequest, server)
-    val editResponse = put(s"/operations/${repotOperation.id.value}", repotRequest, server)
+    val logResponse  = sendPostRequest(path = "/operations", loggedCareRequest, server)
+    val editResponse = sendPutRequest(path = s"/operations/${repotOperation.id.value}", repotRequest, server)
 
     assertEquals(logResponse.code  -> decodeJsonBody(logResponse), StatusCode.Created -> parseJson("""{"id":"logged"}"""))
     assertEquals(editResponse.code -> decodeJsonBody(editResponse), StatusCode.Ok     -> parseJson(repotJson))
@@ -151,8 +159,8 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val refs   = Refs()
     val server = buildOperationApi(refs)
 
-    val responses = invalidBodies.map(body => post("/operations", body, server).code)
-    val malformed = post("/operations", malformedDate, server)
+    val responses = invalidBodies.map(body => sendPostRequest(path = "/operations", body, server).code)
+    val malformed = sendPostRequest(path = "/operations", malformedDate, server)
 
     assertEquals(responses, List.fill(invalidBodies.size)(StatusCode.BadRequest))
     assert(malformed.body.merge.contains("Invalid value for: body"))
@@ -161,32 +169,33 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
   test("should hide storage failures returned by read operations"):
     val server = buildOperationApi(getOperationsResult = GetOperationsResult.ReadFailed(RuntimeException("offline")))
 
-    val operationsResponse = getOperations(server)
+    val operationsResponse = sendGetOperationsRequest(server)
 
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"journal could not be read"}""")
     assertEquals(operationsResponse.code -> decodeJsonBody(operationsResponse), expected)
 
   test("should hide the cause when logging an operation fails"):
     val server   = buildOperationApi(logOperationResult = LogOperationResult.LoggingFailed(RuntimeException("offline")))
-    val response = post("/operations", loggedCareRequest, server)
+    val response = sendPostRequest(path = "/operations", loggedCareRequest, server)
 
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"operation could not be logged"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should report when the operation to edit does not exist"):
-    val response =
-      put(s"/operations/${repotOperation.id.value}", careRequest, buildOperationApi())
+    val response = sendPutRequest(path = s"/operations/${repotOperation.id.value}", careRequest, buildOperationApi())
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.NotFound -> parseJson("""{"message":"operation not found"}"""))
 
   test("should reject changing an operation to another type"):
     val url      = s"/operations/${repotOperation.id.value}"
-    val response = put(url, careRequest, buildOperationApi(editOperationResult = EditOperationResult.OperationTypeMismatch))
+    val response = sendPutRequest(url, careRequest, buildOperationApi(editOperationResult = EditOperationResult.OperationTypeMismatch))
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.Conflict -> parseJson("""{"message":"operation type cannot be changed"}"""))
 
   test("should hide storage failures returned when editing"):
-    val url      = s"/operations/${repotOperation.id.value}"
-    val response = put(url, careRequest, buildOperationApi(editOperationResult = EditOperationResult.EditFailed(RuntimeException("offline"))))
+    val url    = s"/operations/${repotOperation.id.value}"
+    val server = buildOperationApi(editOperationResult = EditOperationResult.EditFailed(RuntimeException("offline")))
+
+    val response = sendPutRequest(url, careRequest, server)
 
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"operation could not be edited"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
@@ -196,8 +205,8 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
       logOperationResult = LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set.empty)),
       editOperationResult = EditOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set.empty))
     )
-    val logged   = post("/operations", loggedCareRequest, server)
-    val edited   = put(s"/operations/${careOperation.id.value}", careRequest, server)
+    val logged   = sendPostRequest(path = "/operations", loggedCareRequest, server)
+    val edited   = sendPutRequest(path = s"/operations/${careOperation.id.value}", careRequest, server)
     val expected = StatusCode.UnprocessableEntity -> parseJson("""{"message":"operation references unknown or archived catalog entries"}""")
     assertEquals(logged.code -> decodeJsonBody(logged), expected)
     assertEquals(edited.code -> decodeJsonBody(edited), expected)
@@ -206,26 +215,27 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val refs   = Refs()
     val server = buildOperationApi(refs, deleteOperationResult = DeleteOperationResult.Deleted)
 
-    val response = delete(s"/operations/${careOperation.id.value}", server)
+    val response = sendDeleteRequest(path = s"/operations/${careOperation.id.value}", server)
 
     assertEquals(response.code, StatusCode.NoContent)
     assertEquals(refs.deletedOperations.get(), Vector(careOperation.id))
 
   test("should report when the operation to delete does not exist"):
-    val response = delete(s"/operations/${repotOperation.id.value}", buildOperationApi())
+    val response = sendDeleteRequest(path = s"/operations/${repotOperation.id.value}", buildOperationApi())
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.NotFound -> parseJson("""{"message":"operation not found"}"""))
 
   test("should reject deleting a plant's current latest repot with a conflict"):
-    val response =
-      delete(s"/operations/${repotOperation.id.value}", buildOperationApi(deleteOperationResult = DeleteOperationResult.CannotDeleteLatestRepot))
+    val server = buildOperationApi(deleteOperationResult = DeleteOperationResult.CannotDeleteLatestRepot)
+
+    val response = sendDeleteRequest(path = s"/operations/${repotOperation.id.value}", server)
 
     val expected = StatusCode.Conflict -> parseJson("""{"message":"cannot delete the plant's current latest repot"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should hide storage failures returned when deleting"):
     val url      = s"/operations/${repotOperation.id.value}"
-    val response = delete(url, buildOperationApi(deleteOperationResult = DeleteOperationResult.DeleteFailed(RuntimeException("offline"))))
+    val response = sendDeleteRequest(url, buildOperationApi(deleteOperationResult = DeleteOperationResult.DeleteFailed(RuntimeException("offline"))))
 
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"operation could not be deleted"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
@@ -266,19 +276,19 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
 
   private type TestServer = SttpBackend[Identity, Any]
 
-  private def getOperations(server: TestServer, offset: Int = 3, pageSize: Int = 10) =
+  private def sendGetOperationsRequest(server: TestServer, offset: Int = 3, pageSize: Int = 10) =
     basicRequest.get(uri"http://test/operations?plantId=${plantId.value}&offset=$offset&pageSize=$pageSize").send(server)
 
-  private def get(path: String, server: TestServer) =
+  private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  private def post(path: String, body: String, server: TestServer) =
+  private def sendPostRequest(path: String, body: String, server: TestServer) =
     basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  private def put(path: String, body: String, server: TestServer) =
+  private def sendPutRequest(path: String, body: String, server: TestServer) =
     basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  private def delete(path: String, server: TestServer) =
+  private def sendDeleteRequest(path: String, server: TestServer) =
     basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
 
   private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)

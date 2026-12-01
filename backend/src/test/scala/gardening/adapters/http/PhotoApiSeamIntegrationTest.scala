@@ -130,7 +130,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val pageJson  = s"""{"photos":[{"id":"$photoUuid","capturedAt":"$date"}],"hasNextPage":false}"""
     val server    = buildPhotoApi(getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
 
-    val response = get(s"/plants/${plantId.value}/photos", server)
+    val response = sendGetRequest(path = s"/plants/${plantId.value}/photos", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.Ok -> parseJson(pageJson))
 
@@ -143,7 +143,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val refs      = Refs()
     val server    = buildPhotoApi(refs, removePhotoResult = RemovePhotoResult.Removed(photo))
 
-    val response = delete(s"/photos/${photoUuid}", server)
+    val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
 
     assertEquals(response.code, StatusCode.NoContent)
     assertEquals(refs.removedIds.get(), Vector(photoId))
@@ -158,8 +158,8 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val jpegServer = buildPhotoApi(getContentResult = PhotoReadResult.Read(jpegContent))
     val pngServer  = buildPhotoApi(getContentResult = PhotoReadResult.Read(pngContent))
 
-    val jpegResponse = get(s"/photos/${photoUuid}/content", jpegServer)
-    val pngResponse  = get(s"/photos/${photoUuid}/content", pngServer)
+    val jpegResponse = sendGetRequest(path = s"/photos/${photoUuid}/content", jpegServer)
+    val pngResponse  = sendGetRequest(path = s"/photos/${photoUuid}/content", pngServer)
 
     assertEquals(jpegResponse.code, StatusCode.Ok)
     assertEquals(jpegResponse.header(HeaderNames.ContentType), "image/jpeg".some)
@@ -171,9 +171,9 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val refs          = Refs()
     val defaultServer = buildPhotoApi(refs, getContentResult = PhotoReadResult.Read(PhotoContent(ByteVector(jpegBytes), Jpeg)))
 
-    val _ = get(s"/photos/${photoUuid}/content", defaultServer)
-    val _ = get(s"/photos/${photoUuid}/content?variant=original", defaultServer)
-    val _ = get(s"/photos/${photoUuid}/content?variant=thumbnail", defaultServer)
+    val _ = sendGetRequest(path = s"/photos/${photoUuid}/content", defaultServer)
+    val _ = sendGetRequest(path = s"/photos/${photoUuid}/content?variant=original", defaultServer)
+    val _ = sendGetRequest(path = s"/photos/${photoUuid}/content?variant=thumbnail", defaultServer)
 
     assertEquals(refs.requestedVariants.get(), Vector(PhotoVariant.Original, PhotoVariant.Original, PhotoVariant.Thumbnail))
 
@@ -182,7 +182,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val refs    = Refs()
     val server  = buildPhotoApi(refs, getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
 
-    val _ = get(s"/plants/${plantId.value}/photos?offset=5&pageSize=10", server)
+    val _ = sendGetRequest(path = s"/plants/${plantId.value}/photos?offset=5&pageSize=10", server)
 
     assertEquals(refs.requestedWindows.get(), Vector(PhotoWindow(offset = 5, size = 10)))
 
@@ -190,9 +190,9 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val plantId = PlantId("p1")
     val server  = buildPhotoApi()
 
-    val invalidOffsetStatus     = get(s"/plants/${plantId.value}/photos?offset=-1", server).code
-    val zeroPageSizeStatus      = get(s"/plants/${plantId.value}/photos?pageSize=0", server).code
-    val excessivePageSizeStatus = get(s"/plants/${plantId.value}/photos?pageSize=25", server).code
+    val invalidOffsetStatus     = sendGetRequest(path = s"/plants/${plantId.value}/photos?offset=-1", server).code
+    val zeroPageSizeStatus      = sendGetRequest(path = s"/plants/${plantId.value}/photos?pageSize=0", server).code
+    val excessivePageSizeStatus = sendGetRequest(path = s"/plants/${plantId.value}/photos?pageSize=25", server).code
 
     assertEquals(invalidOffsetStatus, StatusCode.BadRequest)
     assertEquals(zeroPageSizeStatus, StatusCode.BadRequest)
@@ -202,8 +202,8 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val refs   = Refs()
     val server = buildPhotoApi(refs)
 
-    val deleteStatus  = delete("/photos/not-a-uuid", server).code
-    val contentStatus = get("/photos/not-a-uuid/content", server).code
+    val deleteStatus  = sendDeleteRequest(path = "/photos/not-a-uuid", server).code
+    val contentStatus = sendGetRequest(path = "/photos/not-a-uuid/content", server).code
 
     assertEquals(deleteStatus, StatusCode.BadRequest)
     assertEquals(contentStatus, StatusCode.BadRequest)
@@ -214,7 +214,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val photoUuid = buildUuid(21)
     val server    = buildPhotoApi()
 
-    val unrecognizedVariantStatus = get(s"/photos/${photoUuid}/content?variant=huge", server).code
+    val unrecognizedVariantStatus = sendGetRequest(path = s"/photos/${photoUuid}/content?variant=huge", server).code
 
     assertEquals(unrecognizedVariantStatus, StatusCode.BadRequest)
 
@@ -229,7 +229,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val photoUuid = buildUuid(21)
     val server    = buildPhotoApi(removePhotoResult = RemovePhotoResult.PhotoMissing)
 
-    val response = delete(s"/photos/${photoUuid}", server)
+    val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.NotFound -> parseJson("""{"message":"photo not found"}"""))
 
@@ -238,7 +238,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val server            = buildPhotoApi(removePhotoResult = RemovePhotoResult.RemoveFailed(RuntimeException("store down")))
     val removeFailureBody = parseJson("""{"message":"photo could not be removed"}""")
 
-    val response = delete(s"/photos/${photoUuid}", server)
+    val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> removeFailureBody)
 
@@ -246,7 +246,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val plantId = PlantId("p1")
     val server  = buildPhotoApi(getPhotosResult = GetPhotosResult.ReadFailed(RuntimeException("store down")))
 
-    val response = get(s"/plants/${plantId.value}/photos", server)
+    val response = sendGetRequest(path = s"/plants/${plantId.value}/photos", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> parseJson("""{"message":"photos could not be read"}"""))
 
@@ -254,7 +254,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val photoUuid = buildUuid(21)
     val server    = buildPhotoApi(getContentResult = PhotoReadResult.ContentMissing)
 
-    val response = get(s"/photos/${photoUuid}/content", server)
+    val response = sendGetRequest(path = s"/photos/${photoUuid}/content", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.NotFound -> parseJson("""{"message":"photo content not found"}"""))
 
@@ -263,7 +263,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val server          = buildPhotoApi(getContentResult = PhotoReadResult.ReadFailed(RuntimeException("store down")))
     val readFailureBody = parseJson("""{"message":"photo content could not be read"}""")
 
-    val response = get(s"/photos/${photoUuid}/content", server)
+    val response = sendGetRequest(path = s"/photos/${photoUuid}/content", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> readFailureBody)
 
@@ -308,10 +308,10 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
       .multipartBody(multipart("file", bytes).contentType(contentType), multipart("idempotencyKey", idempotencyKey))
       .send(HttpClientSyncBackend())
 
-  private def get(path: String, server: TestServer) =
+  private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  private def delete(path: String, server: TestServer) =
+  private def sendDeleteRequest(path: String, server: TestServer) =
     basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
 
   private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)

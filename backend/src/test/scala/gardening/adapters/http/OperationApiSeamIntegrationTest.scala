@@ -125,7 +125,7 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
 
     assertEquals(logResponse.code  -> decodeJsonBody(logResponse), StatusCode.Created -> parseJson("""{"id":"logged"}"""))
     assertEquals(editResponse.code -> decodeJsonBody(editResponse), StatusCode.Ok     -> parseJson(repotJson))
-    assertEquals(refs.loggedOperations.get(), Vector((plantId, date, care)))
+    assertEquals(refs.logOperationCalls.get(), Vector(LogOperationCall(plantId, date, care)))
     assertEquals(refs.editedOperations.get(), Vector(repotOperation.id -> repot))
 
   test("should reject invalid or missing operation input without logging an operation"):
@@ -156,7 +156,7 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
 
     assertEquals(responses, List.fill(invalidBodies.size)(StatusCode.BadRequest))
     assert(malformed.body.merge.contains("Invalid value for: body"))
-    assertEquals(refs.loggedOperations.get(), Vector.empty)
+    assertEquals(refs.logOperationCalls.get(), Vector.empty)
 
   test("should hide storage failures returned by read operations"):
     val server = buildOperationApi(getOperationsResult = GetOperationsResult.ReadFailed(RuntimeException("offline")))
@@ -230,10 +230,12 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"operation could not be deleted"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
 
+  private case class LogOperationCall(plantId: PlantId, date: Instant, details: OperationDetails)
+
   private case class Refs(
       requestedWindows: AtomicReference[Vector[OperationWindow]] = AtomicReference(Vector.empty),
       requestedDateRanges: AtomicReference[Vector[PlantId]] = AtomicReference(Vector.empty),
-      loggedOperations: AtomicReference[Vector[(PlantId, Instant, OperationDetails)]] = AtomicReference(Vector.empty),
+      logOperationCalls: AtomicReference[Vector[LogOperationCall]] = AtomicReference(Vector.empty),
       editedOperations: AtomicReference[Vector[(OperationId, OperationDetails)]] = AtomicReference(Vector.empty),
       deletedOperations: AtomicReference[Vector[OperationId]] = AtomicReference(Vector.empty)
   )
@@ -253,7 +255,7 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
       override def getOperationDateRange(plant: PlantId): GetOperationDateRangeResult =
         refs.requestedDateRanges.updateAndGet(_ :+ plant).pipe(_ => operationDateRangeResult)
       override def logOperation(plant: PlantId, date: Instant, details: OperationDetails): LogOperationResult =
-        refs.loggedOperations.updateAndGet(_ :+ ((plant, date, details))).pipe(_ => logOperationResult)
+        refs.logOperationCalls.updateAndGet(_ :+ LogOperationCall(plant, date, details)).pipe(_ => logOperationResult)
       override def editOperation(operation: OperationId, details: OperationDetails): EditOperationResult =
         refs.editedOperations.updateAndGet(_ :+ (operation -> details)).pipe(_ => editOperationResult)
       override def deleteOperation(operation: OperationId): DeleteOperationResult =

@@ -53,6 +53,116 @@ const renderJournal = (journal: ReturnType<typeof JournalFixtures.buildJournal>)
   ));
 
 describe("browsing the journal", () => {
+  it("should show each plant with its three most recent operations, oldest first", async () => {
+    const user = userEvent.setup();
+    const neemId = parsePesticideId("00000000-0000-4000-8001-000000000003");
+    const pesticides = new Set([neemId]);
+    const actions = new Set(["watered", "pesticide"] as const);
+    const treated = JournalFixtures.buildCareOperation({
+      id: "o4",
+      date: "2026-04-04T22:30:00Z",
+      moisture: "wet",
+      maybeNote: "Recovered",
+      actions,
+      pesticides,
+    });
+    const moderateCare = JournalFixtures.buildCareOperation({
+      id: "o2",
+      date: "2026-02-02T00:00:00Z",
+      moisture: "moderatePlus",
+      actions: new Set(),
+    });
+    const repot = JournalFixtures.buildRepotOperation("o3", "2026-03-03T00:00:00Z");
+    const pesticideCatalog = [
+      {
+        id: neemId,
+        data: {
+          name: parsePesticideName("Neem oil"),
+          type: "insecticide" as const,
+          maybeInfo: null,
+        },
+        status: "active" as const,
+      },
+    ];
+    const operationWindows: {
+      plantId: PlantId;
+      window: OperationWindow;
+    }[] = [];
+    const monsteraUnavailableAttention: AttentionSample = {
+      plant: JournalFixtures.buildMonstera().id,
+      watering: {
+        kind: "unavailable",
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
+      },
+    };
+    const ficusRedAlertAttention: AttentionSample = {
+      plant: JournalFixtures.buildFicus().id,
+      watering: {
+        kind: "redAlert",
+        sampleCount: Journal.parseNonNegativeInt(5),
+        averageInterval: parseMilliseconds("86400000"),
+        elapsed: parseMilliseconds("176400000"),
+      },
+    };
+    const browsingAttention: Journal.AttentionProjection = {
+      measuredAt: parseInstant("2026-01-01T00:00:00Z"),
+      plants: [monsteraUnavailableAttention, ficusRedAlertAttention],
+    };
+    const journal = JournalFixtures.buildJournal({
+      attentionProjection: browsingAttention,
+      getPlantsResults: [
+        { kind: "read", plants: [JournalFixtures.buildMonstera(), JournalFixtures.buildFicus()] },
+      ],
+      getOperationsByPlantId: {
+        p1: [JournalFixtures.buildOperationsReadResult([treated, repot, moderateCare], true)],
+        p2: [JournalFixtures.buildOperationsReadResult()],
+      },
+      getPesticidesResult: { kind: "read", entries: pesticideCatalog },
+      operationWindows,
+    });
+
+    renderJournal(journal);
+
+    const card = await screen.findByRole("article", { name: "Fern" });
+    expect(within(card).getByText("Ficus lyrata")).toBeInTheDocument();
+    expect(within(card).getByText("Balcony")).toBeInTheDocument();
+    const [perliteInSummary] = within(card).getAllByText("Perlite 100%");
+    expect(perliteInSummary).toBeInTheDocument();
+    expect(within(card).getByRole("list", { name: "Recent operations" })).toBeInTheDocument();
+    const renderedOperations = within(card).getAllByRole("listitem");
+    expect(renderedOperations.map((operation) => operation.textContent)).toEqual([
+      "2nd of February02.02CareMoistureModerate +ActionsNone recorded",
+      "3rd of March03.03RepotSubstratePerlite 100%",
+      "5th of April05.04CareMoistureWetActionsNeem oilWatered, PesticidePesticidesNeem oilRecovered",
+    ]);
+    const recentDate = within(card).getByText("5th of April").closest("time");
+    expect(recentDate).toHaveAttribute("datetime", "2026-04-04T22:30:00Z");
+    const plantNames = screen
+      .getAllByRole("article")
+      .map((article) => article.getAttribute("aria-label"));
+    expect(plantNames).toEqual(["Monstera deliciosa", "Fern"]);
+    expect(operationWindows).toEqual([
+      { plantId: "p2", window: { offset: 0, size: 3 } },
+      { plantId: "p1", window: { offset: 0, size: 3 } },
+    ]);
+    const emptyCard = screen.getByRole("article", { name: "Monstera deliciosa" });
+    expect(within(emptyCard).getByText("No operations yet.")).toBeInTheDocument();
+
+    await user.click(within(card).getByRole("button", { name: "Show operation history" }));
+    const history = await within(card).findByRole("table");
+    expect(operationWindows.at(-1)).toEqual({
+      plantId: "p1",
+      window: { offset: 3, size: 10 },
+    });
+    await user.click(
+      within(history).getByRole("button", {
+        name: "Edit historical care operation 1 from 05.04.2026",
+      }),
+    );
+    expect(screen.getByRole("dialog", { name: "Operation editor" })).toBeInTheDocument();
+  });
+
   it("should load the journal when the server returns a blank substrate component name", async () => {
     const catalog = [
       {
@@ -435,116 +545,6 @@ describe("browsing the journal", () => {
         { ...periods[2], endedAt: "2025-03-03" },
       ],
     });
-  });
-
-  it("should show each plant with its three most recent operations, oldest first", async () => {
-    const user = userEvent.setup();
-    const neemId = parsePesticideId("00000000-0000-4000-8001-000000000003");
-    const pesticides = new Set([neemId]);
-    const actions = new Set(["watered", "pesticide"] as const);
-    const treated = JournalFixtures.buildCareOperation({
-      id: "o4",
-      date: "2026-04-04T22:30:00Z",
-      moisture: "wet",
-      maybeNote: "Recovered",
-      actions,
-      pesticides,
-    });
-    const moderateCare = JournalFixtures.buildCareOperation({
-      id: "o2",
-      date: "2026-02-02T00:00:00Z",
-      moisture: "moderatePlus",
-      actions: new Set(),
-    });
-    const repot = JournalFixtures.buildRepotOperation("o3", "2026-03-03T00:00:00Z");
-    const pesticideCatalog = [
-      {
-        id: neemId,
-        data: {
-          name: parsePesticideName("Neem oil"),
-          type: "insecticide" as const,
-          maybeInfo: null,
-        },
-        status: "active" as const,
-      },
-    ];
-    const operationWindows: {
-      plantId: PlantId;
-      window: OperationWindow;
-    }[] = [];
-    const monsteraUnavailableAttention: AttentionSample = {
-      plant: JournalFixtures.buildMonstera().id,
-      watering: {
-        kind: "unavailable",
-        sampleCount: Journal.parseNonNegativeInt(0),
-        maybeElapsed: null,
-      },
-    };
-    const ficusRedAlertAttention: AttentionSample = {
-      plant: JournalFixtures.buildFicus().id,
-      watering: {
-        kind: "redAlert",
-        sampleCount: Journal.parseNonNegativeInt(5),
-        averageInterval: parseMilliseconds("86400000"),
-        elapsed: parseMilliseconds("176400000"),
-      },
-    };
-    const browsingAttention: Journal.AttentionProjection = {
-      measuredAt: parseInstant("2026-01-01T00:00:00Z"),
-      plants: [monsteraUnavailableAttention, ficusRedAlertAttention],
-    };
-    const journal = JournalFixtures.buildJournal({
-      attentionProjection: browsingAttention,
-      getPlantsResults: [
-        { kind: "read", plants: [JournalFixtures.buildMonstera(), JournalFixtures.buildFicus()] },
-      ],
-      getOperationsByPlantId: {
-        p1: [JournalFixtures.buildOperationsReadResult([treated, repot, moderateCare], true)],
-        p2: [JournalFixtures.buildOperationsReadResult()],
-      },
-      getPesticidesResult: { kind: "read", entries: pesticideCatalog },
-      operationWindows,
-    });
-
-    renderJournal(journal);
-
-    const card = await screen.findByRole("article", { name: "Fern" });
-    expect(within(card).getByText("Ficus lyrata")).toBeInTheDocument();
-    expect(within(card).getByText("Balcony")).toBeInTheDocument();
-    const [perliteInSummary] = within(card).getAllByText("Perlite 100%");
-    expect(perliteInSummary).toBeInTheDocument();
-    expect(within(card).getByRole("list", { name: "Recent operations" })).toBeInTheDocument();
-    const renderedOperations = within(card).getAllByRole("listitem");
-    expect(renderedOperations.map((operation) => operation.textContent)).toEqual([
-      "2nd of February02.02CareMoistureModerate +ActionsNone recorded",
-      "3rd of March03.03RepotSubstratePerlite 100%",
-      "5th of April05.04CareMoistureWetActionsNeem oilWatered, PesticidePesticidesNeem oilRecovered",
-    ]);
-    const recentDate = within(card).getByText("5th of April").closest("time");
-    expect(recentDate).toHaveAttribute("datetime", "2026-04-04T22:30:00Z");
-    const plantNames = screen
-      .getAllByRole("article")
-      .map((article) => article.getAttribute("aria-label"));
-    expect(plantNames).toEqual(["Monstera deliciosa", "Fern"]);
-    expect(operationWindows).toEqual([
-      { plantId: "p2", window: { offset: 0, size: 3 } },
-      { plantId: "p1", window: { offset: 0, size: 3 } },
-    ]);
-    const emptyCard = screen.getByRole("article", { name: "Monstera deliciosa" });
-    expect(within(emptyCard).getByText("No operations yet.")).toBeInTheDocument();
-
-    await user.click(within(card).getByRole("button", { name: "Show operation history" }));
-    const history = await within(card).findByRole("table");
-    expect(operationWindows.at(-1)).toEqual({
-      plantId: "p1",
-      window: { offset: 3, size: 10 },
-    });
-    await user.click(
-      within(history).getByRole("button", {
-        name: "Edit historical care operation 1 from 05.04.2026",
-      }),
-    );
-    expect(screen.getByRole("dialog", { name: "Operation editor" })).toBeInTheDocument();
   });
 
   it("should render backend attention in presentation order", async () => {

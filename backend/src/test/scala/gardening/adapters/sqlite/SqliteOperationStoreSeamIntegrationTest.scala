@@ -1,15 +1,15 @@
 package gardening.adapters.sqlite
 
-import gardening.TestIds.buildUuid
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult}
-import gardening.ports.PlantStore.{GetPlantResult, UpdatePlantResult}
 import cats.syntax.option.*
+import com.augustnagro.magnum.Transactor
+import gardening.TestIds.buildUuid
+import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
-import gardening.ports.{OperationStore, PlantStore}
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
-import com.augustnagro.magnum.Transactor
+import gardening.ports.OperationStore.*
+import gardening.ports.PlantStore
+import gardening.ports.PlantStore.{GetPlantResult, UpdatePlantResult}
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway
@@ -22,54 +22,104 @@ import scala.util.Using
 
 class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
 
-  private val perliteId = SubstrateComponentId(buildUuid(3))
-
-  private val date       = Instant.parse("2026-01-01T00:00:00Z")
-  private val sand3to5Id = SubstrateComponentId(buildUuid(5))
-  private val lecaId     = SubstrateComponentId(buildUuid(7))
-  private val vertabId   = PesticideId(buildUuid(13))
-  private val neemOilId  = PesticideId(buildUuid(17))
-  private val fullWindow = OperationWindow(offset = 0, size = 10)
-
-  private val perliteSubstrate    = Substrate.of(List(SubstratePart(perliteId, share = 100))).getOrElse(fail("invalid perlite substrate"))
-  private val sand3to5Substrate   = Substrate.of(List(SubstratePart(sand3to5Id, share = 100))).getOrElse(fail("invalid sand substrate"))
-  private val lecaSubstrate       = Substrate.of(List(SubstratePart(lecaId, share = 100))).getOrElse(fail("invalid LECA substrate"))
-  private val defaultPlantDetails = PlantDetails(Species("Ficus lyrata"), none, Location("Balcony"), perliteSubstrate, PlantStatus.Active)
-  private val care = OperationDetails.Care(Set(ActionType.Watered, ActionType.Fertilized), Set.empty, MoistureLevel.Wet, Note("a little dry").some)
-
   test("should round-trip a care operation without changing plant substrate"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val operation = Operation(OperationId("o1"), PlantId("p1"), date, care.copy(pesticides = Set(vertabId, neemOilId)))
+    val plantId      = PlantId("fern")
+    val component    = SubstrateComponentId(buildUuid(3))
+    val substrate    = buildSubstrate(component)
+    val plantDetails = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), substrate, PlantStatus.Active)
+    val plant        = Plant(plantId, plantDetails, registeredAt = Instant.EPOCH)
+    val care         = OperationDetails.Care(
+      actions = Set(ActionType.Watered, ActionType.Fertilized),
+      pesticides = Set(PesticideId(buildUuid(13)), PesticideId(buildUuid(17))),
+      moisture = MoistureLevel.Wet,
+      maybeNote = Note("a little dry").some
+    )
+    val operation = Operation(OperationId("care"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
+    val window    = OperationWindow(offset = 0, size = 10)
 
-      val logged     = operationStore.addOperation(operation, maybePlantSubstrate = None)
-      val storedKind = readQueryString(dataSource, "select kind from operation where id = ?", operation.id.value)
-      val page       = operationStore.getOperations(PlantId("p1"), fullWindow)
-      val plant      = plantStore.getPlant(PlantId("p1"))
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId, component = component)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+
+      val logged      = store.addOperation(operation, maybePlantSubstrate = None)
+      val storedKind  = readStoredKind(database.dataSource, operation.id)
+      val page        = store.getOperations(plantId, window)
+      val storedPlant = plantStore.getPlant(plantId)
 
       assertEquals(logged, AddOperationResult.Logged(operation.id))
       assertEquals(storedKind, "Care")
       assertEquals(page, GetOperationsResult.Read(OperationPage(Vector(operation), hasNextPage = false)))
-      assertEquals(plant, GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)))
+      assertEquals(storedPlant, GetPlantResult.Read(plant))
+
+  test("should persist a repot without changing the plant when no substrate is supplied"):
+    val plantId      = PlantId("fern")
+    val component    = SubstrateComponentId(buildUuid(3))
+    val substrate    = buildSubstrate(component)
+    val plantDetails = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), substrate, PlantStatus.Active)
+    val plant        = Plant(plantId, plantDetails, registeredAt = Instant.EPOCH)
+    val repot        = OperationDetails.Repot(buildSubstrate(SubstrateComponentId(buildUuid(5))), maybeNote = Note("new mix").some)
+    val operation    = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
+
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId, component = component)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+
+      val logged      = store.addOperation(operation, maybePlantSubstrate = None)
+      val storedKind  = readStoredKind(database.dataSource, operation.id)
+      val found       = store.getOperation(operation.id)
+      val storedPlant = plantStore.getPlant(plantId)
+
+      assertEquals(logged, AddOperationResult.Logged(operation.id))
+      assertEquals(storedKind, "Repot")
+      assertEquals(found, GetOperationResult.Read(operation))
+      assertEquals(storedPlant, GetPlantResult.Read(plant))
+
+  test("should write an operation and the supplied plant substrate"):
+    val plantId       = PlantId("fern")
+    val oldComponent  = SubstrateComponentId(buildUuid(3))
+    val substrate     = buildSubstrate(SubstrateComponentId(buildUuid(5)))
+    val repot         = OperationDetails.Repot(substrate, maybeNote = None)
+    val operation     = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
+    val plantDetails  = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), substrate, PlantStatus.Active)
+    val expectedPlant = Plant(plantId, plantDetails, registeredAt = Instant.EPOCH)
+
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId, component = oldComponent)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+
+      val logged = store.addOperation(operation, maybePlantSubstrate = substrate.some)
+      val stored = store.getOperation(operation.id)
+      val plant  = plantStore.getPlant(plantId)
+
+      assertEquals(logged, AddOperationResult.Logged(operation.id))
+      assertEquals(stored, GetOperationResult.Read(operation))
+      assertEquals(plant, GetPlantResult.Read(expectedPlant))
 
   test("should page operations by timestamp descending with an identifier tie-breaker"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val first      = Operation(OperationId("o1"), PlantId("p1"), date, care)
-      val second     = Operation(OperationId("o2"), PlantId("p1"), date.plusMillis(100), care)
-      val third      = Operation(OperationId("o3"), PlantId("p1"), date.plusNanos(100_500_000), care)
-      val fourth     = Operation(OperationId("o4"), PlantId("p1"), date.plusNanos(100_500_000), care)
-      val operations = Vector(first, second, third, fourth)
-      val logged     = operations.map(operation => operationStore.addOperation(operation, maybePlantSubstrate = None))
+    val plantId    = PlantId("fern")
+    val date       = Instant.parse("2026-01-01T00:00:00Z")
+    val care       = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val first      = Operation(OperationId("o1"), plantId, date, care)
+    val second     = Operation(OperationId("o2"), plantId, date.plusMillis(100), care)
+    val third      = Operation(OperationId("o3"), plantId, date.plusNanos(100_500_000), care)
+    val fourth     = Operation(OperationId("o4"), plantId, third.date, care)
+    val operations = Vector(first, second, third, fourth)
 
-      val firstPage  = operationStore.getOperations(PlantId("p1"), OperationWindow(offset = 0, size = 3))
-      val secondPage = operationStore.getOperations(PlantId("p1"), OperationWindow(offset = 3, size = 3))
-      val finalPage  = operationStore.getOperations(PlantId("p1"), OperationWindow(offset = 4, size = 3))
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId)
+      val store  = SqliteOperationStore.make(database.transactor)
+      val logged = operations.map(operation => store.addOperation(operation, maybePlantSubstrate = None))
+
+      val firstPage  = store.getOperations(plantId, OperationWindow(offset = 0, size = 3))
+      val secondPage = store.getOperations(plantId, OperationWindow(offset = 3, size = 3))
+      val finalPage  = store.getOperations(plantId, OperationWindow(offset = 4, size = 3))
 
       val expectedFirst  = GetOperationsResult.Read(OperationPage(Vector(fourth, third, second), hasNextPage = true))
       val expectedSecond = GetOperationsResult.Read(OperationPage(Vector(first), hasNextPage = false))
@@ -80,459 +130,579 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       assertEquals(finalPage, expectedFinal)
 
   test("should report the latest repot ignoring care history, with an identifier tie-breaker"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      seedPlant(dataSource, id = "no-repots")
-      val careOp      = Operation(OperationId("o0"), PlantId("p1"), date.plusSeconds(120), care)
-      val careOnly    = Operation(OperationId("care-only"), PlantId("no-repots"), date, care)
-      val olderRepot  = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, none))
-      val tiedRepot   = Operation(OperationId("o2"), PlantId("p1"), date.plusSeconds(60), OperationDetails.Repot(lecaSubstrate, none))
-      val latestRepot = Operation(OperationId("o3"), PlantId("p1"), date.plusSeconds(60), OperationDetails.Repot(perliteSubstrate, none))
-      List(careOp, careOnly, olderRepot, tiedRepot, latestRepot).foreach: operation =>
-        operationStore.addOperation(operation, maybePlantSubstrate = None)
+    val plantId       = PlantId("fern")
+    val otherPlant    = PlantId("no-repots")
+    val date          = Instant.parse("2026-01-01T00:00:00Z")
+    val repotDate     = date.plusSeconds(60)
+    val care          = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val newerCare     = Operation(OperationId("o0"), plantId, date.plusSeconds(120), care)
+    val careOnly      = Operation(OperationId("care-only"), otherPlant, date, care)
+    val olderDetails  = OperationDetails.Repot(buildSubstrate(SubstrateComponentId(buildUuid(5))), maybeNote = None)
+    val tiedDetails   = OperationDetails.Repot(buildSubstrate(SubstrateComponentId(buildUuid(7))), maybeNote = None)
+    val latestDetails = OperationDetails.Repot(buildSubstrate(SubstrateComponentId(buildUuid(3))), maybeNote = None)
+    val olderRepot    = Operation(OperationId("o1"), plantId, date, olderDetails)
+    val tiedRepot     = Operation(OperationId("o2"), plantId, repotDate, tiedDetails)
+    val latestRepot   = Operation(OperationId("o3"), plantId, repotDate, latestDetails)
+    val operations    = List(newerCare, careOnly, olderRepot, tiedRepot, latestRepot)
 
-      val found   = operationStore.getLatestRepot(PlantId("p1"))
-      val noRepot = operationStore.getLatestRepot(PlantId("no-repots"))
-      val missing = operationStore.getLatestRepot(PlantId("no-such-plant"))
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId)
+      seedPlant(database.dataSource, otherPlant)
+      val store = SqliteOperationStore.make(database.transactor)
+      operations.foreach: operation =>
+        assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
+
+      val found   = store.getLatestRepot(plantId)
+      val noRepot = store.getLatestRepot(otherPlant)
+      val missing = store.getLatestRepot(PlantId("no-such-plant"))
 
       assertEquals(found, GetLatestRepotResult.Found(latestRepot))
       assertEquals(noRepot, GetLatestRepotResult.NotRecorded)
       assertEquals(missing, GetLatestRepotResult.NotRecorded)
 
-  test("should read earliest and latest dates across all archived operations without decoding history"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "archived")
-      seedPlant(dataSource, id = "other")
-      val archivedId     = PlantId("archived")
-      val earliest       = date.minusSeconds(60)
-      val latest         = date.plusSeconds(60)
-      val recorded       = Vector.tabulate(12)(index => Operation(OperationId(s"a-$index"), archivedId, date.plusSeconds(index.toLong), care))
-      val first          = Operation(OperationId("first"), archivedId, earliest, care)
-      val last           = Operation(OperationId("last"), archivedId, latest, care)
-      val otherOperation = Operation(OperationId("other"), PlantId("other"), date.plusSeconds(9999), care)
-      val operations     = recorded :+ first :+ last
-      val logged         = operations.map(operation => operationStore.addOperation(operation, maybePlantSubstrate = None))
-      val otherLog       = operationStore.addOperation(otherOperation, maybePlantSubstrate = None)
-      val archived       = plantStore.updatePlant(Plant(archivedId, defaultPlantDetails.copy(status = PlantStatus.Archived), java.time.Instant.EPOCH))
-      execute(dataSource, "update operation set payload = '{\"malformed\":true}' where id = ?", "a-5")
+  test("should edit a care operation without changing plant substrate"):
+    val plantId      = PlantId("fern")
+    val component    = SubstrateComponentId(buildUuid(3))
+    val substrate    = buildSubstrate(component)
+    val plantDetails = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), substrate, PlantStatus.Active)
+    val plant        = Plant(plantId, plantDetails, registeredAt = Instant.EPOCH)
+    val care         = OperationDetails.Care(
+      actions = Set(ActionType.Watered, ActionType.Fertilized),
+      pesticides = Set.empty,
+      moisture = MoistureLevel.Wet,
+      maybeNote = Note("a little dry").some
+    )
+    val operation = Operation(OperationId("care"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
+    val amended   = care.copy(moisture = MoistureLevel.Dry, maybeNote = None)
 
-      val actual  = operationStore.getOperationDateRange(archivedId)
-      val missing = operationStore.getOperationDateRange(PlantId("missing"))
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId, component = component)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+      assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
 
-      assertEquals(logged, operations.map(operation => AddOperationResult.Logged(operation.id)))
-      assertEquals(otherLog, AddOperationResult.Logged(otherOperation.id))
-      assertEquals(archived, UpdatePlantResult.Updated)
-      assertRecordedRange(actual, first = earliest, last = latest)
-      assertEquals(missing, GetOperationDateRangeResult.PlantMissing)
-
-  test("should return an empty date range for a plant without operations"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource = resource.dataSource
-      seedPlant(dataSource, id = "archived", status = PlantStatus.Archived)
-
-      val result = resource.operationStore.getOperationDateRange(PlantId("archived"))
-
-      assertEquals(result, GetOperationDateRangeResult.Read(OperationDateRange.Empty))
-
-  test("should show the same first and last date for one recorded operation"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "single")
-      val single = Operation(OperationId("single"), PlantId("single"), date, care)
-
-      val logged   = operationStore.addOperation(single, maybePlantSubstrate = None)
-      val archived =
-        plantStore.updatePlant(Plant(single.plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), Instant.EPOCH))
-      val actual = operationStore.getOperationDateRange(single.plantId)
-
-      assertEquals(logged, AddOperationResult.Logged(single.id))
-      assertEquals(archived, UpdatePlantResult.Updated)
-      assertRecordedRange(actual, first = date, last = date)
-
-  test("should order archived care dates by instant across timestamp precisions"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "archived")
-      val plantId = PlantId("archived")
-      val first   = Operation(OperationId("first"), plantId, date, care)
-      val last    = Operation(OperationId("last"), plantId, date, care)
-
-      val firstLog = operationStore.addOperation(first, maybePlantSubstrate = None)
-      val lastLog  = operationStore.addOperation(last, maybePlantSubstrate = None)
-      val archived = plantStore.updatePlant(Plant(plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), java.time.Instant.EPOCH))
-      execute(dataSource, "update operation set date = '2026-01-01T00:00:00Z' where id = ?", first.id.value)
-      execute(dataSource, "update operation set date = '2026-01-01T00:00:00.001Z' where id = ?", last.id.value)
-      val actual = operationStore.getOperationDateRange(plantId)
-
-      val earliest = Instant.parse("2026-01-01T00:00:00Z")
-      val latest   = Instant.parse("2026-01-01T00:00:00.001Z")
-      assertEquals(firstLog, AddOperationResult.Logged(first.id))
-      assertEquals(lastLog, AddOperationResult.Logged(last.id))
-      assertEquals(archived, UpdatePlantResult.Updated)
-      assertRecordedRange(actual, first = earliest, last = latest)
-
-  private def assertRecordedRange(actual: GetOperationDateRangeResult, first: Instant, last: Instant): Unit =
-    actual match
-      case GetOperationDateRangeResult.Read(OperationDateRange.Recorded(earliest, latest)) =>
-        assertEquals((earliest, latest), (first, last))
-      case other => fail(s"Expected a recorded range, got $other")
-
-  test("should report a malformed operation date instead of presenting a partial range"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      val plantId        = PlantId("malformed")
-      val first          = Operation(OperationId("first"), plantId, date.minusSeconds(60), care)
-      val middle         = Operation(OperationId("middle"), plantId, date, care)
-      val last           = Operation(OperationId("last"), plantId, date.plusSeconds(60), care)
-      val operations     = Vector(first, middle, last)
-      seedPlant(dataSource, id = plantId.value)
-
-      val logged = operations.map(operation => operationStore.addOperation(operation, maybePlantSubstrate = None))
-      execute(dataSource, "update operation set date = '2026-01-01T00:00:00BAD' where id = ?", middle.id.value)
-      val actual = operationStore.getOperationDateRange(plantId)
-
-      assertEquals(logged, operations.map(operation => AddOperationResult.Logged(operation.id)))
-      actual match
-        case GetOperationDateRangeResult.ReadFailed(reason) =>
-          assertEquals(reason.getMessage, "invalid stored operation date: 2026-01-01T00:00:00BAD")
-        case other => fail(s"expected ReadFailed, got $other")
-
-  test("should round-trip a care observation without actions"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val observation = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Care(Set.empty, Set.empty, care.moisture, none))
-
-      val logged = operationStore.addOperation(observation, maybePlantSubstrate = None)
-      val page   = operationStore.getOperations(PlantId("p1"), fullWindow)
-
-      assertEquals(logged, AddOperationResult.Logged(observation.id))
-      assertEquals(page, GetOperationsResult.Read(OperationPage(Vector(observation), hasNextPage = false)))
-
-  test("should persist a repot without changing the plant"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val operation = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, Note("new mix").some))
-
-      val logged     = operationStore.addOperation(operation, maybePlantSubstrate = None)
-      val storedKind = readQueryString(dataSource, "select kind from operation where id = ?", operation.id.value)
-      val found      = operationStore.getOperation(operation.id)
-      val plant      = plantStore.getPlant(PlantId("p1"))
-
-      assertEquals(logged, AddOperationResult.Logged(operation.id))
-      assertEquals(storedKind, "Repot")
-      assertEquals(found, GetOperationResult.Read(operation))
-      assertEquals(plant, GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)))
-
-  private val insertQuery = "insert into operation (id, plant_id, date, kind, payload, is_watering) values (?, ?, ?, ?, ?, 0)"
-  test("should reject unknown operation kinds and malformed JSON payloads"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource = resource.dataSource
-      seedPlant(dataSource, id = "p1")
-
-      val recordedAt = date.toString
-      val repotAt    = date.plusNanos(1).toString
-
-      def insertOperation(id: String, at: String, kind: String, payload: String): Unit =
-        execute(dataSource, insertQuery, id, "p1", at, kind, payload)
-
-      val unknownKind           = intercept[SQLException](insertOperation("unknown-kind", recordedAt, "Unknown", "{}"))
-      val malformedCarePayload  = intercept[SQLException](insertOperation("malformed-payload", recordedAt, "Care", "not-json"))
-      val malformedRepotPayload = intercept[SQLException](insertOperation("malformed-repot", repotAt, "Repot", "not-json"))
-
-      assert(unknownKind.getMessage.contains("CHECK constraint failed"))
-      assert(malformedCarePayload.getMessage.contains("CHECK constraint failed"))
-      assert(malformedRepotPayload.getMessage.contains("CHECK constraint failed"))
-
-  test("should return no operation for an unknown id"):
-    Using.resource(openStoreResource): resource =>
-      val operationStore = resource.operationStore
-
-      val found = operationStore.getOperation(OperationId("missing"))
-      val page  = operationStore.getOperations(PlantId("missing"), fullWindow)
-
-      assertEquals(found, GetOperationResult.RecordMissing)
-      assertEquals(page, GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)))
-
-  test("should fail when stored operation data is corrupt"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val repot = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(perliteSubstrate, none))
-      assertEquals(operationStore.addOperation(repot, maybePlantSubstrate = None), AddOperationResult.Logged(repot.id))
-      val repotPayload = s"""{"substrate":[{"component":"${perliteId.value}","share":60},{"component":"${perliteId.value}","share":60}]}"""
-      execute(dataSource, "update operation set payload = ? where id = ?", repotPayload, "o1")
-
-      val invalidRepot = "invalid stored operation payload: DecodingFailure at .substrate: DuplicateComponent"
-      operationStore.getOperations(PlantId("p1"), fullWindow) match
-        case GetOperationsResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
-        case other                                                      => fail(s"expected corrupt operation page, got $other")
-      operationStore.getOperation(repot.id) match
-        case GetOperationResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
-        case other                                                     => fail(s"expected corrupt operation, got $other")
-      operationStore.getLatestRepot(PlantId("p1")) match
-        case GetLatestRepotResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
-        case other                                                       => fail(s"expected corrupt latest repot, got $other")
-
-      val careOperation = Operation(OperationId("o2"), PlantId("p1"), date.plusNanos(1), care)
-      assertEquals(operationStore.addOperation(careOperation, maybePlantSubstrate = None), AddOperationResult.Logged(careOperation.id))
-      val carePayload = """{"actions":["Unknown"],"pesticides":[],"moisture":"Wet","note":null}"""
-      execute(dataSource, "update operation set payload = ? where id = ?", carePayload, careOperation.id.value)
-
-      operationStore.getOperation(careOperation.id) match
-        case GetOperationResult.ReadFailed(DatabaseCorruption(reason)) =>
-          assertEquals(reason.getMessage, "invalid stored operation payload: DecodingFailure at .actions[0]: invalid action: Unknown")
-        case other => fail(s"expected corrupt care operation, got $other")
-
-  test("should amend a repot without changing the plant"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val oldSubstrate = sand3to5Substrate
-      val operation    = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(oldSubstrate, none))
-      val newSubstrate = lecaSubstrate
-      val amended      = OperationDetails.Repot(newSubstrate, maybeNote = none)
-      assertEquals(operationStore.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
-
-      val edited = operationStore.updateOperation(operation.id, amended, maybePlantSubstrate = None)
-      val plant  = plantStore.getPlant(PlantId("p1"))
+      val edited      = store.updateOperation(operation.id, amended, maybePlantSubstrate = None)
+      val storedPlant = plantStore.getPlant(plantId)
 
       assertEquals(edited, EditOperationResult.Edited(operation.copy(details = amended)))
-      assertEquals(plant, GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)))
+      assertEquals(storedPlant, GetPlantResult.Read(plant))
+
+  test("should amend a repot without changing the plant when no substrate is supplied"):
+    val plantId        = PlantId("fern")
+    val component      = SubstrateComponentId(buildUuid(3))
+    val plantSubstrate = buildSubstrate(component)
+    val plantDetails   = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), plantSubstrate, PlantStatus.Active)
+    val plant          = Plant(plantId, plantDetails, registeredAt = Instant.EPOCH)
+    val oldSubstrate   = buildSubstrate(SubstrateComponentId(buildUuid(5)))
+    val newSubstrate   = buildSubstrate(SubstrateComponentId(buildUuid(7)))
+    val repot          = OperationDetails.Repot(oldSubstrate, maybeNote = None)
+    val operation      = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
+    val amended        = OperationDetails.Repot(newSubstrate, maybeNote = None)
+
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId, component = component)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+      assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
+
+      val edited      = store.updateOperation(operation.id, amended, maybePlantSubstrate = None)
+      val storedPlant = plantStore.getPlant(plantId)
+
+      assertEquals(edited, EditOperationResult.Edited(operation.copy(details = amended)))
+      assertEquals(storedPlant, GetPlantResult.Read(plant))
+
+  test("should update an operation and the supplied plant substrate"):
+    val plantId       = PlantId("fern")
+    val oldComponent  = SubstrateComponentId(buildUuid(3))
+    val oldSubstrate  = buildSubstrate(SubstrateComponentId(buildUuid(5)))
+    val newSubstrate  = buildSubstrate(SubstrateComponentId(buildUuid(7)))
+    val repot         = OperationDetails.Repot(oldSubstrate, maybeNote = None)
+    val original      = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
+    val amended       = OperationDetails.Repot(newSubstrate, maybeNote = None)
+    val plantDetails  = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), newSubstrate, PlantStatus.Active)
+    val expectedPlant = Plant(plantId, plantDetails, registeredAt = Instant.EPOCH)
+
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId, component = oldComponent)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+      assertEquals(store.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
+
+      val edited = store.updateOperation(original.id, amended, maybePlantSubstrate = newSubstrate.some)
+      val stored = store.getOperation(original.id)
+      val plant  = plantStore.getPlant(plantId)
+
+      val expected = original.copy(details = amended)
+      assertEquals(edited, EditOperationResult.Edited(expected))
+      assertEquals(stored, GetOperationResult.Read(expected))
+      assertEquals(plant, GetPlantResult.Read(expectedPlant))
 
   test("should distinguish a removed operation from one that was already absent"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val original = Operation(OperationId("o1"), PlantId("p1"), date, care)
-      assertEquals(operationStore.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
+    val plantId   = PlantId("fern")
+    val care      = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val operation = Operation(OperationId("care"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
 
-      val firstRemove  = operationStore.removeOperation(original.id)
-      val afterRemove  = operationStore.getOperation(original.id)
-      val secondRemove = operationStore.removeOperation(original.id)
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId)
+      val store = SqliteOperationStore.make(database.transactor)
+      assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
+
+      val firstRemove  = store.removeOperation(operation.id)
+      val afterRemove  = store.getOperation(operation.id)
+      val secondRemove = store.removeOperation(operation.id)
 
       assertEquals(firstRemove, RemoveOperationResult.Removed)
       assertEquals(afterRemove, GetOperationResult.RecordMissing)
       assertEquals(secondRemove, RemoveOperationResult.OperationMissing)
 
-  test("should write an operation and the supplied plant substrate"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val repot = OperationDetails.Repot(sand3to5Substrate, none)
+  test("should round-trip a care observation without actions"):
+    val plantId     = PlantId("fern")
+    val care        = OperationDetails.Care(actions = Set.empty, pesticides = Set.empty, moisture = MoistureLevel.Wet, maybeNote = None)
+    val observation = Operation(OperationId("observation"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
 
-      val result = operationStore.addOperation(Operation(OperationId("o1"), PlantId("p1"), date, repot), repot.substrate.some)
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId)
+      val store = SqliteOperationStore.make(database.transactor)
 
-      assertEquals(result, AddOperationResult.Logged(OperationId("o1")))
-      val expected = GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails.copy(substrate = sand3to5Substrate), java.time.Instant.EPOCH))
-      assertEquals(plantStore.getPlant(PlantId("p1")), expected)
+      val logged = store.addOperation(observation, maybePlantSubstrate = None)
+      val page   = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
+
+      assertEquals(logged, AddOperationResult.Logged(observation.id))
+      assertEquals(page, GetOperationsResult.Read(OperationPage(Vector(observation), hasNextPage = false)))
+
+  test("should read earliest and latest dates across all archived operations without decoding history"):
+    val plantId        = PlantId("archived")
+    val otherPlant     = PlantId("other")
+    val date           = Instant.parse("2026-01-01T00:00:00Z")
+    val earliest       = date.minusSeconds(60)
+    val latest         = date.plusSeconds(60)
+    val care           = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val recorded       = Vector.tabulate(12)(index => Operation(OperationId(s"a-$index"), plantId, date.plusSeconds(index.toLong), care))
+    val first          = Operation(OperationId("first"), plantId, earliest, care)
+    val last           = Operation(OperationId("last"), plantId, latest, care)
+    val otherOperation = Operation(OperationId("other"), otherPlant, date.plusSeconds(9999), care)
+    val operations     = recorded :+ first :+ last
+
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
+      seedPlant(source, otherPlant)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+      val logged     = operations.map(operation => store.addOperation(operation, maybePlantSubstrate = None))
+      val otherLog   = store.addOperation(otherOperation, maybePlantSubstrate = None)
+      val archived   = archivePlant(plantStore, plantId)
+      execute(source, "update operation set payload = '{\"malformed\":true}' where id = ?", "a-5")
+
+      val range   = store.getOperationDateRange(plantId)
+      val missing = store.getOperationDateRange(PlantId("missing"))
+
+      assertEquals(logged, operations.map(operation => AddOperationResult.Logged(operation.id)))
+      assertEquals(otherLog, AddOperationResult.Logged(otherOperation.id))
+      assertEquals(archived, UpdatePlantResult.Updated)
+      assertRecordedRange(range, first = earliest, last = latest)
+      assertEquals(missing, GetOperationDateRangeResult.PlantMissing)
+
+  test("should show the same first and last date for one recorded operation"):
+    val plantId   = PlantId("single")
+    val date      = Instant.parse("2026-01-01T00:00:00Z")
+    val care      = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val operation = Operation(OperationId("single"), plantId, date, care)
+
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+      val logged     = store.addOperation(operation, maybePlantSubstrate = None)
+      val archived   = archivePlant(plantStore, plantId)
+
+      val range = store.getOperationDateRange(plantId)
+
+      assertEquals(logged, AddOperationResult.Logged(operation.id))
+      assertEquals(archived, UpdatePlantResult.Updated)
+      assertRecordedRange(range, first = date, last = date)
+
+  test("should order archived care dates by instant across timestamp precisions"):
+    val plantId  = PlantId("archived")
+    val earliest = Instant.parse("2026-01-01T00:00:00Z")
+    val latest   = Instant.parse("2026-01-01T00:00:00.001Z")
+    val care     = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val first    = Operation(OperationId("first"), plantId, earliest, care)
+    val last     = Operation(OperationId("last"), plantId, earliest, care)
+
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val plantStore = SqlitePlantStore.make(database.transactor)
+      val firstLog   = store.addOperation(first, maybePlantSubstrate = None)
+      val lastLog    = store.addOperation(last, maybePlantSubstrate = None)
+      val archived   = archivePlant(plantStore, plantId)
+      execute(source, "update operation set date = '2026-01-01T00:00:00Z' where id = ?", first.id.value)
+      execute(source, "update operation set date = '2026-01-01T00:00:00.001Z' where id = ?", last.id.value)
+
+      val range = store.getOperationDateRange(plantId)
+
+      assertEquals(firstLog, AddOperationResult.Logged(first.id))
+      assertEquals(lastLog, AddOperationResult.Logged(last.id))
+      assertEquals(archived, UpdatePlantResult.Updated)
+      assertRecordedRange(range, first = earliest, last = latest)
+
+  test("should return an empty date range for a plant without operations"):
+    val plantId = PlantId("archived")
+
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId, status = PlantStatus.Archived)
+      val store = SqliteOperationStore.make(database.transactor)
+
+      val range = store.getOperationDateRange(plantId)
+
+      assertEquals(range, GetOperationDateRangeResult.Read(OperationDateRange.Empty))
+
+  test("should return no operation for an unknown id"):
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      val store = SqliteOperationStore.make(database.transactor)
+
+      val found = store.getOperation(OperationId("missing"))
+      val page  = store.getOperations(PlantId("missing"), OperationWindow(offset = 0, size = 10))
+
+      assertEquals(found, GetOperationResult.RecordMissing)
+      assertEquals(page, GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)))
+
+  test("should report a missing operation when editing an unknown id"):
+    val care = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      val store = SqliteOperationStore.make(database.transactor)
+
+      val edited = store.updateOperation(OperationId("missing"), care, maybePlantSubstrate = None)
+
+      assertEquals(edited, EditOperationResult.OperationMissing)
+
+  test("should reject an attempted change to a stored operation's kind"):
+    val plantId   = PlantId("fern")
+    val care      = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val original  = Operation(OperationId("care"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
+    val substrate = buildSubstrate(SubstrateComponentId(buildUuid(7)))
+    val repot     = OperationDetails.Repot(substrate, maybeNote = None)
+
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId)
+      val store = SqliteOperationStore.make(database.transactor)
+      assertEquals(store.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
+
+      val edited = store.updateOperation(original.id, repot, maybePlantSubstrate = substrate.some)
+      val stored = store.getOperation(original.id)
+
+      assertEquals(edited, EditOperationResult.OperationTypeMismatch)
+      assertEquals(stored, GetOperationResult.Read(original))
 
   test("should roll back an operation insert when the substrate update fails"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      rejectSubstrateUpdates(dataSource)
-      val repot     = OperationDetails.Repot(lecaSubstrate, none)
-      val operation = Operation(OperationId("o1"), PlantId("p1"), date, repot)
+    val plantId   = PlantId("fern")
+    val substrate = buildSubstrate(SubstrateComponentId(buildUuid(7)))
+    val repot     = OperationDetails.Repot(substrate, maybeNote = None)
+    val operation = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
 
-      operationStore.addOperation(operation, repot.substrate.some) match
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
+      rejectSubstrateUpdates(source)
+      val store = SqliteOperationStore.make(database.transactor)
+
+      val logged = store.addOperation(operation, maybePlantSubstrate = substrate.some)
+      val stored = store.getOperation(operation.id)
+
+      logged match
         case AddOperationResult.LoggingFailed(_) => ()
         case other                               => fail(s"expected LoggingFailed, got $other")
-      assertEquals(operationStore.getOperation(operation.id), GetOperationResult.RecordMissing)
-
-  test("should update an operation and the supplied plant substrate"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val original = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, none))
-      val amended  = OperationDetails.Repot(lecaSubstrate, none)
-      assertEquals(operationStore.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
-
-      val result = operationStore.updateOperation(original.id, amended, amended.substrate.some)
-
-      assertEquals(result, EditOperationResult.Edited(original.copy(details = amended)))
-      val updatedPlant = Plant(PlantId("p1"), defaultPlantDetails.copy(substrate = lecaSubstrate), java.time.Instant.EPOCH)
-      assertEquals(plantStore.getPlant(updatedPlant.id), GetPlantResult.Read(updatedPlant))
+      assertEquals(stored, GetOperationResult.RecordMissing)
 
   test("should roll back an operation edit when the substrate update fails"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val original = Operation(OperationId("o1"), PlantId("p1"), date, OperationDetails.Repot(sand3to5Substrate, none))
-      val amended  = OperationDetails.Repot(lecaSubstrate, none)
-      assertEquals(operationStore.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
-      rejectSubstrateUpdates(dataSource)
+    val plantId      = PlantId("fern")
+    val oldSubstrate = buildSubstrate(SubstrateComponentId(buildUuid(5)))
+    val newSubstrate = buildSubstrate(SubstrateComponentId(buildUuid(7)))
+    val repot        = OperationDetails.Repot(oldSubstrate, maybeNote = None)
+    val original     = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
+    val amended      = OperationDetails.Repot(newSubstrate, maybeNote = None)
 
-      operationStore.updateOperation(original.id, amended, amended.substrate.some) match
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
+      val store = SqliteOperationStore.make(database.transactor)
+      assertEquals(store.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
+      rejectSubstrateUpdates(source)
+
+      val edited = store.updateOperation(original.id, amended, maybePlantSubstrate = newSubstrate.some)
+      val stored = store.getOperation(original.id)
+
+      edited match
         case EditOperationResult.EditFailed(_) => ()
         case other                             => fail(s"expected EditFailed, got $other")
-      assertEquals(operationStore.getOperation(original.id), GetOperationResult.Read(original))
-
-  private def rejectSubstrateUpdates(dataSource: javax.sql.DataSource): Unit =
-    execute(dataSource, "create trigger reject_substrate before update of substrate on plant begin select raise(abort, 'rejected'); end")
-
-  test("should fail when edited operation metadata is corrupt"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val payload = """{"actions":[],"moisture":"Wet","note":null}"""
-      execute(dataSource, insertQuery, "o1", "p1", "today", "Care", payload)
-
-      operationStore.updateOperation(OperationId("o1"), care, maybePlantSubstrate = None) match
-        case EditOperationResult.EditFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, "invalid stored operation date: today")
-        case other                                                      => fail(s"expected corrupt edited care operation, got $other")
+      assertEquals(stored, GetOperationResult.Read(original))
 
   test("should report a logging failure when the referenced plant is unknown"):
-    Using.resource(openStoreResource): resource =>
-      val missing = Operation(OperationId("o1"), PlantId("no-such-plant"), date, care)
+    val care      = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val operation = Operation(OperationId("care"), PlantId("no-such-plant"), date = Instant.parse("2026-01-01T00:00:00Z"), care)
 
-      resource.operationStore.addOperation(missing, maybePlantSubstrate = None) match
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      val store = SqliteOperationStore.make(database.transactor)
+
+      val logged = store.addOperation(operation, maybePlantSubstrate = None)
+
+      logged match
         case AddOperationResult.LoggingFailed(_) => ()
         case other                               => fail(s"expected LoggingFailed, got $other")
 
-  test("should report a logging failure when the write is rejected"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val operation = Operation(OperationId("o1"), PlantId("p1"), date, care)
+  test("should report a logging failure when an operation id already exists"):
+    val plantId   = PlantId("fern")
+    val care      = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val operation = Operation(OperationId("care"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
 
-      val firstWrite     = operationStore.addOperation(operation, maybePlantSubstrate = None)
-      val duplicateWrite = operationStore.addOperation(operation, maybePlantSubstrate = None)
+    Using.resource(openDatabase): database =>
+      migrate(database.dataSource)
+      seedPlant(database.dataSource, plantId)
+      val store      = SqliteOperationStore.make(database.transactor)
+      val firstWrite = store.addOperation(operation, maybePlantSubstrate = None)
+
+      val duplicateWrite = store.addOperation(operation, maybePlantSubstrate = None)
 
       assertEquals(firstWrite, AddOperationResult.Logged(operation.id))
       duplicateWrite match
         case AddOperationResult.LoggingFailed(_) => ()
         case other                               => fail(s"expected LoggingFailed, got $other")
 
-  test("should report a missing operation when editing an unknown id"):
-    Using.resource(openStoreResource): resource =>
-      val edited = resource.operationStore.updateOperation(OperationId("nope"), care, maybePlantSubstrate = None)
-      assertEquals(edited, EditOperationResult.OperationMissing)
+  test("should reject unknown operation kinds and malformed JSON payloads"):
+    val plantId          = PlantId("fern")
+    val unknownId        = OperationId("unknown-kind")
+    val malformedCareId  = OperationId("malformed-care")
+    val malformedRepotId = OperationId("malformed-repot")
+    val date             = Instant.parse("2026-01-01T00:00:00Z")
+    val storedDate       = date.toString
+    val laterStoredDate  = date.plusNanos(1).toString
 
-  test("should reject an attempted change to a stored operation's kind"):
-    Using.resource(openStoreResource): resource =>
-      seedPlant(resource.dataSource, id = "p1")
-      val store    = resource.operationStore
-      val original = Operation(OperationId("o1"), PlantId("p1"), date, care)
-      assertEquals(store.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
-      val repot = OperationDetails.Repot(lecaSubstrate, none)
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
 
-      val edited = store.updateOperation(original.id, repot, repot.substrate.some)
+      val unknownKind =
+        intercept[SQLException](insertStoredOperation(source, unknownId, plantId, storedDate, kind = "Unknown", payload = "{}"))
+      val malformedCare =
+        intercept[SQLException](insertStoredOperation(source, malformedCareId, plantId, storedDate, kind = "Care", payload = "not-json"))
+      val malformedRepot =
+        intercept[SQLException](insertStoredOperation(source, malformedRepotId, plantId, laterStoredDate, kind = "Repot", payload = "not-json"))
 
-      assertEquals(edited, EditOperationResult.OperationTypeMismatch)
-      assertEquals(store.getOperation(original.id), GetOperationResult.Read(original))
+      assert(unknownKind.getMessage.contains("CHECK constraint failed"))
+      assert(malformedCare.getMessage.contains("CHECK constraint failed"))
+      assert(malformedRepot.getMessage.contains("CHECK constraint failed"))
 
-  test("should edit an existing care operation without changing plant substrate"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val plantStore     = resource.plantStore
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val operation = Operation(OperationId("o1"), PlantId("p1"), date, care)
-      val amended   = OperationDetails.Care(care.actions, care.pesticides, MoistureLevel.Dry, none)
-      assertEquals(operationStore.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
+  test("should fail when stored operation data is corrupt"):
+    val plantId   = PlantId("fern")
+    val date      = Instant.parse("2026-01-01T00:00:00Z")
+    val component = SubstrateComponentId(buildUuid(3))
+    val repot     = Operation(OperationId("repot"), plantId, date, OperationDetails.Repot(buildSubstrate(component), maybeNote = None))
+    val care      = OperationDetails.Care(
+      actions = Set(ActionType.Watered, ActionType.Fertilized),
+      pesticides = Set.empty,
+      moisture = MoistureLevel.Wet,
+      maybeNote = Note("a little dry").some
+    )
+    val careOperation = Operation(OperationId("care"), plantId, date.minusNanos(1), care)
+    val repotPayload  = s"""{"substrate":[{"component":"${component.value}","share":60},{"component":"${component.value}","share":60}]}"""
+    val carePayload   = """{"actions":["Unknown"],"pesticides":[],"moisture":"Wet","note":null}"""
+    val invalidRepot  = "invalid stored operation payload: DecodingFailure at .substrate: DuplicateComponent"
+    val invalidCare   = "invalid stored operation payload: DecodingFailure at .actions[0]: invalid action: Unknown"
 
-      val edited = operationStore.updateOperation(operation.id, amended, maybePlantSubstrate = None)
-      val plant  = plantStore.getPlant(PlantId("p1"))
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
+      val store = SqliteOperationStore.make(database.transactor)
+      assertEquals(store.addOperation(repot, maybePlantSubstrate = None), AddOperationResult.Logged(repot.id))
+      assertEquals(store.addOperation(careOperation, maybePlantSubstrate = None), AddOperationResult.Logged(careOperation.id))
+      execute(source, "update operation set payload = ? where id = ?", repotPayload, repot.id.value)
+      execute(source, "update operation set payload = ? where id = ?", carePayload, careOperation.id.value)
 
-      assertEquals(edited, EditOperationResult.Edited(operation.copy(details = amended)))
-      assertEquals(plant, GetPlantResult.Read(Plant(PlantId("p1"), defaultPlantDetails, java.time.Instant.EPOCH)))
+      val page        = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
+      val storedRepot = store.getOperation(repot.id)
+      val latestRepot = store.getLatestRepot(plantId)
+      val storedCare  = store.getOperation(careOperation.id)
+
+      page match
+        case GetOperationsResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
+        case other                                                      => fail(s"expected corrupt operation page, got $other")
+      storedRepot match
+        case GetOperationResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
+        case other                                                     => fail(s"expected corrupt operation, got $other")
+      latestRepot match
+        case GetLatestRepotResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
+        case other                                                       => fail(s"expected corrupt latest repot, got $other")
+      storedCare match
+        case GetOperationResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidCare)
+        case other                                                     => fail(s"expected corrupt care operation, got $other")
+
+  test("should fail when edited operation metadata is corrupt"):
+    val plantId     = PlantId("fern")
+    val operationId = OperationId("care")
+    val care        = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
+      val store   = SqliteOperationStore.make(database.transactor)
+      val payload = """{"actions":[],"moisture":"Wet","note":null}"""
+      insertStoredOperation(source, operationId, plantId, date = "today", kind = "Care", payload = payload)
+
+      val edited = store.updateOperation(operationId, care, maybePlantSubstrate = None)
+
+      edited match
+        case EditOperationResult.EditFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, "invalid stored operation date: today")
+        case other                                                      => fail(s"expected corrupt edited care operation, got $other")
+
+  test("should report a malformed operation date instead of presenting a partial range"):
+    val plantId    = PlantId("malformed")
+    val date       = Instant.parse("2026-01-01T00:00:00Z")
+    val malformed  = "2026-01-01T00:00:00BAD"
+    val care       = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val first      = Operation(OperationId("first"), plantId, date.minusSeconds(60), care)
+    val middle     = Operation(OperationId("middle"), plantId, date, care)
+    val last       = Operation(OperationId("last"), plantId, date.plusSeconds(60), care)
+    val operations = Vector(first, middle, last)
+
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
+      val store  = SqliteOperationStore.make(database.transactor)
+      val logged = operations.map(operation => store.addOperation(operation, maybePlantSubstrate = None))
+      execute(source, "update operation set date = ? where id = ?", malformed, middle.id.value)
+
+      val range = store.getOperationDateRange(plantId)
+
+      assertEquals(logged, operations.map(operation => AddOperationResult.Logged(operation.id)))
+      range match
+        case GetOperationDateRangeResult.ReadFailed(reason) =>
+          assertEquals(reason.getMessage, s"invalid stored operation date: $malformed")
+        case other => fail(s"expected ReadFailed, got $other")
 
   test("should report write failures for operations when the database is read-only"):
-    Using.resource(openStoreResource): resource =>
-      val dataSource     = resource.dataSource
-      val operationStore = resource.operationStore
-      seedPlant(dataSource, id = "p1")
-      val operation = Operation(OperationId("o1"), PlantId("p1"), date, care)
-      assertEquals(operationStore.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
-      val readOnlyStore = SqliteOperationStore.make(Transactor(dataSource, connectionConfig = makeReadOnly))
+    val plantId   = PlantId("fern")
+    val care      = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
+    val operation = Operation(OperationId("care"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
 
-      readOnlyStore.updateOperation(operation.id, care, maybePlantSubstrate = None) match
+    Using.resource(openDatabase): database =>
+      val source = database.dataSource
+      migrate(source)
+      seedPlant(source, plantId)
+      val store = SqliteOperationStore.make(database.transactor)
+      assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
+      val readOnly = SqliteOperationStore.make(Transactor(source, connectionConfig = makeReadOnly))
+
+      val edited  = readOnly.updateOperation(operation.id, care, maybePlantSubstrate = None)
+      val logged  = readOnly.addOperation(operation.copy(id = OperationId("second-care")), maybePlantSubstrate = None)
+      val removed = readOnly.removeOperation(operation.id)
+
+      edited match
         case EditOperationResult.EditFailed(_) => ()
         case other                             => fail(s"expected EditFailed, got $other")
-      readOnlyStore.addOperation(operation.copy(id = OperationId("o2")), maybePlantSubstrate = None) match
+      logged match
         case AddOperationResult.LoggingFailed(_) => ()
         case other                               => fail(s"expected LoggingFailed, got $other")
-      readOnlyStore.removeOperation(operation.id) match
+      removed match
         case RemoveOperationResult.RemoveFailed(_) => ()
         case other                                 => fail(s"expected RemoveFailed, got $other")
 
   test("should return read failures for operations when the schema is unavailable"):
-    Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
-      val operationStore = SqliteOperationStore.make(connection.transactor)
-      operationStore.getOperations(PlantId("p1"), fullWindow) match
+    val plantId = PlantId("fern")
+
+    Using.resource(openDatabase): database =>
+      val store = SqliteOperationStore.make(database.transactor)
+
+      val page        = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
+      val operation   = store.getOperation(OperationId("care"))
+      val latestRepot = store.getLatestRepot(plantId)
+      val range       = store.getOperationDateRange(plantId)
+
+      page match
         case GetOperationsResult.ReadFailed(_) => ()
         case other                             => fail(s"expected ReadFailed, got $other")
-      operationStore.getOperation(OperationId("o1")) match
+      operation match
         case GetOperationResult.ReadFailed(_) => ()
         case other                            => fail(s"expected ReadFailed, got $other")
-      operationStore.getLatestRepot(PlantId("p1")) match
+      latestRepot match
         case GetLatestRepotResult.ReadFailed(_) => ()
         case other                              => fail(s"expected ReadFailed, got $other")
-      operationStore.getOperationDateRange(PlantId("p1")) match
+      range match
         case GetOperationDateRangeResult.ReadFailed(_) => ()
         case other                                     => fail(s"expected ReadFailed, got $other")
 
-  final private case class StoreResource(
-      connection: SqliteConnection,
-      dataSource: DataSource,
-      plantStore: PlantStore,
-      operationStore: OperationStore
-  ) extends AutoCloseable:
-    override def close(): Unit = connection.close()
+  private def openDatabase =
+    Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
 
-  private def openStoreResource =
-    val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
-    val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
-    StoreResource(connection, connection.dataSource, SqlitePlantStore.make(connection.transactor), SqliteOperationStore.make(connection.transactor))
+  private def migrate(source: DataSource): Unit =
+    val _ = Flyway.configure().dataSource(source).load().migrate()
 
-  private def readQueryString(dataSource: DataSource, sql: String, parameters: String*) =
-    val connection = dataSource.getConnection()
-    try
-      val statement = connection.prepareStatement(sql)
-      try
-        parameters.zipWithIndex.foreach((parameter, index) => statement.setString(index + 1, parameter))
-        val result = statement.executeQuery()
-        try
-          assert(result.next(), s"expected query to return a row: $sql")
-          result.getString(1)
-        finally result.close()
-      finally statement.close()
-    finally connection.close()
+  private def buildSubstrate(component: SubstrateComponentId) =
+    Substrate.of(List(SubstratePart(component, share = 100))).getOrElse(fail("invalid substrate"))
 
-  private def seedPlant(source: DataSource, id: String, status: PlantStatus = PlantStatus.Active): Unit =
-    val substrate = s"""[{"component":"${perliteId.value}","share":100}]"""
+  private def seedPlant(
+      source: DataSource,
+      id: PlantId,
+      component: SubstrateComponentId = SubstrateComponentId(buildUuid(3)),
+      status: PlantStatus = PlantStatus.Active
+  ): Unit =
+    val substrate = s"""[{"component":"${component.value}","share":100}]"""
     execute(
       source,
       "insert into plant (id, species, location, status, substrate, registered_at) values (?, 'Ficus lyrata', 'Balcony', ?, ?, ?)",
-      id,
+      id.value,
       status.toString,
       substrate,
       sqliteInstant.format(Instant.EPOCH)
     )
+
+  private def archivePlant(store: PlantStore, plantId: PlantId) =
+    val substrate = buildSubstrate(SubstrateComponentId(buildUuid(3)))
+    val archived  = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), substrate, PlantStatus.Archived)
+    store.updatePlant(Plant(plantId, archived, registeredAt = Instant.EPOCH))
+
+  private def readStoredKind(source: DataSource, operation: OperationId) =
+    Using.Manager { use =>
+      val connection = use(source.getConnection())
+      val statement  = use(connection.prepareStatement("select kind from operation where id = ?"))
+      statement.setString(1, operation.value)
+      val result = use(statement.executeQuery())
+      assert(result.next(), s"expected stored operation ${operation.value}")
+      result.getString(1)
+    }.fold(reason => fail("could not read stored operation kind", reason), identity)
+
+  private def insertStoredOperation(source: DataSource, operation: OperationId, plant: PlantId, date: String, kind: String, payload: String): Unit =
+    val statement = "insert into operation (id, plant_id, date, kind, payload, is_watering) values (?, ?, ?, ?, ?, 0)"
+    execute(source, statement, operation.value, plant.value, date, kind, payload)
+
+  private def rejectSubstrateUpdates(source: DataSource): Unit =
+    execute(source, "create trigger reject_substrate before update of substrate on plant begin select raise(abort, 'rejected'); end")
+
+  private def assertRecordedRange(actual: GetOperationDateRangeResult, first: Instant, last: Instant): Unit =
+    actual match
+      case GetOperationDateRangeResult.Read(OperationDateRange.Recorded(earliest, latest)) =>
+        assertEquals(earliest, first)
+        assertEquals(latest, last)
+      case other => fail(s"expected a recorded range, got $other")

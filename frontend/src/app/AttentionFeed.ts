@@ -29,7 +29,7 @@ export const createAttentionFeed = (
     const samplesById = new Map(attentionProjection()?.plants.map((s) => [s.plant, s]));
     const dormant: GardenHistory[] = [];
     const pending: GardenHistory[] = [];
-    const known: (Journal.PlantAttention & { history: GardenHistory })[] = [];
+    const known: { watering: Journal.WateringAttention; history: GardenHistory }[] = [];
     for (const h of gardenHistories()) {
       if (findOpenDormancyPeriod(h.periods) !== undefined) {
         dormant.push(h);
@@ -37,7 +37,7 @@ export const createAttentionFeed = (
       }
       const sample = samplesById.get(h.plant.id);
       if (sample !== undefined) {
-        known.push({ plant: h.plant, watering: sample.watering, history: h });
+        known.push({ watering: sample.watering, history: h });
       } else {
         pending.push(h);
       }

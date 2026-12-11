@@ -81,27 +81,27 @@ object OperationLedger:
           LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
         case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => LogOperationResult.PlantArchived
         case _: GetPlantResult.Read                                                      =>
-          validateAndRecord(Operation(OperationId(idGen.nextId().toString), plant, date, details))
+          logAfterValidatingDetails(Operation(OperationId(idGen.nextId().toString), plant, date, details))
 
-    private def validateAndRecord(operation: Operation) =
+    private def logAfterValidatingDetails(operation: Operation) =
       validateOperationDetails(operation.details, maybePrevious = None) match
         case Left(ReferenceValidation.Unavailable(reason)) => LogOperationResult.InvalidReferences(reason)
-        case Left(ReferenceValidation.ReadFailed(reason))  => failedLog(reason)
-        case Right(_)                                      => recordAndObserve(operation)
+        case Left(ReferenceValidation.ReadFailed(reason))  => reportOperationLoggingFailure(reason)
+        case Right(_)                                      => recordWithMetrics(operation)
 
-    private def recordAndObserve(operation: Operation) =
+    private def recordWithMetrics(operation: Operation) =
       recordOperation(operation) match
         case AddOperationResult.Logged(id) =>
           log.info(s"operation logged ${operation.id.value} for plant ${operation.plantId.value}")
           recordOperationMetrics(operation.plantId, operation.details)
           LogOperationResult.Logged(id)
-        case AddOperationResult.LoggingFailed(reason) => failedLog(reason)
+        case AddOperationResult.LoggingFailed(reason) => reportOperationLoggingFailure(reason)
 
-    private def failedLog(reason: Throwable) =
+    private def reportOperationLoggingFailure(reason: Throwable) =
       LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
 
     private def recordOperation(operation: Operation) =
-      resolveSubstrateUpdate(operation, maybeLatest => maybeLatest.forall(previous => isAtLeastAsRecent(operation, previous)))
+      selectSubstrateUpdate(operation, maybeLatest => maybeLatest.forall(previous => isAtLeastAsRecent(operation, previous)))
         .fold(AddOperationResult.LoggingFailed.apply, store.addOperation(operation, _))
 
     override def editOperation(operation: OperationId, details: OperationDetails): EditOperationResult = lock.exclusively:
@@ -110,23 +110,23 @@ object OperationLedger:
         case GetOperationResult.RecordMissing      => EditOperationResult.OperationMissing
         case GetOperationResult.Read(found) if !hasSameOperationType(found.details, details) =>
           EditOperationResult.OperationTypeMismatch
-        case GetOperationResult.Read(found) => validateAndAmend(found, details)
+        case GetOperationResult.Read(found) => editAfterValidatingDetails(found, details)
 
-    private def validateAndAmend(previous: Operation, details: OperationDetails) =
+    private def editAfterValidatingDetails(previous: Operation, details: OperationDetails) =
       validateOperationDetails(details, previous.details.some) match
         case Left(ReferenceValidation.Unavailable(reason)) => EditOperationResult.InvalidReferences(reason)
         case Left(ReferenceValidation.ReadFailed(reason))  => EditOperationResult.EditFailed(reason).tap(_ => log.error("edit operation", reason))
         case Right(_)                                      =>
-          amendOperation(previous.copy(details = details)).tap:
+          persistOperationEdit(previous.copy(details = details)).tap:
             case EditOperationResult.Edited(edited)     => log.info(s"operation edited ${edited.id.value}")
             case EditOperationResult.EditFailed(reason) => log.error("edit operation", reason)
             case _                                      => ()
 
-    private def amendOperation(operation: Operation) =
-      resolveSubstrateUpdate(operation, _.exists(_.id.value === operation.id.value))
+    private def persistOperationEdit(operation: Operation) =
+      selectSubstrateUpdate(operation, _.exists(_.id.value === operation.id.value))
         .fold(EditOperationResult.EditFailed.apply, store.updateOperation(operation.id, operation.details, _))
 
-    private def resolveSubstrateUpdate(operation: Operation, shouldSync: Option[Operation] => Boolean) =
+    private def selectSubstrateUpdate(operation: Operation, shouldSync: Option[Operation] => Boolean) =
       operation.details match
         case _: OperationDetails.Care      => none[Substrate].asRight
         case repot: OperationDetails.Repot =>
@@ -141,7 +141,7 @@ object OperationLedger:
         for
           found   <- readOperation(operation)
           _       <- rejectLatestRepot(found)
-          deleted <- deleteFromStore(found.id)
+          deleted <- deleteOperationRecord(found.id)
         yield deleted.tap(_ => log.info(s"operation deleted ${found.id.value}"))
       deletionResult.merge
 
@@ -161,7 +161,7 @@ object OperationLedger:
             case Right(false) => ().asRight
             case Left(reason) => DeleteOperationResult.DeleteFailed(reason).asLeft[Unit].tap(_ => log.error("delete operation", reason))
 
-    private def deleteFromStore(operation: OperationId) =
+    private def deleteOperationRecord(operation: OperationId) =
       store.removeOperation(operation) match
         case RemoveOperationResult.Removed              => DeleteOperationResult.Deleted.asRight
         case RemoveOperationResult.OperationMissing     => DeleteOperationResult.OperationMissing.asLeft

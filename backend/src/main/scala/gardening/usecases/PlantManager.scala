@@ -108,7 +108,7 @@ object PlantManager:
         case GetPlantsResult.ReadFailed(reason) => log.error("get plants", reason)
         case GetPlantsResult.Read(found)        =>
           metrics.setPlantsCount(status, found.size.toLong)
-          metrics.setPlantsDisplayNames(status, found.map(buildPlantDisplayNameEntry))
+          metrics.setPlantsDisplayNames(status, found.map(pairPlantIdWithDisplayName))
 
     override def getArchivedCount: ArchivedCountResult =
       store.getArchivedCount.tap:
@@ -156,7 +156,7 @@ object PlantManager:
           val maybeEarliest = periods.lastOption.fold(registered.some)(_.maybeEndedAt)
           if maybeEarliest.exists(from => !today.isBefore(from)) then
             val period = DormancyPeriod(DormancyPeriodId(idGen.nextId().toString), today, maybeEndedAt = None)
-            resolveDormancyWrite(dormancy.insertPeriod(plant.id, period), periods :+ period)
+            toDormancyEditResult(dormancy.insertPeriod(plant.id, period), periods :+ period)
           else EditDormancyResult.InvalidDates
         case DormancyEdit.End =>
           periods.lastOption.filter(_.maybeEndedAt.isEmpty) match
@@ -180,7 +180,7 @@ object PlantManager:
       val changes = updates.toList.map(period => period.id -> period).toMap
       val revised = periods.map(period => changes.getOrElse(period.id, period))
       if changes.size === updates.length && hasValidDormancyDates(revised, registered, today) then
-        resolveDormancyWrite(dormancy.updatePeriods(plant.id, updates), revised)
+        toDormancyEditResult(dormancy.updatePeriods(plant.id, updates), revised)
       else EditDormancyResult.InvalidDates
 
     private def hasValidDormancyDates(periods: Vector[DormancyPeriod], registeredAt: LocalDate, now: LocalDate) =
@@ -190,11 +190,11 @@ object PlantManager:
         !period.startedAt.isAfter(now) &&
         period.maybeEndedAt.forall(end => !end.isBefore(period.startedAt) && !end.isAfter(now))
 
-    private def resolveDormancyWrite(result: WriteDormancyResult, periods: Vector[DormancyPeriod]) = result match
+    private def toDormancyEditResult(result: WriteDormancyResult, periods: Vector[DormancyPeriod]) = result match
       case WriteDormancyResult.Written             => EditDormancyResult.Edited(periods)
       case WriteDormancyResult.WriteFailed(reason) => reportDormancyEditFailure(reason)
 
-    private def buildPlantDisplayNameEntry(plant: Plant) =
+    private def pairPlantIdWithDisplayName(plant: Plant) =
       plant.id -> plant.details.maybeNickname.map(_.value).getOrElse(plant.details.species.value)
 
     override def archivePlant(plant: PlantId): ArchivePlantResult =
@@ -221,29 +221,29 @@ object PlantManager:
         : EditPlantResult = lock.exclusively:
       val editResult =
         for
-          edited <- readAndRevise(plant, _.copy(species, maybeNickname, location, substrate))
-          _      <- rejectUnknownSubstrate(edited.details.substrate)
-          saved  <- persistEdit(edited)
+          edited <- reviseActivePlantDetails(plant, _.copy(species, maybeNickname, location, substrate))
+          _      <- rejectUnavailableComponents(edited.details.substrate)
+          saved  <- persistPlantEdit(edited)
         yield saved
       editResult.fold(identity, EditPlantResult.Edited.apply).tap:
         case EditPlantResult.Edited(edited) => log.info(s"plant edited $edited")
         case _                              => ()
 
-    private def readAndRevise(plant: PlantId, revise: PlantDetails => PlantDetails): Either[EditPlantResult, Plant] =
+    private def reviseActivePlantDetails(plant: PlantId, revise: PlantDetails => PlantDetails): Either[EditPlantResult, Plant] =
       store.getPlant(plant) match
         case GetPlantResult.RecordMissing      => EditPlantResult.PlantMissing.asLeft
         case GetPlantResult.ReadFailed(reason) => EditPlantResult.EditFailed(reason).asLeft.tap(_ => log.error("edit plant", reason))
         case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => EditPlantResult.PlantArchived.asLeft
         case GetPlantResult.Read(found)                                                  => found.focus(_.details).modify(revise).asRight
 
-    private def rejectUnknownSubstrate(substrate: Substrate) =
+    private def rejectUnavailableComponents(substrate: Substrate) =
       findUnavailableComponents(substrate) match
         case FindUnavailableComponentsResult.ReadFailed(reason) =>
           EditPlantResult.CatalogReadFailed(reason).asLeft.tap(_ => log.error("edit plant", reason))
         case FindUnavailableComponentsResult.Checked(unavailable) =>
           Either.cond(unavailable.isEmpty, right = (), EditPlantResult.UnknownComponent)
 
-    private def persistEdit(plant: Plant): Either[EditPlantResult, Plant] =
+    private def persistPlantEdit(plant: Plant): Either[EditPlantResult, Plant] =
       store.updatePlant(plant) match
         case UpdatePlantResult.Updated              => plant.asRight
         case UpdatePlantResult.PlantMissing         => EditPlantResult.PlantMissing.asLeft

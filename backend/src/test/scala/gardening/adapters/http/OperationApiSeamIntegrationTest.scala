@@ -296,12 +296,12 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
       logOperationResult = LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set.empty)),
       editOperationResult = EditOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set.empty))
     )
-    val logged   = sendPostRequest(path = "/operations", loggedCareRequest, server)
-    val edited   = sendPutRequest(path = s"/operations/${operationId.value}", careRequest, server)
-    val expected = StatusCode.UnprocessableEntity -> parseJson("""{"message":"operation references unknown or archived catalog entries"}""")
+    val logResponse  = sendPostRequest(path = "/operations", loggedCareRequest, server)
+    val editResponse = sendPutRequest(path = s"/operations/${operationId.value}", careRequest, server)
+    val expected     = StatusCode.UnprocessableEntity -> parseJson("""{"message":"operation references unknown or archived catalog entries"}""")
 
-    assertEquals(logged.code -> decodeJsonBody(logged), expected)
-    assertEquals(edited.code -> decodeJsonBody(edited), expected)
+    assertEquals(logResponse.code  -> decodeJsonBody(logResponse), expected)
+    assertEquals(editResponse.code -> decodeJsonBody(editResponse), expected)
     assertEquals(refs.logOperationCalls.get(), Vector(LogOperationCall(plantId, date, care)))
     assertEquals(refs.editedOperations.get(), Vector(EditOperationCall(operationId, care)))
 

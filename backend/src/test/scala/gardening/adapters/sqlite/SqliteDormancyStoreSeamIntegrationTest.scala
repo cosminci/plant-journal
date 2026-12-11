@@ -89,9 +89,9 @@ class SqliteDormancyStoreSeamIntegrationTest extends FunSuite:
       val store = SqliteDormancyStore.make(database.transactor)
       assertEquals(store.insertPeriod(plant, period), WriteDormancyResult.Written)
 
-      val duplicate = store.insertPeriod(plant, period)
+      val duplicateInsertResult = store.insertPeriod(plant, period)
 
-      duplicate match
+      duplicateInsertResult match
         case WriteDormancyResult.WriteFailed(reason) => assert(reason.getMessage.contains("UNIQUE constraint failed: dormancy_period.id"))
         case other                                   => fail(s"expected WriteFailed, got $other")
 

@@ -27,10 +27,10 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       seedPlant(database.dataSource, plant)
       val photoStore = SqlitePhotoStore.make(database.transactor)
 
-      val added = photoStore.addPhoto(photo)
-      val page  = photoStore.getPhotos(plant, window)
+      val addResult = photoStore.addPhoto(photo)
+      val page      = photoStore.getPhotos(plant, window)
 
-      assertEquals(added, InsertPhotoResult.Added(photo))
+      assertEquals(addResult, InsertPhotoResult.Added(photo))
       assertEquals(page, GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
 
   test("should page photos by capture time descending and break ties by descending ID"):
@@ -69,10 +69,10 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val photoStore = SqlitePhotoStore.make(database.transactor)
       assertEquals(photoStore.addPhoto(photo), InsertPhotoResult.Added(photo))
 
-      val removed = photoStore.removePhoto(photo.id)
-      val page    = photoStore.getPhotos(plant, window)
+      val removeResult = photoStore.removePhoto(photo.id)
+      val page         = photoStore.getPhotos(plant, window)
 
-      assertEquals(removed, DeletePhotoResult.Removed(photo))
+      assertEquals(removeResult, DeletePhotoResult.Removed(photo))
       assertEquals(page, GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
 
   test("should return PlantMissing when adding a photo for an unknown plant"):
@@ -83,9 +83,9 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       migrate(database.dataSource)
       val photoStore = SqlitePhotoStore.make(database.transactor)
 
-      val added = photoStore.addPhoto(photo)
+      val addResult = photoStore.addPhoto(photo)
 
-      assertEquals(added, InsertPhotoResult.PlantMissing)
+      assertEquals(addResult, InsertPhotoResult.PlantMissing)
 
   test("should return PhotoMissing when removing an unknown photo"):
     val photoId = PhotoId(buildUuid(21))
@@ -94,9 +94,9 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       migrate(database.dataSource)
       val photoStore = SqlitePhotoStore.make(database.transactor)
 
-      val removed = photoStore.removePhoto(photoId)
+      val removeResult = photoStore.removePhoto(photoId)
 
-      assertEquals(removed, DeletePhotoResult.PhotoMissing)
+      assertEquals(removeResult, DeletePhotoResult.PhotoMissing)
 
   test("should return an empty photo list for an unknown plant"):
     val plant  = PlantId(buildUuid(1).toString)
@@ -125,14 +125,14 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       assertEquals(photoStore.addPhoto(photo), InsertPhotoResult.Added(photo))
       execute(source, "update plant_photo set captured_at = ? where id = ?", invalidTime, photo.id.value.toString)
 
-      val page    = photoStore.getPhotos(plant, window)
-      val removed = photoStore.removePhoto(photo.id)
+      val page         = photoStore.getPhotos(plant, window)
+      val removeResult = photoStore.removePhoto(photo.id)
 
       page match
         case GetPhotosResult.ReadFailed(DatabaseCorruption(reason)) =>
           assertEquals(reason.getMessage, expectedMessage)
         case other => fail(s"expected ReadFailed(DatabaseCorruption), got $other")
-      removed match
+      removeResult match
         case DeletePhotoResult.RemoveFailed(DatabaseCorruption(reason)) =>
           assertEquals(reason.getMessage, expectedMessage)
         case other => fail(s"expected RemoveFailed(DatabaseCorruption), got $other")
@@ -170,13 +170,13 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       assertEquals(photoStore.addPhoto(existing), InsertPhotoResult.Added(existing))
       val readOnlyStore = SqlitePhotoStore.make(Transactor(source, connectionConfig = makeReadOnly))
 
-      val added   = readOnlyStore.addPhoto(newPhoto)
-      val removed = readOnlyStore.removePhoto(existing.id)
+      val addResult    = readOnlyStore.addPhoto(newPhoto)
+      val removeResult = readOnlyStore.removePhoto(existing.id)
 
-      added match
+      addResult match
         case InsertPhotoResult.AddFailed(_) => ()
         case other                          => fail(s"expected AddFailed, got $other")
-      removed match
+      removeResult match
         case DeletePhotoResult.RemoveFailed(_) => ()
         case other                             => fail(s"expected RemoveFailed, got $other")
 

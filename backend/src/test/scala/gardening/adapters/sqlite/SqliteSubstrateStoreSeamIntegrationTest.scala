@@ -27,26 +27,26 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
 
   test("should persist additions, edits, and archiving"):
     Using.resource(openStoreResource): resource =>
-      val store   = resource.store
-      val missing = store.getSubstrateComponent(componentId)
-      val empty   = store.getSubstrateComponents
+      val store               = resource.store
+      val readBeforeAddResult = store.getSubstrateComponent(componentId)
+      val listBeforeAddResult = store.getSubstrateComponents
 
-      val added         = store.addSubstrateComponent(component)
-      val afterAdd      = store.getSubstrateComponent(componentId)
-      val editedData    = SubstrateComponentData(SubstrateComponentName("Fine pumice"), none)
-      val edited        = component.copy(data = editedData)
-      val editResult    = store.updateSubstrateComponent(edited)
-      val archived      = edited.copy(status = SubstrateComponentStatus.Archived)
-      val archiveResult = store.updateSubstrateComponent(archived)
-      val afterArchive  = store.getSubstrateComponent(componentId)
+      val addResult              = store.addSubstrateComponent(component)
+      val readAfterAddResult     = store.getSubstrateComponent(componentId)
+      val editedData             = SubstrateComponentData(SubstrateComponentName("Fine pumice"), none)
+      val editedComponent        = component.copy(data = editedData)
+      val editResult             = store.updateSubstrateComponent(editedComponent)
+      val archivedComponent      = editedComponent.copy(status = SubstrateComponentStatus.Archived)
+      val archiveResult          = store.updateSubstrateComponent(archivedComponent)
+      val readAfterArchiveResult = store.getSubstrateComponent(componentId)
 
-      assertEquals(missing, GetSubstrateComponentResult.RecordMissing)
-      assertEquals(empty, GetSubstrateComponentsResult.Read(Vector.empty))
-      assertEquals(added, AddSubstrateComponentResult.Added(component))
-      assertEquals(afterAdd, GetSubstrateComponentResult.Read(component))
+      assertEquals(readBeforeAddResult, GetSubstrateComponentResult.RecordMissing)
+      assertEquals(listBeforeAddResult, GetSubstrateComponentsResult.Read(Vector.empty))
+      assertEquals(addResult, AddSubstrateComponentResult.Added(component))
+      assertEquals(readAfterAddResult, GetSubstrateComponentResult.Read(component))
       assertEquals(editResult, UpdateSubstrateComponentResult.Updated)
       assertEquals(archiveResult, UpdateSubstrateComponentResult.Updated)
-      assertEquals(afterArchive, GetSubstrateComponentResult.Read(archived))
+      assertEquals(readAfterArchiveResult, GetSubstrateComponentResult.Read(archivedComponent))
 
   test("should report an update failure for an unknown substrate component"):
     Using.resource(openStoreResource): resource =>
@@ -115,17 +115,17 @@ class SqliteSubstrateStoreSeamIntegrationTest extends munit.FunSuite:
     Using.resource(openStoreResource): resource =>
       val store = resource.store
 
-      val emptyRead   = store.getSubstrateMixes
-      val added       = store.saveSubstrateMix(mix)
-      val afterAdd    = store.getSubstrateMixes
-      val deleted     = store.deleteSubstrateMix(mixId)
-      val afterDelete = store.getSubstrateMixes
+      val listBeforeSaveResult  = store.getSubstrateMixes
+      val saveResult            = store.saveSubstrateMix(mix)
+      val listAfterSaveResult   = store.getSubstrateMixes
+      val deleteResult          = store.deleteSubstrateMix(mixId)
+      val listAfterDeleteResult = store.getSubstrateMixes
 
-      assertEquals(emptyRead, GetSubstrateMixesResult.Read(Vector.empty))
-      assertEquals(added, SaveSubstrateMixResult.Saved(mix))
-      assertEquals(afterAdd, GetSubstrateMixesResult.Read(Vector(mix)))
-      assertEquals(deleted, DeleteSubstrateMixResult.Deleted)
-      assertEquals(afterDelete, GetSubstrateMixesResult.Read(Vector.empty))
+      assertEquals(listBeforeSaveResult, GetSubstrateMixesResult.Read(Vector.empty))
+      assertEquals(saveResult, SaveSubstrateMixResult.Saved(mix))
+      assertEquals(listAfterSaveResult, GetSubstrateMixesResult.Read(Vector(mix)))
+      assertEquals(deleteResult, DeleteSubstrateMixResult.Deleted)
+      assertEquals(listAfterDeleteResult, GetSubstrateMixesResult.Read(Vector.empty))
 
   test("should permanently delete a substrate mix that no longer exists"):
     Using.resource(openStoreResource): resource =>

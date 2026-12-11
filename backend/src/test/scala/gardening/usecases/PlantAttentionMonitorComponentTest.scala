@@ -240,7 +240,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       activePlantsResults = activePlantResponses
     )
     val initialProjection = monitor.current
-    val refreshed         = monitor.refreshAll()
+    val refreshResult     = monitor.refreshAll()
     val currentProjection = monitor.current
 
     val remainingAttention = PlantAttention(
@@ -250,7 +250,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val expectedProjection = AttentionProjection(referenceTime, Vector(remainingAttention))
 
     assertEquals(initialProjection.plants.map(_.plantId), Vector(plant.id, remainingPlant.id))
-    assertEquals(refreshed, RefreshAttentionResult.Refreshed(expectedProjection))
+    assertEquals(refreshResult, RefreshAttentionResult.Refreshed(expectedProjection))
     assertEquals(currentProjection, expectedProjection)
 
   test("should exclude the waterings in a closed dormancy period"):

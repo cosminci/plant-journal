@@ -139,10 +139,10 @@ object OperationLedger:
     override def deleteOperation(operation: OperationId): DeleteOperationResult = lock.exclusively:
       val deletionResult =
         for
-          found   <- readOperation(operation)
-          _       <- rejectLatestRepot(found)
-          deleted <- deleteOperationRecord(found.id)
-        yield deleted.tap(_ => log.info(s"operation deleted ${found.id.value}"))
+          found  <- readOperation(operation)
+          _      <- rejectLatestRepot(found)
+          result <- deleteOperationRecord(found.id)
+        yield result.tap(_ => log.info(s"operation deleted ${found.id.value}"))
       deletionResult.merge
 
     private def readOperation(operation: OperationId) =

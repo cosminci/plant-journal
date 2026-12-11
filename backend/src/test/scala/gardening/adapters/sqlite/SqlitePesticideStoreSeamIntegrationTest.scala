@@ -21,26 +21,26 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
 
   test("should persist additions, edits, and archiving"):
     Using.resource(openStoreResource): resource =>
-      val store   = resource.store
-      val missing = store.getPesticide(pesticideId)
-      val empty   = store.getPesticides
+      val store               = resource.store
+      val readBeforeAddResult = store.getPesticide(pesticideId)
+      val listBeforeAddResult = store.getPesticides
 
-      val added         = store.addPesticide(pesticide)
-      val afterAdd      = store.getPesticide(pesticideId)
-      val editedData    = PesticideData(PesticideName("Wettable sulfur"), PesticideType.Treatment, PesticideInfo("2g/L").some)
-      val edited        = pesticide.copy(data = editedData)
-      val editResult    = store.updatePesticide(edited)
-      val archived      = edited.copy(status = PesticideStatus.Archived)
-      val archiveResult = store.updatePesticide(archived)
-      val afterArchive  = store.getPesticide(pesticideId)
+      val addResult              = store.addPesticide(pesticide)
+      val readAfterAddResult     = store.getPesticide(pesticideId)
+      val editedData             = PesticideData(PesticideName("Wettable sulfur"), PesticideType.Treatment, PesticideInfo("2g/L").some)
+      val editedPesticide        = pesticide.copy(data = editedData)
+      val editResult             = store.updatePesticide(editedPesticide)
+      val archivedPesticide      = editedPesticide.copy(status = PesticideStatus.Archived)
+      val archiveResult          = store.updatePesticide(archivedPesticide)
+      val readAfterArchiveResult = store.getPesticide(pesticideId)
 
-      assertEquals(missing, GetPesticideResult.RecordMissing)
-      assertEquals(empty, GetPesticidesResult.Read(Vector.empty))
-      assertEquals(added, AddPesticideResult.Added(pesticide))
-      assertEquals(afterAdd, GetPesticideResult.Read(pesticide))
+      assertEquals(readBeforeAddResult, GetPesticideResult.RecordMissing)
+      assertEquals(listBeforeAddResult, GetPesticidesResult.Read(Vector.empty))
+      assertEquals(addResult, AddPesticideResult.Added(pesticide))
+      assertEquals(readAfterAddResult, GetPesticideResult.Read(pesticide))
       assertEquals(editResult, UpdatePesticideResult.Updated)
       assertEquals(archiveResult, UpdatePesticideResult.Updated)
-      assertEquals(afterArchive, GetPesticideResult.Read(archived))
+      assertEquals(readAfterArchiveResult, GetPesticideResult.Read(archivedPesticide))
 
   test("should report an update failure for an unknown pesticide"):
     Using.resource(openStoreResource): resource =>

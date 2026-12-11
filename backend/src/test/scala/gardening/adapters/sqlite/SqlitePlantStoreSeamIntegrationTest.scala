@@ -56,11 +56,11 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
 
       val expectedDetails = PlantDetails(Species("Ficus lyrata"), Nickname("Fig").some, Location("Balcony"), perliteSubstrate, PlantStatus.Active)
 
-      val found   = plantStore.getPlant(PlantId("p1"))
-      val missing = plantStore.getPlant(PlantId("missing"))
+      val knownPlantResult   = plantStore.getPlant(PlantId("p1"))
+      val unknownPlantResult = plantStore.getPlant(PlantId("missing"))
 
-      assertEquals(found, GetPlantResult.Read(Plant(PlantId("p1"), expectedDetails, Instant.EPOCH)))
-      assertEquals(missing, GetPlantResult.RecordMissing)
+      assertEquals(knownPlantResult, GetPlantResult.Read(Plant(PlantId("p1"), expectedDetails, Instant.EPOCH)))
+      assertEquals(unknownPlantResult, GetPlantResult.RecordMissing)
 
   test("should list plants by status without decoding records in the other view"):
     Using.resource(openStoreResource): resource =>
@@ -116,21 +116,21 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val operation      = Operation(OperationId("o1"), plantId, date, care)
       val plantStore     = resource.plantStore
       val operationStore = resource.operationStore
-      val firstLog       = operationStore.addOperation(operation, maybePlantSubstrate = None)
+      val addResult      = operationStore.addOperation(operation, maybePlantSubstrate = None)
 
-      val archivedPlant = Plant(plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), Instant.EPOCH)
-      val archived      = plantStore.updatePlant(archivedPlant)
-      val missing       = plantStore.updatePlant(archivedPlant.copy(id = PlantId("unknown")))
-      val staleUpdate   = plantStore.updatePlant(Plant(plantId, defaultPlantDetails, Instant.EPOCH))
-      val archivedCount = plantStore.getArchivedCount
-      val history       = operationStore.getOperations(plantId, fullWindow)
-      val activePlants  = plantStore.getPlants(PlantStatus.Active)
+      val archivedPlant      = Plant(plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), Instant.EPOCH)
+      val archiveResult      = plantStore.updatePlant(archivedPlant)
+      val unknownPlantResult = plantStore.updatePlant(archivedPlant.copy(id = PlantId("unknown")))
+      val staleUpdateResult  = plantStore.updatePlant(Plant(plantId, defaultPlantDetails, Instant.EPOCH))
+      val archivedCount      = plantStore.getArchivedCount
+      val history            = operationStore.getOperations(plantId, fullWindow)
+      val activePlants       = plantStore.getPlants(PlantStatus.Active)
 
       val expectedHistory = GetOperationsResult.Read(OperationPage(Vector(operation), hasNextPage = false))
-      assertEquals(firstLog, AddOperationResult.Logged(operation.id))
-      assertEquals(archived, UpdatePlantResult.Updated)
-      assertEquals(missing, UpdatePlantResult.PlantMissing)
-      assertEquals(staleUpdate, UpdatePlantResult.TransitionRejected)
+      assertEquals(addResult, AddOperationResult.Logged(operation.id))
+      assertEquals(archiveResult, UpdatePlantResult.Updated)
+      assertEquals(unknownPlantResult, UpdatePlantResult.PlantMissing)
+      assertEquals(staleUpdateResult, UpdatePlantResult.TransitionRejected)
       assertEquals(archivedCount, ArchivedCountResult.Counted(1L))
       assertEquals(history, expectedHistory)
       assertEquals(activePlants, GetPlantsResult.Read(Vector.empty))
@@ -159,13 +159,13 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
         PlantDetails(Species("Monstera deliciosa"), maybeUpdatedNickname, Location("Living room"), updatedSubstrate, PlantStatus.Active)
       val updatedPlant = Plant(PlantId("p1"), updatedDetails, Instant.EPOCH)
 
-      val plantStore = resource.plantStore
-      val updated    = plantStore.updatePlant(updatedPlant)
-      val stored     = plantStore.getPlant(updatedPlant.id)
-      val activeList = plantStore.getPlants(PlantStatus.Active)
+      val plantStore   = resource.plantStore
+      val updateResult = plantStore.updatePlant(updatedPlant)
+      val readResult   = plantStore.getPlant(updatedPlant.id)
+      val activeList   = plantStore.getPlants(PlantStatus.Active)
 
-      assertEquals(updated, UpdatePlantResult.Updated)
-      assertEquals(stored, GetPlantResult.Read(updatedPlant))
+      assertEquals(updateResult, UpdatePlantResult.Updated)
+      assertEquals(readResult, GetPlantResult.Read(updatedPlant))
       assertEquals(activeList, GetPlantsResult.Read(Vector(updatedPlant)))
 
   test("should preserve archived status when editing details and reject stale active updates"):
@@ -175,14 +175,14 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val activePlant   = Plant(PlantId("p1"), defaultPlantDetails, Instant.EPOCH)
       val archivedPlant = activePlant.copy(details = activePlant.details.copy(substrate = lecaSubstrate, status = PlantStatus.Archived))
 
-      val plantStore     = resource.plantStore
-      val rejectedUpdate = plantStore.updatePlant(activePlant)
-      val updated        = plantStore.updatePlant(archivedPlant)
-      val stored         = plantStore.getPlant(archivedPlant.id)
+      val plantStore        = resource.plantStore
+      val staleUpdateResult = plantStore.updatePlant(activePlant)
+      val updateResult      = plantStore.updatePlant(archivedPlant)
+      val readResult        = plantStore.getPlant(archivedPlant.id)
 
-      assertEquals(rejectedUpdate, UpdatePlantResult.TransitionRejected)
-      assertEquals(updated, UpdatePlantResult.Updated)
-      assertEquals(stored, GetPlantResult.Read(archivedPlant))
+      assertEquals(staleUpdateResult, UpdatePlantResult.TransitionRejected)
+      assertEquals(updateResult, UpdatePlantResult.Updated)
+      assertEquals(readResult, GetPlantResult.Read(archivedPlant))
 
   test("should report a missing plant when updating an unknown id"):
     Using.resource(openStoreResource): resource =>

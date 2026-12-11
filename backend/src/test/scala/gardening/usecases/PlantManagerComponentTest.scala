@@ -438,9 +438,9 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
         dormancyWriteResult = WriteDormancyResult.WriteFailed(offline)
       )
 
-    val failed = broken.editDormancy(plant.id, DormancyEdit.End)
+    val editResult = broken.editDormancy(plant.id, DormancyEdit.End)
 
-    assertEquals(failed, EditDormancyResult.EditFailed(offline))
+    assertEquals(editResult, EditDormancyResult.EditFailed(offline))
     assertEquals(refs.attentionRefreshes.get(), Vector.empty)
 
   test("should refresh attention after releasing the plant lock for dormancy edits and archives"):
@@ -453,12 +453,12 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
           val _ = refreshCountsAtRelease.updateAndGet(_ :+ refs.attentionRefreshes.get().size)
     val manager = buildPlantManager(refs, lock = lock)
 
-    val edited   = manager.editDormancy(plant.id, DormancyEdit.Start)
-    val archived = manager.archivePlant(plant.id)
+    val editResult    = manager.editDormancy(plant.id, DormancyEdit.Start)
+    val archiveResult = manager.archivePlant(plant.id)
 
     val period = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), DormancyDay.fromInstant(plant.registeredAt), maybeEndedAt = None)
-    assertEquals(edited, EditDormancyResult.Edited(Vector(period)))
-    assertEquals(archived, ArchivePlantResult.Archived)
+    assertEquals(editResult, EditDormancyResult.Edited(Vector(period)))
+    assertEquals(archiveResult, ArchivePlantResult.Archived)
     assertEquals(refreshCountsAtRelease.get(), Vector(0, 1))
     assertEquals(refs.attentionRefreshes.get().size, 2)
 

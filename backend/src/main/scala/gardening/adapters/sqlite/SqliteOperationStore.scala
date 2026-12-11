@@ -121,8 +121,8 @@ object SqliteOperationStore:
 
     override def removeOperation(operation: OperationId): RemoveOperationResult =
       try
-        val removed = transact(transactor)(sql"delete from operation where id = ${operation.value}".update.run())
-        if removed === 0 then RemoveOperationResult.OperationMissing else RemoveOperationResult.Removed
+        val removedRowCount = transact(transactor)(sql"delete from operation where id = ${operation.value}".update.run())
+        if removedRowCount === 0 then RemoveOperationResult.OperationMissing else RemoveOperationResult.Removed
       catch case error: SqlException => RemoveOperationResult.RemoveFailed(error)
 
     private def updateOperationRow(operationId: String, details: OperationDetails) =

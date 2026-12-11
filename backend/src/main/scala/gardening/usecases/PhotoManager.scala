@@ -61,17 +61,17 @@ object PhotoManager:
         for
           _       <- rejectExistingIntent(plant, idempotencyKey)
           derived <- deriveThumbnail(content)
-          added   <- persistNewPhoto(plant, content, derived, idempotencyKey)
-        yield added
+          result  <- persistNewPhoto(plant, content, derived, idempotencyKey)
+        yield result
       addResult.merge
 
     private def persistNewPhoto(plant: PlantId, content: PhotoContent, derived: PhotoContent, key: String) =
       val photo = PlantPhoto(PhotoId(idGen.nextId()), plant, clock.now())
       for
-        _     <- recordIntent(key, photo)
-        _     <- writeContent(photo, content, derived, key)
-        added <- persistMetadata(photo, key)
-      yield added
+        _      <- recordIntent(key, photo)
+        _      <- writeContent(photo, content, derived, key)
+        result <- persistMetadata(photo, key)
+      yield result
 
     private def rejectExistingIntent(plant: PlantId, key: String) =
       journal.findByKey(key) match

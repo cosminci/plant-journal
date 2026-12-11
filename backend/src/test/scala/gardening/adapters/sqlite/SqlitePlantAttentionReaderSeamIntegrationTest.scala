@@ -72,12 +72,12 @@ class SqlitePlantAttentionReaderSeamIntegrationTest extends FunSuite:
       val operationStore = resource.operationStore
       val plant          = PlantId(buildUuid(1).toString)
       seedPlant(dataSource, id = plant.value)
-      val watering = Operation(OperationId(buildUuid(1).toString), plant, date, care)
-      val logged   = operationStore.addOperation(watering, maybePlantSubstrate = None)
+      val watering  = Operation(OperationId(buildUuid(1).toString), plant, date, care)
+      val addResult = operationStore.addOperation(watering, maybePlantSubstrate = None)
       execute(dataSource, "update operation set date = 'today' where id = ?", watering.id.value)
       val actual = plantStore.readWaterings(watering.plantId, unbounded, 20)
 
-      assertEquals(logged, AddOperationResult.Logged(watering.id))
+      assertEquals(addResult, AddOperationResult.Logged(watering.id))
       actual match
         case ReadWateringsResult.ReadFailed(reason) =>
           assertEquals(reason.getMessage, "invalid stored timestamp: today")

@@ -38,15 +38,16 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val previous    = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
     val revised     = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("3g/L").some)
     val cases       = List((before = withoutInfo, after = previous), (before = previous, after = previous), (before = previous, after = revised))
+    val refs        = Refs()
 
     cases.foreach: scenario =>
-      val existing = Pesticide(PesticideId(buildUuid(32)), scenario.before, PesticideStatus.Active)
-      val edited   = existing.copy(data = scenario.after)
-      val refs     = Refs()
-      val catalog  = buildPesticideCatalog(refs, getResult = GetPesticideResult.Read(existing))
+      val callsBefore = refs.updated.get()
+      val existing    = Pesticide(PesticideId(buildUuid(32)), scenario.before, PesticideStatus.Active)
+      val edited      = existing.copy(data = scenario.after)
+      val catalog     = buildPesticideCatalog(refs, getResult = GetPesticideResult.Read(existing))
 
       assertEquals(catalog.editPesticide(existing.id, scenario.after), ChangePesticideResult.Updated(edited))
-      assertEquals(refs.updated.get(), Vector(edited))
+      assertEquals(refs.updated.get(), callsBefore :+ edited)
 
   test("should archive an active pesticide"):
     val data     = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
@@ -96,13 +97,19 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val pesticide    = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
     val readFailure  = RuntimeException("storage unavailable")
     val writeFailure = RuntimeException("write unavailable")
+    val refs         = Refs()
     val catalog      = buildPesticideCatalog(
+      refs,
       readResult = GetPesticidesResult.ReadFailed(readFailure),
       addResult = AddPesticideResult.AddFailed(readFailure),
       getResult = GetPesticideResult.ReadFailed(readFailure)
     )
     val writeFailingCatalog =
-      buildPesticideCatalog(getResult = GetPesticideResult.Read(pesticide), updateResult = UpdatePesticideResult.UpdateFailed(writeFailure))
+      buildPesticideCatalog(
+        refs,
+        getResult = GetPesticideResult.Read(pesticide),
+        updateResult = UpdatePesticideResult.UpdateFailed(writeFailure)
+      )
 
     assertEquals(catalog.getPesticides, GetPesticidesResult.ReadFailed(readFailure))
     assertEquals(catalog.addPesticide(data), AddPesticideResult.AddFailed(readFailure))
@@ -110,6 +117,8 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(catalog.archivePesticide(pesticide.id), ChangePesticideResult.UpdateFailed(readFailure))
     assertEquals(writeFailingCatalog.editPesticide(pesticide.id, data), ChangePesticideResult.UpdateFailed(writeFailure))
     assertEquals(writeFailingCatalog.archivePesticide(pesticide.id), ChangePesticideResult.UpdateFailed(writeFailure))
+    assertEquals(refs.added.get(), Vector(pesticide))
+    assertEquals(refs.updated.get(), Vector(pesticide, pesticide.copy(status = PesticideStatus.Archived)))
 
   test("should leave display names untouched when the catalog read fails"):
     val failure = RuntimeException("read failed")
@@ -122,18 +131,20 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
   test("should preserve a catalog read failure when finding unavailable pesticides"):
     val failure = RuntimeException("storage unavailable")
     val id      = PesticideId(buildUuid(32))
-    val catalog = buildPesticideCatalog(readResult = GetPesticidesResult.ReadFailed(failure))
+    val refs    = Refs()
+    val catalog = buildPesticideCatalog(refs, readResult = GetPesticidesResult.ReadFailed(failure))
 
     assertEquals(catalog.findUnavailablePesticides(Set(id)), FindUnavailablePesticidesResult.ReadFailed(failure))
+    assertEquals(refs.displayNameWrites.get(), Vector.empty)
 
-  private case class Refs(
+  final private case class Refs(
       added: AtomicReference[Vector[Pesticide]] = AtomicReference(Vector.empty),
       updated: AtomicReference[Vector[Pesticide]] = AtomicReference(Vector.empty),
       displayNameWrites: AtomicReference[Vector[Vector[(PesticideId, String)]]] = AtomicReference(Vector.empty)
   )
 
   private def buildPesticideCatalog(
-      refs: Refs = Refs(),
+      refs: Refs,
       readResult: GetPesticidesResult = GetPesticidesResult.Read(Vector.empty),
       addResult: AddPesticideResult = AddPesticideResult.AddFailed(RuntimeException("unexpected add")),
       getResult: GetPesticideResult = GetPesticideResult.RecordMissing,

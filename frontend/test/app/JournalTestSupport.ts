@@ -126,9 +126,9 @@ export const buildJournal = ({
   pesticideAddResult = { kind: "addFailed", reason: new Error("unexpected write") },
   pesticideEditResult = { kind: "editFailed", reason: new Error("unexpected write") },
   pesticideArchiveResult = { kind: "archiveFailed", reason: new Error("unexpected write") },
-  logged = [],
-  edited = [],
-  deleted = [],
+  loggedOperations = [],
+  editedOperations = [],
+  deletedOperationIds = [],
   addedComponents = [],
   editedComponents = [],
   archivedComponents = [],
@@ -158,9 +158,13 @@ export const buildJournal = ({
   pesticideAddResult?: Journal.CatalogAddResult<Journal.Pesticide>;
   pesticideEditResult?: Journal.PesticideEditResult;
   pesticideArchiveResult?: Journal.PesticideArchiveResult;
-  logged?: { plantId: string; date: Journal.Instant; details: Journal.OperationDetails }[];
-  edited?: { operationId: string; details: Journal.OperationDetails }[];
-  deleted?: Journal.OperationId[];
+  loggedOperations?: {
+    plantId: string;
+    date: Journal.Instant;
+    details: Journal.OperationDetails;
+  }[];
+  editedOperations?: { operationId: string; details: Journal.OperationDetails }[];
+  deletedOperationIds?: Journal.OperationId[];
   addedComponents?: Journal.SubstrateComponentData[];
   editedComponents?: {
     id: Journal.SubstrateComponentId;
@@ -241,20 +245,20 @@ export const buildJournal = ({
       if (results === undefined)
         return Promise.reject(new Error(`missing getOperations response for ${id}`));
 
-      const read = operationReads.get(id) ?? 0;
-      operationReads.set(id, read + 1);
-      return Promise.resolve(readQueuedResult(results, read));
+      const readCount = operationReads.get(id) ?? 0;
+      operationReads.set(id, readCount + 1);
+      return Promise.resolve(readQueuedResult(results, readCount));
     },
     logOperation: (id, date, details) => {
-      logged.push({ plantId: id, date, details });
+      loggedOperations.push({ plantId: id, date, details });
       return Promise.resolve(logOperationResult);
     },
     editOperation: (id, details) => {
-      edited.push({ operationId: id, details });
+      editedOperations.push({ operationId: id, details });
       return Promise.resolve(editOperationResult);
     },
     deleteOperation: (id) => {
-      deleted.push(id);
+      deletedOperationIds.push(id);
       return Promise.resolve(deleteOperationResult);
     },
     getSubstrateComponents: () => Promise.resolve(getSubstrateComponentsResult),
@@ -313,9 +317,9 @@ export const buildJournalWithCemetery = (
 
 const readQueuedResult = <Result>(
   results: readonly [Result, ...Result[]],
-  read: number,
+  readCount: number,
 ): Result => {
-  const result = results.at(Math.min(read, results.length - 1));
+  const result = results.at(Math.min(readCount, results.length - 1));
   if (result === undefined) throw new Error("queued result is empty");
   return result;
 };

@@ -22,14 +22,14 @@ describe("JournalLoader", () => {
   const page = { operations: [], hasNextPage: false } as const;
 
   it("should publish the garden and cemetery with their respective plant histories", async () => {
-    const archived = { ...plant, details: { ...plant.details, status: "archived" } } as const;
+    const archivedPlant = { ...plant, details: { ...plant.details, status: "archived" } } as const;
     const gardenRefs: Refs = { updates: [], reads: [], histories: [] };
     const cemeteryRefs: Refs = { updates: [], reads: [], histories: [] };
     const garden = buildJournalLoader(gardenRefs, {
       plants: Promise.resolve({ kind: "read", plants: [plant] }),
     });
     const cemetery = buildJournalLoader(cemeteryRefs, {
-      plants: Promise.resolve({ kind: "read", plants: [archived] }),
+      plants: Promise.resolve({ kind: "read", plants: [archivedPlant] }),
     });
 
     await garden.loadGarden((update) => {
@@ -45,11 +45,11 @@ describe("JournalLoader", () => {
     expect(cemeteryRefs.updates).toEqual([
       {
         kind: "cemetery",
-        histories: [{ kind: "cemetery", plant: archived, page, dates: { kind: "empty" } }],
+        histories: [{ kind: "cemetery", plant: archivedPlant, page, dates: { kind: "empty" } }],
       },
     ]);
     expect(gardenRefs.reads).toEqual([{ plants: undefined }, { operations: plant.id }]);
-    expect(cemeteryRefs.reads).toEqual([{ plants: "archived" }, { operations: archived.id }]);
+    expect(cemeteryRefs.reads).toEqual([{ plants: "archived" }, { operations: archivedPlant.id }]);
     expect(garden.activeIds()).toEqual(new Set([plant.id]));
   });
 

@@ -220,17 +220,17 @@ describe("PlantSheet", () => {
     await user.click(opener);
     const editor = screen.getByRole("dialog", { name: "Substrate component editor" });
     const fields = within(editor);
-    const first = fields.getByRole("button", { name: /collapse/i });
-    const last = fields.getByRole("button", { name: "Save" });
-    first.focus();
+    const firstFocusable = fields.getByRole("button", { name: /collapse/i });
+    const lastFocusable = fields.getByRole("button", { name: "Save" });
+    firstFocusable.focus();
     await user.tab();
     expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus();
     await user.tab({ shift: true });
-    expect(first).toHaveFocus();
+    expect(firstFocusable).toHaveFocus();
     await user.tab({ shift: true });
-    expect(last).toHaveFocus();
+    expect(lastFocusable).toHaveFocus();
     await user.tab();
-    expect(first).toHaveFocus();
+    expect(firstFocusable).toHaveFocus();
 
     const archive = fields.getByRole("button", { name: "Archive" });
     await user.click(archive);

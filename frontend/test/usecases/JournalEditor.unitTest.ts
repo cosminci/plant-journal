@@ -43,16 +43,16 @@ describe("JournalEditor", () => {
       const refs: Refs = { calls: [] };
       const editor = buildJournalEditor(refs, scenario.responses);
 
-      const created = await editor.createPlant(plant.details, () => refs.calls.push("close"));
-      const edited = await editor.editPlant(plant.id, plant.details, () =>
+      const createResult = await editor.createPlant(plant.details, () => refs.calls.push("close"));
+      const editResult = await editor.editPlant(plant.id, plant.details, () =>
         refs.calls.push("close"),
       );
-      const archived = await editor.archivePlant(plant.id, () => refs.calls.push("close"));
+      const archiveResult = await editor.archivePlant(plant.id, () => refs.calls.push("close"));
 
-      expect({ created, edited, archived }).toEqual({
-        created: scenario.responses.createPlantResult,
-        edited: scenario.responses.editPlantResult,
-        archived: scenario.responses.archivePlantResult,
+      expect({ createResult, editResult, archiveResult }).toEqual({
+        createResult: scenario.responses.createPlantResult,
+        editResult: scenario.responses.editPlantResult,
+        archiveResult: scenario.responses.archivePlantResult,
       });
       expect(refs.calls).toEqual([
         { createPlant: plant.details },
@@ -86,18 +86,18 @@ describe("JournalEditor", () => {
       deleteOperationResult: { kind: "deleted" },
     });
 
-    const logged = await editor.saveOperation({ kind: "log", plant }, details, date, () =>
+    const logResult = await editor.saveOperation({ kind: "log", plant }, details, date, () =>
       refs.calls.push("close"),
     );
-    const edited = await editor.saveOperation({ kind: "edit", operation }, details, date, () =>
+    const editResult = await editor.saveOperation({ kind: "edit", operation }, details, date, () =>
       refs.calls.push("close"),
     );
-    const deleted = await editor.deleteOperation(id, () => refs.calls.push("close"));
+    const deleteResult = await editor.deleteOperation(id, () => refs.calls.push("close"));
 
-    expect({ logged, edited, deleted }).toEqual({
-      logged: { kind: "logged", id },
-      edited: { kind: "edited", operation },
-      deleted: { kind: "deleted" },
+    expect({ logResult, editResult, deleteResult }).toEqual({
+      logResult: { kind: "logged", id },
+      editResult: { kind: "edited", operation },
+      deleteResult: { kind: "deleted" },
     });
     expect(refs.calls).toEqual([
       { logOperation: { plant, date, details } },

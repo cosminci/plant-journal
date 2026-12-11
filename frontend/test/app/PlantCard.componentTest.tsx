@@ -77,8 +77,10 @@ describe("plant cards", () => {
   it("should show a pending attention indicator when no projection has arrived", () => {
     render(() => <PlantCard {...emptyCardProps} />);
 
-    const pending = screen.getByRole("complementary", { name: "Attention pending for Fern" });
-    expect(pending).toBeInTheDocument();
+    const pendingIndicator = screen.getByRole("complementary", {
+      name: "Attention pending for Fern",
+    });
+    expect(pendingIndicator).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /dorman/i })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Watering attention details for Fern" }),
@@ -135,11 +137,11 @@ describe("plant cards", () => {
     // Operations arrive newest-first, as the backend returns them.
     const days = [23, 13, 11];
     const listeners = new Set<(event: MediaQueryListEvent) => void>();
-    let cards = false;
+    let cardLayoutMatches = false;
     vi.stubGlobal("matchMedia", (media: string) => ({
       media,
       get matches() {
-        return cards;
+        return cardLayoutMatches;
       },
       addEventListener: (_type: "change", listener: (event: MediaQueryListEvent) => void) => {
         listeners.add(listener);
@@ -172,7 +174,7 @@ describe("plant cards", () => {
     expect(orderedDates()).toEqual(["11th of March", "13th of March", "23rd of March"]);
 
     // Crossing to the stacked cards view flips to newest-first, top-down.
-    cards = true;
+    cardLayoutMatches = true;
     listeners.forEach((listener) => {
       listener({ matches: true } as MediaQueryListEvent);
     });

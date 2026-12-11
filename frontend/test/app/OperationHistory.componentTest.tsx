@@ -31,7 +31,7 @@ Vitest.describe("operation history", () => {
   Vitest.it("should disclose, page, edit, and collapse operation history", async () => {
     const user = userEvent.setup();
     const windows: Journal.OperationWindow[] = [];
-    const edited: Journal.Operation[] = [];
+    const editedOperations: Journal.Operation[] = [];
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
     const getOperations = Vitest.vi.fn((window: Journal.OperationWindow) => {
       windows.push(window);
@@ -52,7 +52,7 @@ Vitest.describe("operation history", () => {
         getOperations={getOperations}
         operationChange={operationChange()}
         onEdit={(operation) => {
-          edited.push(operation);
+          editedOperations.push(operation);
         }}
       />
     ));
@@ -83,7 +83,7 @@ Vitest.describe("operation history", () => {
         name: "Edit historical care operation 2 from 03.03.2026",
       }),
     ).toBeInTheDocument();
-    Vitest.expect(edited).toEqual([firstOlder]);
+    Vitest.expect(editedOperations).toEqual([firstOlder]);
 
     // Card list edit: clicking the card-list twin also fires onEdit
     const cards = Testing.screen.getByRole("list", { name: "Older operations" });
@@ -92,7 +92,7 @@ Vitest.describe("operation history", () => {
         name: "Edit historical care operation 1 from 03.03.2026",
       }),
     );
-    Vitest.expect(edited).toEqual([firstOlder, firstOlder]);
+    Vitest.expect(editedOperations).toEqual([firstOlder, firstOlder]);
     setOperationChange({
       kind: "edited",
       operation: {
@@ -207,11 +207,11 @@ Vitest.describe("operation history", () => {
 
   Vitest.it("should ignore a superseded history response", async () => {
     const user = userEvent.setup();
-    let resolveFirst!: (result: Journal.GetOperationsResult) => void;
-    const first = new Promise<Journal.GetOperationsResult>((resolve) => {
-      resolveFirst = resolve;
+    let resolveSupersededResult!: (result: Journal.GetOperationsResult) => void;
+    const supersededResult = new Promise<Journal.GetOperationsResult>((resolve) => {
+      resolveSupersededResult = resolve;
     });
-    const refreshed = buildCareOperation({
+    const refreshedOperation = buildCareOperation({
       id: "o3",
       date: "2026-03-03T00:00:00Z",
       moisture: "wet",
@@ -219,8 +219,8 @@ Vitest.describe("operation history", () => {
     });
     const getOperations = Vitest.vi
       .fn<(window: Journal.OperationWindow) => Promise<Journal.GetOperationsResult>>()
-      .mockReturnValueOnce(first)
-      .mockResolvedValueOnce(buildOperationsReadResult([refreshed]));
+      .mockReturnValueOnce(supersededResult)
+      .mockResolvedValueOnce(buildOperationsReadResult([refreshedOperation]));
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
     Testing.render(() => (
       <OperationHistory
@@ -238,7 +238,7 @@ Vitest.describe("operation history", () => {
     const table = await Testing.screen.findByRole("table");
     Vitest.expect(await Testing.within(table).findByText("Refreshed")).toBeInTheDocument();
 
-    resolveFirst(buildOperationsReadResult(older));
+    resolveSupersededResult(buildOperationsReadResult(older));
     await Promise.resolve();
     Vitest.expect(Testing.within(table).getByText("Refreshed")).toBeInTheDocument();
     Vitest.expect(Testing.within(table).queryByText("Long note")).not.toBeInTheDocument();

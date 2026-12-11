@@ -39,15 +39,15 @@ describe("HttpPlantClient", () => {
     const id = Journal.parsePlantId("p1");
     const day = Journal.parseCalendarDate("2026-03-01");
     const open = { id: Journal.parseDormancyPeriodId("winter"), startedAt: day, endedAt: null };
-    const unavailable = Object.assign(new Error("unavailable"), { status: 500 });
+    const serverError = Object.assign(new Error("unavailable"), { status: 500 });
     const requests: Request[] = [];
-    const offline = new Error("offline");
+    const networkError = new Error("offline");
     const client = makeHttpPlantClient(
       stubHttpResponses(
         [
           buildJsonResponse({ periods: [open] }),
           buildJsonResponse({ message: "unavailable" }, 500),
-          offline,
+          networkError,
         ],
         requests,
       ),
@@ -57,8 +57,8 @@ describe("HttpPlantClient", () => {
 
     expect(results).toEqual([
       { kind: "read", periods: [open] },
-      { kind: "readFailed", reason: unavailable },
-      { kind: "readFailed", reason: offline },
+      { kind: "readFailed", reason: serverError },
+      { kind: "readFailed", reason: networkError },
     ]);
     expect(requests.map(({ method, url }) => [method, new URL(url).pathname])).toEqual(
       Array.from({ length: 3 }, () => ["GET", "/plants/p1/dormancy"]),
@@ -71,7 +71,7 @@ describe("HttpPlantClient", () => {
     const open = { id: Journal.parseDormancyPeriodId("winter"), startedAt: day, endedAt: null };
     const closed = { ...open, endedAt: day };
     const requests: Request[] = [];
-    const offline = new Error("offline");
+    const networkError = new Error("offline");
     const start = { kind: "start" as const };
     const end = { kind: "end" as const };
     const correct = { kind: "correctDates" as const, periods: [closed] };
@@ -85,7 +85,7 @@ describe("HttpPlantClient", () => {
           buildJsonResponse({ message: "invalid" }, 422),
           buildJsonResponse({ message: "missing" }, 404),
           buildJsonResponse({ message: "unavailable" }, 500),
-          offline,
+          networkError,
         ],
         requests,
       ),
@@ -101,7 +101,7 @@ describe("HttpPlantClient", () => {
       { kind: "invalid" },
       { kind: "plantMissing" },
       { kind: "editFailed", reason: Object.assign(new Error("unavailable"), { status: 500 }) },
-      { kind: "editFailed", reason: offline },
+      { kind: "editFailed", reason: networkError },
     ]);
     expect(requests.map(({ method, url }) => [method, new URL(url).pathname])).toEqual(
       edits.map(() => ["PATCH", "/plants/p1/dormancy"]),
@@ -156,26 +156,26 @@ describe("HttpPlantClient", () => {
       ]),
     };
 
-    const unknown = await client.createPlant(details);
-    const catalogFailure = await client.createPlant(details);
-    const invalid = await client.createPlant(details);
-    const writeFailure = await client.createPlant(details);
-    const offline = await client.createPlant(details);
+    const unknownComponentResult = await client.createPlant(details);
+    const catalogFailureResult = await client.createPlant(details);
+    const invalidPlantResult = await client.createPlant(details);
+    const serverErrorResult = await client.createPlant(details);
+    const offlineResult = await client.createPlant(details);
 
-    expect(unknown).toEqual({ kind: "unknownComponent" });
-    expect(catalogFailure).toEqual({
+    expect(unknownComponentResult).toEqual({ kind: "unknownComponent" });
+    expect(catalogFailureResult).toEqual({
       kind: "catalogReadFailed",
       reason: expect.objectContaining({ status: 503, message: "catalog unavailable" }) as unknown,
     });
-    expect(invalid).toEqual({
+    expect(invalidPlantResult).toEqual({
       kind: "createFailed",
       reason: expect.objectContaining({ status: 400, message: "invalid plant" }) as unknown,
     });
-    expect(writeFailure).toEqual({
+    expect(serverErrorResult).toEqual({
       kind: "createFailed",
       reason: expect.objectContaining({ status: 500, message: "write unavailable" }) as unknown,
     });
-    expect(offline).toEqual({ kind: "createFailed", reason: new Error("offline") });
+    expect(offlineResult).toEqual({ kind: "createFailed", reason: new Error("offline") });
   });
 
   it("should read current plants with active default and archived status filtering", async () => {
@@ -328,19 +328,19 @@ describe("HttpPlantClient", () => {
       ]),
     );
 
-    const malformedCount = await client.getArchivedCount();
-    const failedCount = await client.getArchivedCount();
-    const offlineCount = await client.getArchivedCount();
+    const malformedCountResult = await client.getArchivedCount();
+    const serverErrorResult = await client.getArchivedCount();
+    const offlineResult = await client.getArchivedCount();
 
-    expect(malformedCount).toEqual({
+    expect(malformedCountResult).toEqual({
       kind: "readFailed",
       reason: new RangeError("invalid non-negative integer"),
     });
-    expect(failedCount).toEqual({
+    expect(serverErrorResult).toEqual({
       kind: "readFailed",
       reason: Object.assign(new Error("count unavailable"), { status: 503 }),
     });
-    expect(offlineCount).toEqual({ kind: "readFailed", reason: new Error("offline") });
+    expect(offlineResult).toEqual({ kind: "readFailed", reason: new Error("offline") });
   });
 
   it("should translate irreversible archive outcomes", async () => {
@@ -357,18 +357,18 @@ describe("HttpPlantClient", () => {
       ),
     );
     const plantId = Journal.parsePlantId("p1");
-    const offline = makeHttpPlantClient(stubHttpResponses([new Error("offline")]));
+    const offlineClient = makeHttpPlantClient(stubHttpResponses([new Error("offline")]));
 
-    const archived = await client.archivePlant(plantId);
-    const missing = await client.archivePlant(plantId);
-    const alreadyArchived = await client.archivePlant(plantId);
-    const failed = await client.archivePlant(plantId);
-    const offlineResult = await offline.archivePlant(plantId);
+    const archiveResult = await client.archivePlant(plantId);
+    const notFoundResult = await client.archivePlant(plantId);
+    const conflictResult = await client.archivePlant(plantId);
+    const serverErrorResult = await client.archivePlant(plantId);
+    const offlineResult = await offlineClient.archivePlant(plantId);
 
-    expect(archived).toEqual({ kind: "archived" });
-    expect(missing).toEqual({ kind: "plantMissing" });
-    expect(alreadyArchived).toEqual({ kind: "alreadyArchived" });
-    expect(failed).toMatchObject({ kind: "archiveFailed" });
+    expect(archiveResult).toEqual({ kind: "archived" });
+    expect(notFoundResult).toEqual({ kind: "plantMissing" });
+    expect(conflictResult).toEqual({ kind: "alreadyArchived" });
+    expect(serverErrorResult).toMatchObject({ kind: "archiveFailed" });
     const requestsMade = await Promise.all(
       requests.map(async (request) => {
         const body: unknown = await request.json();
@@ -437,7 +437,7 @@ describe("HttpPlantClient", () => {
         buildJsonResponse({ message: "edit unavailable" }, 500),
       ]),
     );
-    const offline = makeHttpPlantClient(stubHttpResponses([new Error("offline")]));
+    const offlineClient = makeHttpPlantClient(stubHttpResponses([new Error("offline")]));
     const plantId = Journal.parsePlantId("p1");
     const details: Journal.NewPlantDetails = {
       species: Journal.parseSpecies("Aloe"),
@@ -448,21 +448,21 @@ describe("HttpPlantClient", () => {
       ]),
     };
 
-    const missing = await client.editPlant(plantId, details);
-    const archived = await client.editPlant(plantId, details);
-    const unknown = await client.editPlant(plantId, details);
-    const catalogFailure = await client.editPlant(plantId, details);
-    const failed = await client.editPlant(plantId, details);
-    const offlineResult = await offline.editPlant(plantId, details);
+    const notFoundResult = await client.editPlant(plantId, details);
+    const conflictResult = await client.editPlant(plantId, details);
+    const unknownComponentResult = await client.editPlant(plantId, details);
+    const catalogFailureResult = await client.editPlant(plantId, details);
+    const serverErrorResult = await client.editPlant(plantId, details);
+    const offlineResult = await offlineClient.editPlant(plantId, details);
 
-    expect(missing).toEqual({ kind: "plantMissing" });
-    expect(archived).toEqual({ kind: "plantArchived" });
-    expect(unknown).toEqual({ kind: "unknownComponent" });
-    expect(catalogFailure).toEqual({
+    expect(notFoundResult).toEqual({ kind: "plantMissing" });
+    expect(conflictResult).toEqual({ kind: "plantArchived" });
+    expect(unknownComponentResult).toEqual({ kind: "unknownComponent" });
+    expect(catalogFailureResult).toEqual({
       kind: "catalogReadFailed",
       reason: Object.assign(new Error("catalog unavailable"), { status: 503 }),
     });
-    expect(failed).toEqual({
+    expect(serverErrorResult).toEqual({
       kind: "editFailed",
       reason: Object.assign(new Error("edit unavailable"), { status: 500 }),
     });

@@ -72,11 +72,12 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       (id = buildUuid(2), date = date, expectedSubstrate = substrate.some),
       (id = buildUuid(0), date = date.plusNanos(1), expectedSubstrate = substrate.some)
     )
+    val refs = Refs()
 
     cases.foreach: scenario =>
-      val id     = OperationId(scenario.id.toString)
-      val refs   = Refs()
-      val ledger = buildOperationLedger(
+      val callsBefore = refs.recordedOperations.get()
+      val id          = OperationId(scenario.id.toString)
+      val ledger      = buildOperationLedger(
         refs,
         getLatestRepotResult = GetLatestRepotResult.Found(previous),
         addOperationResult = AddOperationResult.Logged(id),
@@ -85,7 +86,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
 
       assertEquals(ledger.logOperation(plantId, scenario.date, repot), LogOperationResult.Logged(id))
       val expected = (operation = Operation(id, plantId, scenario.date, repot), maybePlantSubstrate = scenario.expectedSubstrate)
-      assertEquals(refs.recordedOperations.get(), Vector(expected))
+      assertEquals(refs.recordedOperations.get(), callsBefore :+ expected)
 
   test("should amend care without changing its identity, date, or the plant's substrate"):
     val existing = Operation(OperationId("watering"), plantId, date, care)
@@ -107,10 +108,11 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       (latest = GetLatestRepotResult.Found(newer), expectedSubstrate = None),
       (latest = GetLatestRepotResult.NotRecorded, expectedSubstrate = None)
     )
+    val refs = Refs()
 
     cases.foreach: scenario =>
-      val refs   = Refs()
-      val ledger = buildOperationLedger(
+      val callsBefore = refs.updatedOperations.get()
+      val ledger      = buildOperationLedger(
         refs,
         getOperationResult = GetOperationResult.Read(existing),
         getLatestRepotResult = scenario.latest,
@@ -119,7 +121,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
 
       assertEquals(ledger.editOperation(existing.id, revised), edited)
       val expected = (operation = existing.id, details = revised, maybePlantSubstrate = scenario.expectedSubstrate)
-      assertEquals(refs.updatedOperations.get(), Vector(expected))
+      assertEquals(refs.updatedOperations.get(), callsBefore :+ expected)
 
   test("should delete care without consulting the latest repot"):
     val existing = Operation(OperationId("watering"), plantId, date, care)
@@ -141,26 +143,28 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       (latest = GetLatestRepotResult.Found(newer), expected = DeleteOperationResult.Deleted, removed = Vector(existing.id)),
       (latest = GetLatestRepotResult.NotRecorded, expected = DeleteOperationResult.Deleted, removed = Vector(existing.id))
     )
+    val refs = Refs()
 
     cases.foreach: scenario =>
-      val refs   = Refs()
-      val ledger = buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing), getLatestRepotResult = scenario.latest)
+      val callsBefore = refs.removedOperations.get()
+      val ledger      = buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing), getLatestRepotResult = scenario.latest)
 
       assertEquals(ledger.deleteOperation(existing.id), scenario.expected)
-      assertEquals(refs.removedOperations.get(), scenario.removed)
+      assertEquals(refs.removedOperations.get(), callsBefore ++ scenario.removed)
 
   test("should read the requested history page without changing its order, pagination, or failure"):
     val older  = Operation(OperationId("older"), plantId, date, care)
     val newer  = older.copy(id = OperationId("newer"), date = date.plusSeconds(60))
     val page   = OperationPage(operations = Vector(newer, older), hasNextPage = true)
     val window = OperationWindow(offset = 3, size = 3)
+    val refs   = Refs()
 
     List(GetOperationsResult.Read(page), GetOperationsResult.ReadFailed(RuntimeException("store down"))).foreach: response =>
-      val refs   = Refs()
-      val ledger = buildOperationLedger(refs, getOperationsResult = response)
+      val callsBefore = refs.requestedOperationWindows.get()
+      val ledger      = buildOperationLedger(refs, getOperationsResult = response)
 
       assertEquals(ledger.getOperations(plantId, window), response)
-      assertEquals(refs.requestedOperationWindows.get(), Vector(plantId -> window))
+      assertEquals(refs.requestedOperationWindows.get(), callsBefore :+ (plantId -> window))
 
   test("should read the complete recorded operation date range independently of operation pages"):
     val range     = OperationDateRange.fromDates(List(date, date.plusSeconds(60)))
@@ -170,13 +174,14 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       GetOperationDateRangeResult.PlantMissing,
       GetOperationDateRangeResult.ReadFailed(RuntimeException("date read failed"))
     )
+    val refs = Refs()
 
     responses.foreach: response =>
-      val refs   = Refs()
-      val ledger = buildOperationLedger(refs, operationDateRangeResult = response)
+      val callsBefore = refs.requestedDateRanges.get()
+      val ledger      = buildOperationLedger(refs, operationDateRangeResult = response)
 
       assertEquals(ledger.getOperationDateRange(plantId), response)
-      assertEquals(refs.requestedDateRanges.get(), Vector(plantId))
+      assertEquals(refs.requestedDateRanges.get(), callsBefore :+ plantId)
       assertEquals(refs.requestedOperationWindows.get(), Vector.empty)
 
   test("should check every selected pesticide before logging pesticide care"):
@@ -283,16 +288,18 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       Care(actions = Set(Watered), pesticides = Set(PesticideId(buildUuid(13))), moisture = Wet, maybeNote = none),
       Care(actions = Set(NoAction, Watered), pesticides = Set.empty, moisture = Wet, maybeNote = none)
     )
+    val refs = Refs()
 
     invalidCare.foreach: details =>
-      val refs   = Refs()
-      val ledger = buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing))
-      val error  = InvalidOperationReferences.InvalidCareActions
+      val recordedBefore = refs.recordedOperations.get()
+      val updatedBefore  = refs.updatedOperations.get()
+      val ledger         = buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing))
+      val error          = InvalidOperationReferences.InvalidCareActions
 
       assertEquals(ledger.logOperation(plantId, date, details), LogOperationResult.InvalidReferences(error))
       assertEquals(ledger.editOperation(existing.id, details), EditOperationResult.InvalidReferences(error))
-      assertEquals(refs.recordedOperations.get(), Vector.empty)
-      assertEquals(refs.updatedOperations.get(), Vector.empty)
+      assertEquals(refs.recordedOperations.get(), recordedBefore)
+      assertEquals(refs.updatedOperations.get(), updatedBefore)
 
   test("should reject new care and repots for an archived plant without recording history"):
     val details  = PlantDetails(Species("Ficus"), maybeNickname = none, Location("Office"), substrate, PlantStatus.Archived)
@@ -310,13 +317,14 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       (response = GetPlantResult.RecordMissing, expected = LogOperationResult.PlantMissing),
       (response = GetPlantResult.ReadFailed(failure), expected = LogOperationResult.LoggingFailed(failure))
     )
+    val refs = Refs()
 
     cases.foreach: scenario =>
-      val refs   = Refs()
-      val ledger = buildOperationLedger(refs, getPlantResult = scenario.response)
+      val callsBefore = refs.recordedOperations.get()
+      val ledger      = buildOperationLedger(refs, getPlantResult = scenario.response)
 
       assertEquals(ledger.logOperation(plantId, date, care), scenario.expected)
-      assertEquals(refs.recordedOperations.get(), Vector.empty)
+      assertEquals(refs.recordedOperations.get(), callsBefore)
 
   test("should preserve catalog read failures when logging care, logging repots, or editing care"):
     val failure  = RuntimeException("catalog unavailable")
@@ -344,21 +352,27 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       (response = GetOperationResult.RecordMissing, details = care, expected = EditOperationResult.OperationMissing),
       (response = GetOperationResult.ReadFailed(failure), details = care, expected = EditOperationResult.EditFailed(failure))
     )
+    val refs = Refs()
 
     cases.foreach: scenario =>
-      val refs   = Refs()
-      val ledger = buildOperationLedger(refs, getOperationResult = scenario.response)
+      val callsBefore = refs.updatedOperations.get()
+      val ledger      = buildOperationLedger(refs, getOperationResult = scenario.response)
 
       assertEquals(ledger.editOperation(existing.id, scenario.details), scenario.expected)
-      assertEquals(refs.updatedOperations.get(), Vector.empty)
+      assertEquals(refs.updatedOperations.get(), callsBefore)
 
   test("should preserve missing and failed outcomes from the operation update"):
-    val existing = Operation(OperationId("watering"), plantId, date, care)
+    val existing     = Operation(OperationId("watering"), plantId, date, care)
+    val expectedCall = (operation = existing.id, details = care, maybePlantSubstrate = None)
+    val refs         = Refs()
 
     List(EditOperationResult.OperationMissing, EditOperationResult.EditFailed(RuntimeException("write failed"))).foreach: response =>
-      val ledger = buildOperationLedger(getOperationResult = GetOperationResult.Read(existing), updateOperationResult = response)
+      val callsBefore = refs.updatedOperations.get()
+      val ledger      =
+        buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing), updateOperationResult = response)
 
       assertEquals(ledger.editOperation(existing.id, care), response)
+      assertEquals(refs.updatedOperations.get(), callsBefore :+ expectedCall)
 
   test("should preserve missing, unreadable, and failed-delete outcomes"):
     val existing    = Operation(OperationId("watering"), plantId, date, care)
@@ -373,11 +387,17 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       (read = GetOperationResult.Read(existing), remove = RemoveOperationResult.OperationMissing, expected = DeleteOperationResult.OperationMissing),
       (read = GetOperationResult.Read(existing), remove = RemoveOperationResult.RemoveFailed(writeError), expected = failedWrite)
     )
+    val refs = Refs()
 
     cases.foreach: scenario =>
-      val ledger = buildOperationLedger(getOperationResult = scenario.read, removeOperationResult = scenario.remove)
+      val callsBefore = refs.removedOperations.get()
+      val ledger      = buildOperationLedger(refs, getOperationResult = scenario.read, removeOperationResult = scenario.remove)
 
       assertEquals(ledger.deleteOperation(existing.id), scenario.expected)
+      val expectedCalls = scenario.read match
+        case GetOperationResult.Read(_) => callsBefore :+ existing.id
+        case _                          => callsBefore
+      assertEquals(refs.removedOperations.get(), expectedCalls)
 
   test("should neither write nor delete a repot when the latest repot cannot be read"):
     val existing = Operation(OperationId("repot"), plantId, date, repot)
@@ -440,7 +460,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val checkedPesticides: AtomicReference[Vector[Set[PesticideId]]]          = AtomicReference(Vector.empty)
 
   private def buildOperationLedger(
-      refs: Refs = Refs(),
+      refs: Refs,
       getPlantResult: GetPlantResult = GetPlantResult.Read(activePlant),
       getOperationsResult: GetOperationsResult = GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)),
       operationDateRangeResult: GetOperationDateRangeResult = GetOperationDateRangeResult.Read(OperationDateRange.Empty),

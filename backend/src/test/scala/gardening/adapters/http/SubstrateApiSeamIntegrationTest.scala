@@ -59,8 +59,8 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     val componentPath     = s"/substrates/components/${componentId.value}"
     val refs              = Refs()
     val server            = buildSubstrateApi(refs, editResult = ChangeSubstrateComponentResult.Updated(component))
-    val missingServer     = buildSubstrateApi(editResult = ChangeSubstrateComponentResult.ComponentMissing)
-    val archivedServer    = buildSubstrateApi(editResult = ChangeSubstrateComponentResult.ComponentArchived)
+    val missingServer     = buildSubstrateApi(refs, editResult = ChangeSubstrateComponentResult.ComponentMissing)
+    val archivedServer    = buildSubstrateApi(refs, editResult = ChangeSubstrateComponentResult.ComponentArchived)
 
     val editResponse     = sendPutRequest(componentPath, componentDataJson, server)
     val invalidResponse  = sendPutRequest(path = "/substrates/components/not-a-uuid", componentDataJson, server)
@@ -71,7 +71,7 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     assertResponse(invalidResponse, StatusCode.BadRequest, body = """{"message":"invalid substrate component id"}""")
     assertResponse(missingResponse, StatusCode.NotFound, body = """{"message":"substrate component not found"}""")
     assertResponse(archivedResponse, StatusCode.Conflict, body = """{"message":"substrate component is archived"}""")
-    assertEquals(refs.editComponentCalls.get(), Vector(expectedCall))
+    assertEquals(refs.editComponentCalls.get(), Vector(expectedCall, expectedCall, expectedCall))
 
   test("should archive substrate components and reject unknown, already-archived, or invalid identifiers"):
     val componentId           = SubstrateComponentId(buildUuid(31))
@@ -81,8 +81,8 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     val archivePath           = s"/substrates/components/${componentId.value}/archive"
     val refs                  = Refs()
     val server                = buildSubstrateApi(refs, archiveResult = ChangeSubstrateComponentResult.Updated(archivedComponent))
-    val missingServer         = buildSubstrateApi(archiveResult = ChangeSubstrateComponentResult.ComponentMissing)
-    val alreadyArchivedServer = buildSubstrateApi(archiveResult = ChangeSubstrateComponentResult.ComponentArchived)
+    val missingServer         = buildSubstrateApi(refs, archiveResult = ChangeSubstrateComponentResult.ComponentMissing)
+    val alreadyArchivedServer = buildSubstrateApi(refs, archiveResult = ChangeSubstrateComponentResult.ComponentArchived)
 
     val archiveResponse         = sendPostRequest(archivePath, body = "", server)
     val invalidResponse         = sendPostRequest(path = "/substrates/components/not-a-uuid/archive", body = "", server)
@@ -93,7 +93,7 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     assertResponse(invalidResponse, StatusCode.BadRequest, body = """{"message":"invalid substrate component id"}""")
     assertResponse(missingResponse, StatusCode.NotFound, body = """{"message":"substrate component not found"}""")
     assertResponse(alreadyArchivedResponse, StatusCode.Conflict, body = """{"message":"substrate component is already archived"}""")
-    assertEquals(refs.archiveComponentCalls.get(), Vector(componentId))
+    assertEquals(refs.archiveComponentCalls.get(), Vector(componentId, componentId, componentId))
 
   test("should list substrate mixes"):
     val componentId  = SubstrateComponentId(buildUuid(31))
@@ -139,35 +139,50 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(refs.deleteMixCalls.get(), Vector(mixId))
 
   test("should reject saving a substrate mix with the same components and shares as an existing one"):
-    val componentId = SubstrateComponentId(buildUuid(31))
-    val mixDataJson = s"""{"name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
-    val server      = buildSubstrateApi(mixAddResult = AddSubstrateMixResult.DuplicateSubstrate)
+    val componentId  = SubstrateComponentId(buildUuid(31))
+    val mixDataJson  = s"""{"name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
+    val substrate    = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
+    val expectedCall = AddMixCall(
+      name = SubstrateMixName("Cactus mix"),
+      maybeNotes = SubstrateMixNotes("Free-draining").some,
+      substrate = substrate
+    )
+    val refs   = Refs()
+    val server = buildSubstrateApi(refs, mixAddResult = AddSubstrateMixResult.DuplicateSubstrate)
 
     val addResponse = sendPostRequest(path = "/substrates/mixes", mixDataJson, server)
 
     assertResponse(addResponse, StatusCode.Conflict, body = """{"message":"a substrate mix with these components already exists"}""")
+    assertEquals(refs.addMixCalls.get(), Vector(expectedCall))
 
   test("should reject saving a substrate mix with an invalid substrate"):
-    val server = buildSubstrateApi()
+    val refs   = Refs()
+    val server = buildSubstrateApi(refs)
 
     val addResponse = sendPostRequest(path = "/substrates/mixes", body = """{"name":"Cactus mix","notes":null,"substrate":[]}""", server)
 
     assertEquals(addResponse.code, StatusCode.BadRequest)
+    assertEquals(refs.addMixCalls.get(), Vector.empty)
 
   test("should reject deleting a substrate mix with an invalid identifier"):
-    val server = buildSubstrateApi()
+    val refs   = Refs()
+    val server = buildSubstrateApi(refs)
 
     val deleteResponse = sendDeleteRequest(path = "/substrates/mixes/not-a-uuid", server)
 
     assertResponse(deleteResponse, StatusCode.BadRequest, body = """{"message":"invalid substrate mix id"}""")
+    assertEquals(refs.deleteMixCalls.get(), Vector.empty)
 
   test("should report component storage failures without exposing their details"):
     val componentId       = SubstrateComponentId(buildUuid(31))
+    val componentData     = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
     val componentDataJson = """{"name":"Pumice","info":"porous"}"""
     val componentPath     = s"/substrates/components/${componentId.value}"
     val archivePath       = s"$componentPath/archive"
     val failure           = RuntimeException("private details")
+    val refs              = Refs()
     val server            = buildSubstrateApi(
+      refs,
       readResult = GetSubstrateComponentsResult.ReadFailed(failure),
       addResult = AddSubstrateComponentResult.AddFailed(failure),
       editResult = ChangeSubstrateComponentResult.UpdateFailed(failure),
@@ -186,13 +201,24 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     assertResponse(addResponse, StatusCode.InternalServerError, writeErrorBody)
     assertResponse(editResponse, StatusCode.InternalServerError, writeErrorBody)
     assertResponse(archiveResponse, StatusCode.InternalServerError, archiveErrorBody)
+    assertEquals(refs.addComponentCalls.get(), Vector(componentData))
+    assertEquals(refs.editComponentCalls.get(), Vector(EditComponentCall(componentId, componentData)))
+    assertEquals(refs.archiveComponentCalls.get(), Vector(componentId))
 
   test("should report mix storage failures without exposing their details"):
     val componentId = SubstrateComponentId(buildUuid(31))
     val mixId       = buildUuid(41)
     val mixDataJson = s"""{"name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
-    val failure     = RuntimeException("private details")
-    val server      = buildSubstrateApi(
+    val substrate   = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
+    val expectedAdd = AddMixCall(
+      name = SubstrateMixName("Cactus mix"),
+      maybeNotes = SubstrateMixNotes("Free-draining").some,
+      substrate = substrate
+    )
+    val failure = RuntimeException("private details")
+    val refs    = Refs()
+    val server  = buildSubstrateApi(
+      refs,
       mixReadResult = GetSubstrateMixesResult.ReadFailed(failure),
       mixAddResult = AddSubstrateMixResult.AddFailed(failure),
       mixDeleteResult = DeleteSubstrateMixResult.DeleteFailed(failure)
@@ -208,11 +234,13 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     assertResponse(listResponse, StatusCode.InternalServerError, readErrorBody)
     assertResponse(addResponse, StatusCode.InternalServerError, writeErrorBody)
     assertResponse(deleteResponse, StatusCode.InternalServerError, deleteErrorBody)
+    assertEquals(refs.addMixCalls.get(), Vector(expectedAdd))
+    assertEquals(refs.deleteMixCalls.get(), Vector(mixId))
 
   private case class EditComponentCall(componentId: SubstrateComponentId, data: SubstrateComponentData)
   private case class AddMixCall(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate)
 
-  private case class Refs(
+  final private case class Refs(
       addComponentCalls: AtomicReference[Vector[SubstrateComponentData]] = AtomicReference(Vector.empty),
       editComponentCalls: AtomicReference[Vector[EditComponentCall]] = AtomicReference(Vector.empty),
       archiveComponentCalls: AtomicReference[Vector[SubstrateComponentId]] = AtomicReference(Vector.empty),
@@ -221,7 +249,7 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
   )
 
   private def buildSubstrateApi(
-      refs: Refs = Refs(),
+      refs: Refs,
       readResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.ReadFailed(RuntimeException("unexpected component read")),
       addResult: AddSubstrateComponentResult = AddSubstrateComponentResult.AddFailed(RuntimeException("unexpected component add")),
       editResult: ChangeSubstrateComponentResult = ChangeSubstrateComponentResult.UpdateFailed(RuntimeException("unexpected component edit")),

@@ -143,11 +143,13 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val photoUuid = buildUuid(21)
     val photo     = PlantPhoto(PhotoId(photoUuid), plantId, date)
     val pageJson  = s"""{"photos":[{"id":"$photoUuid","capturedAt":"$date"}],"hasNextPage":false}"""
-    val server    = buildPhotoApi(getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
+    val refs      = Refs()
+    val server    = buildPhotoApi(refs, getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
 
     val response = sendGetRequest(path = s"/plants/${plantId.value}/photos", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.Ok -> parseJson(pageJson))
+    assertEquals(refs.requestedWindows.get(), Vector(PhotoWindow(offset = 0, size = 12)))
 
   test("should delete a photo"):
     val photoUuid = buildUuid(21)
@@ -170,8 +172,9 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val jpegContent = PhotoContent(ByteVector(jpegBytes), Jpeg)
     val pngContent  = PhotoContent(ByteVector(pngBytes), Png)
 
-    val jpegServer = buildPhotoApi(getContentResult = PhotoReadResult.Read(jpegContent))
-    val pngServer  = buildPhotoApi(getContentResult = PhotoReadResult.Read(pngContent))
+    val refs       = Refs()
+    val jpegServer = buildPhotoApi(refs, getContentResult = PhotoReadResult.Read(jpegContent))
+    val pngServer  = buildPhotoApi(refs, getContentResult = PhotoReadResult.Read(pngContent))
 
     val jpegResponse = sendGetRequest(path = s"/photos/${photoUuid}/content", jpegServer)
     val pngResponse  = sendGetRequest(path = s"/photos/${photoUuid}/content", pngServer)
@@ -179,6 +182,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(jpegResponse.code, StatusCode.Ok)
     assertEquals(jpegResponse.header(HeaderNames.ContentType), "image/jpeg".some)
     assertEquals(pngResponse.header(HeaderNames.ContentType), "image/png".some)
+    assertEquals(refs.requestedVariants.get(), Vector(PhotoVariant.Original, PhotoVariant.Original))
 
   test("should default to the original variant and accept both variants requested explicitly"):
     val photoUuid     = buildUuid(21)
@@ -203,7 +207,8 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should return 400 for invalid photo listing parameters"):
     val plantId = PlantId("p1")
-    val server  = buildPhotoApi()
+    val refs    = Refs()
+    val server  = buildPhotoApi(refs)
 
     val invalidOffsetStatus     = sendGetRequest(path = s"/plants/${plantId.value}/photos?offset=-1", server).code
     val zeroPageSizeStatus      = sendGetRequest(path = s"/plants/${plantId.value}/photos?pageSize=0", server).code
@@ -212,6 +217,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(invalidOffsetStatus, StatusCode.BadRequest)
     assertEquals(zeroPageSizeStatus, StatusCode.BadRequest)
     assertEquals(excessivePageSizeStatus, StatusCode.BadRequest)
+    assertEquals(refs.requestedWindows.get(), Vector.empty)
 
   test("should reject malformed photo identifiers before calling the photo manager"):
     val refs   = Refs()
@@ -227,11 +233,13 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should return 400 for an unrecognized variant"):
     val photoUuid = buildUuid(21)
-    val server    = buildPhotoApi()
+    val refs      = Refs()
+    val server    = buildPhotoApi(refs)
 
     val unrecognizedVariantStatus = sendGetRequest(path = s"/photos/${photoUuid}/content?variant=huge", server).code
 
     assertEquals(unrecognizedVariantStatus, StatusCode.BadRequest)
+    assertEquals(refs.requestedVariants.get(), Vector.empty)
 
   test("should map a failed upload file read to the add failure"):
     val missing = Path.of("target", s"missing-upload-${UUID.randomUUID()}").toFile
@@ -242,47 +250,59 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should return 404 when removing an unknown photo"):
     val photoUuid = buildUuid(21)
-    val server    = buildPhotoApi(removePhotoResult = RemovePhotoResult.PhotoMissing)
+    val photoId   = PhotoId(photoUuid)
+    val refs      = Refs()
+    val server    = buildPhotoApi(refs, removePhotoResult = RemovePhotoResult.PhotoMissing)
 
     val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.NotFound -> parseJson("""{"message":"photo not found"}"""))
+    assertEquals(refs.removedIds.get(), Vector(photoId))
 
   test("should return 500 when photo removal fails"):
     val photoUuid         = buildUuid(21)
-    val server            = buildPhotoApi(removePhotoResult = RemovePhotoResult.RemoveFailed(RuntimeException("store down")))
+    val photoId           = PhotoId(photoUuid)
+    val refs              = Refs()
+    val server            = buildPhotoApi(refs, removePhotoResult = RemovePhotoResult.RemoveFailed(RuntimeException("store down")))
     val removeFailureBody = parseJson("""{"message":"photo could not be removed"}""")
 
     val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> removeFailureBody)
+    assertEquals(refs.removedIds.get(), Vector(photoId))
 
   test("should return 500 when listing photos fails"):
     val plantId = PlantId("p1")
-    val server  = buildPhotoApi(getPhotosResult = GetPhotosResult.ReadFailed(RuntimeException("store down")))
+    val refs    = Refs()
+    val server  = buildPhotoApi(refs, getPhotosResult = GetPhotosResult.ReadFailed(RuntimeException("store down")))
 
     val response = sendGetRequest(path = s"/plants/${plantId.value}/photos", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> parseJson("""{"message":"photos could not be read"}"""))
+    assertEquals(refs.requestedWindows.get(), Vector(PhotoWindow(offset = 0, size = 12)))
 
   test("should return 404 when photo content is missing"):
     val photoUuid = buildUuid(21)
-    val server    = buildPhotoApi(getContentResult = PhotoReadResult.ContentMissing)
+    val refs      = Refs()
+    val server    = buildPhotoApi(refs, getContentResult = PhotoReadResult.ContentMissing)
 
     val response = sendGetRequest(path = s"/photos/${photoUuid}/content", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.NotFound -> parseJson("""{"message":"photo content not found"}"""))
+    assertEquals(refs.requestedVariants.get(), Vector(PhotoVariant.Original))
 
   test("should return 500 when reading photo content fails"):
     val photoUuid       = buildUuid(21)
-    val server          = buildPhotoApi(getContentResult = PhotoReadResult.ReadFailed(RuntimeException("store down")))
+    val refs            = Refs()
+    val server          = buildPhotoApi(refs, getContentResult = PhotoReadResult.ReadFailed(RuntimeException("store down")))
     val readFailureBody = parseJson("""{"message":"photo content could not be read"}""")
 
     val response = sendGetRequest(path = s"/photos/${photoUuid}/content", server)
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> readFailureBody)
+    assertEquals(refs.requestedVariants.get(), Vector(PhotoVariant.Original))
 
-  private case class Refs(
+  final private case class Refs(
       removedIds: AtomicReference[Vector[PhotoId]] = AtomicReference(Vector.empty),
       requestedWindows: AtomicReference[Vector[PhotoWindow]] = AtomicReference(Vector.empty),
       requestedVariants: AtomicReference[Vector[PhotoVariant]] = AtomicReference(Vector.empty)
@@ -307,7 +327,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
         refs.requestedVariants.updateAndGet(_ :+ variant).pipe(_ => getContentResult)
 
   private def buildPhotoApi(
-      refs: Refs = Refs(),
+      refs: Refs,
       removePhotoResult: RemovePhotoResult = RemovePhotoResult.PhotoMissing,
       getPhotosResult: GetPhotosResult = GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)),
       getContentResult: PhotoReadResult = PhotoReadResult.ContentMissing

@@ -69,7 +69,9 @@ Vitest.describe("operation history", () => {
     Vitest.expect(Testing.within(table).getByText("Long note")).toBeInTheDocument();
     Vitest.expect(windows).toEqual([{ offset: 3, size: 10 }]);
     const hide = Testing.screen.getByRole("button", { name: "Hide operation history" });
-    await Testing.waitFor(() => Vitest.expect(hide).toHaveFocus());
+    await Testing.waitFor(() => {
+      Vitest.expect(hide).toHaveFocus();
+    });
 
     await user.click(
       Testing.within(table).getByRole("button", {
@@ -125,11 +127,11 @@ Vitest.describe("operation history", () => {
 
     hide.focus();
     await user.click(hide);
-    await Testing.waitFor(() =>
+    await Testing.waitFor(() => {
       Vitest.expect(
         Testing.screen.getByRole("button", { name: "Show operation history" }),
-      ).toHaveFocus(),
-    );
+      ).toHaveFocus();
+    });
     Vitest.expect(Testing.screen.getByLabelText("Operation history")).toHaveAttribute(
       "aria-hidden",
       "true",

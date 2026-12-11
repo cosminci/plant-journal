@@ -94,11 +94,11 @@ Vitest.describe("SubstrateComponentEditor", () => {
         "This substrate component no longer exists.",
       );
       await user.click(Testing.screen.getByRole("button", { name: "Save" }));
-      await Testing.waitFor(() =>
+      await Testing.waitFor(() => {
         Vitest.expect(Testing.screen.getByRole("alert")).toHaveTextContent(
           "The substrate component could not be saved.",
-        ),
-      );
+        );
+      });
       await user.clear(Testing.screen.getByRole("textbox", { name: "Info" }));
       await user.type(Testing.screen.getByRole("textbox", { name: "Info" }), " Small grain. ");
       await user.click(Testing.screen.getByRole("button", { name: "Save" }));

@@ -102,11 +102,11 @@ Vitest.describe("PesticideEditor", () => {
         "This pesticide no longer exists.",
       );
       await user.click(Testing.screen.getByRole("button", { name: "Save" }));
-      await Testing.waitFor(() =>
+      await Testing.waitFor(() => {
         Vitest.expect(Testing.screen.getByRole("alert")).toHaveTextContent(
           "The pesticide could not be saved.",
-        ),
-      );
+        );
+      });
       await user.clear(Testing.screen.getByRole("textbox", { name: "Info" }));
       await user.type(Testing.screen.getByRole("textbox", { name: "Info" }), " Use weekly. ");
       await user.click(Testing.screen.getByRole("button", { name: "Save" }));

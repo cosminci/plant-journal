@@ -163,9 +163,9 @@ Vitest.describe("changing the journal", () => {
       const warning = Testing.screen.getByRole("alertdialog");
       await user.click(Testing.within(warning).getByRole("button", { name: "Delete permanently" }));
 
-      await Testing.waitFor(() =>
-        Vitest.expect(Testing.screen.queryByText("3rd of March")).not.toBeInTheDocument(),
-      );
+      await Testing.waitFor(() => {
+        Vitest.expect(Testing.screen.queryByText("3rd of March")).not.toBeInTheDocument();
+      });
 
       Vitest.expect(deleted).toEqual([Journal.parseOperationId("o1")]);
       Vitest.expect(Testing.screen.queryByRole("dialog", { name: "Operation editor" })).toBeNull();
@@ -774,7 +774,9 @@ Vitest.describe("changing the journal", () => {
 
     await Testing.screen.findByText("5th of May");
     const logControl = Testing.screen.getByRole("button", { name: "Log operation for Fern" });
-    await Testing.waitFor(() => Vitest.expect(logControl).toHaveFocus());
+    await Testing.waitFor(() => {
+      Vitest.expect(logControl).toHaveFocus();
+    });
     const expectedOperation: Journal.OperationDetails = {
       kind: "care",
       actions: new Set(["watered"]),
@@ -1083,7 +1085,9 @@ Vitest.describe("changing the journal", () => {
     await user.type(Testing.screen.getByRole("textbox", { name: "Name" }), "Pumice");
     await user.click(Testing.screen.getByRole("button", { name: "Save" }));
     const componentSelect = Testing.screen.getByRole("combobox", { name: "Component 1" });
-    await Testing.waitFor(() => Vitest.expect(componentSelect).toHaveTextContent("Pumice"));
+    await Testing.waitFor(() => {
+      Vitest.expect(componentSelect).toHaveTextContent("Pumice");
+    });
     await Testing.waitFor(() => {
       const editor = Testing.screen.queryByRole("dialog", { name: "Substrate component editor" });
       Vitest.expect(editor).toBeNull();
@@ -1498,7 +1502,9 @@ Vitest.describe("changing the journal", () => {
     );
     Vitest.expect(editor).toBeInTheDocument();
     Vitest.expect(operation).toBeInTheDocument();
-    await Testing.waitFor(() => Vitest.expect(editor).not.toBeInTheDocument());
+    await Testing.waitFor(() => {
+      Vitest.expect(editor).not.toBeInTheDocument();
+    });
     Vitest.expect(operation).toHaveProperty("inert", false);
     await user.click(collapseOperation);
     await Testing.waitFor(() => {
@@ -1843,7 +1849,9 @@ Vitest.describe("changing the journal", () => {
       Vitest.expect(Testing.screen.queryByRole("alertdialog")).toBeNull();
       Vitest.expect(editor).toBeInTheDocument();
       await user.keyboard("{Escape}");
-      await Testing.waitFor(() => Vitest.expect(editor).not.toBeInTheDocument());
+      await Testing.waitFor(() => {
+        Vitest.expect(editor).not.toBeInTheDocument();
+      });
       Vitest.expect(opener).toHaveFocus();
     },
   );

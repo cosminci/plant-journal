@@ -238,7 +238,9 @@ describe("PlantSheet", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(editor).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(editor).not.toBeInTheDocument());
+    await waitFor(() => {
+      expect(editor).not.toBeInTheDocument();
+    });
     expect(opener).toHaveFocus();
 
     await user.click(opener);

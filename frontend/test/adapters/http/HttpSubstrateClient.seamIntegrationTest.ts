@@ -74,15 +74,15 @@ describe("HttpSubstrateClient", () => {
       maybeInfo: null,
     };
 
-    const added = await client.addSubstrateComponent(perlite.data);
-    const edited = await client.editSubstrateComponent(perliteId, editedData);
+    const addResult = await client.addSubstrateComponent(perlite.data);
+    const editResult = await client.editSubstrateComponent(perliteId, editedData);
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );
     const requestBodies = await Promise.all(requests.map((request) => request.json()));
 
-    expect(added).toEqual({ kind: "added", entry: perlite });
-    expect(edited).toEqual({
+    expect(addResult).toEqual({ kind: "added", entry: perlite });
+    expect(editResult).toEqual({
       kind: "edited",
       entry: { id: perliteId, data: editedData, status: "active" },
     });
@@ -113,16 +113,16 @@ describe("HttpSubstrateClient", () => {
       ),
     );
 
-    const archived = await client.archiveSubstrateComponent(perliteId);
-    const missing = await client.archiveSubstrateComponent(perliteId);
-    const alreadyArchived = await client.archiveSubstrateComponent(perliteId);
+    const initialResult = await client.archiveSubstrateComponent(perliteId);
+    const notFoundResult = await client.archiveSubstrateComponent(perliteId);
+    const conflictResult = await client.archiveSubstrateComponent(perliteId);
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );
 
-    expect(archived).toEqual({ kind: "archived", entry: { ...perlite, status: "archived" } });
-    expect(missing).toEqual({ kind: "componentMissing" });
-    expect(alreadyArchived).toEqual({ kind: "alreadyArchived" });
+    expect(initialResult).toEqual({ kind: "archived", entry: { ...perlite, status: "archived" } });
+    expect(notFoundResult).toEqual({ kind: "componentMissing" });
+    expect(conflictResult).toEqual({ kind: "alreadyArchived" });
     expect(requestedPaths).toEqual([
       `POST /substrates/components/${perliteId}/archive`,
       `POST /substrates/components/${perliteId}/archive`,
@@ -142,28 +142,28 @@ describe("HttpSubstrateClient", () => {
       ]),
     );
 
-    const read = await client.getSubstrateComponents();
-    const added = await client.addSubstrateComponent(perlite.data);
-    const missing = await client.editSubstrateComponent(perliteId, perlite.data);
-    const archived = await client.editSubstrateComponent(perliteId, perlite.data);
-    const failed = await client.editSubstrateComponent(perliteId, perlite.data);
-    const archiveFailed = await client.archiveSubstrateComponent(perliteId);
+    const readResult = await client.getSubstrateComponents();
+    const addResult = await client.addSubstrateComponent(perlite.data);
+    const editNotFoundResult = await client.editSubstrateComponent(perliteId, perlite.data);
+    const editConflictResult = await client.editSubstrateComponent(perliteId, perlite.data);
+    const editServerErrorResult = await client.editSubstrateComponent(perliteId, perlite.data);
+    const archiveResult = await client.archiveSubstrateComponent(perliteId);
 
-    expect(read).toEqual({
+    expect(readResult).toEqual({
       kind: "readFailed",
       reason: Object.assign(new Error("substrate components could not be read"), { status: 500 }),
     });
-    expect(added).toEqual({
+    expect(addResult).toEqual({
       kind: "addFailed",
       reason: Object.assign(new Error("substrate component could not be saved"), { status: 500 }),
     });
-    expect(missing).toEqual({ kind: "componentMissing" });
-    expect(archived).toEqual({ kind: "componentArchived" });
-    expect(failed).toEqual({
+    expect(editNotFoundResult).toEqual({ kind: "componentMissing" });
+    expect(editConflictResult).toEqual({ kind: "componentArchived" });
+    expect(editServerErrorResult).toEqual({
       kind: "editFailed",
       reason: Object.assign(new Error("substrate component could not be saved"), { status: 500 }),
     });
-    expect(archiveFailed).toEqual({
+    expect(archiveResult).toEqual({
       kind: "archiveFailed",
       reason: Object.assign(new Error("substrate component could not be archived"), {
         status: 500,
@@ -175,15 +175,15 @@ describe("HttpSubstrateClient", () => {
     const reason = new Error("offline");
     const client = makeHttpSubstrateClient(stubHttpResponses(new Array<Error>(4).fill(reason)));
 
-    const read = await client.getSubstrateComponents();
-    const added = await client.addSubstrateComponent(perlite.data);
-    const edited = await client.editSubstrateComponent(perliteId, perlite.data);
-    const archived = await client.archiveSubstrateComponent(perliteId);
+    const readResult = await client.getSubstrateComponents();
+    const addResult = await client.addSubstrateComponent(perlite.data);
+    const editResult = await client.editSubstrateComponent(perliteId, perlite.data);
+    const archiveResult = await client.archiveSubstrateComponent(perliteId);
 
-    expect(read).toEqual({ kind: "readFailed", reason });
-    expect(added).toEqual({ kind: "addFailed", reason });
-    expect(edited).toEqual({ kind: "editFailed", reason });
-    expect(archived).toEqual({ kind: "archiveFailed", reason });
+    expect(readResult).toEqual({ kind: "readFailed", reason });
+    expect(addResult).toEqual({ kind: "addFailed", reason });
+    expect(editResult).toEqual({ kind: "editFailed", reason });
+    expect(archiveResult).toEqual({ kind: "archiveFailed", reason });
   });
 
   it("should read substrate mixes at their resource path", async () => {
@@ -254,15 +254,15 @@ describe("HttpSubstrateClient", () => {
       substrate: [{ componentId: perliteId, share: 100 }],
     };
 
-    const added = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
-    const duplicate = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
+    const initialResult = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
+    const retryResult = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );
     const requestBodies = await Promise.all(requests.map((request) => request.json()));
 
-    expect(added).toEqual({ kind: "added", entry: mix });
-    expect(duplicate).toEqual({ kind: "duplicateSubstrate" });
+    expect(initialResult).toEqual({ kind: "added", entry: mix });
+    expect(retryResult).toEqual({ kind: "duplicateSubstrate" });
     expect(requestedPaths).toEqual(["POST /substrates/mixes", "POST /substrates/mixes"]);
     expect(requestBodies).toEqual([mixRequestBody, mixRequestBody]);
   });
@@ -276,19 +276,19 @@ describe("HttpSubstrateClient", () => {
       ]),
     );
 
-    const read = await client.getSubstrateMixes();
-    const added = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
-    const deleted = await client.deleteSubstrateMix(mixId);
+    const readResult = await client.getSubstrateMixes();
+    const addResult = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
+    const deleteResult = await client.deleteSubstrateMix(mixId);
 
-    expect(read).toEqual({
+    expect(readResult).toEqual({
       kind: "readFailed",
       reason: Object.assign(new Error("substrate mixes could not be read"), { status: 500 }),
     });
-    expect(added).toEqual({
+    expect(addResult).toEqual({
       kind: "addFailed",
       reason: Object.assign(new Error("substrate mix could not be saved"), { status: 500 }),
     });
-    expect(deleted).toEqual({
+    expect(deleteResult).toEqual({
       kind: "deleteFailed",
       reason: Object.assign(new Error("substrate mix could not be deleted"), { status: 500 }),
     });
@@ -313,12 +313,12 @@ describe("HttpSubstrateClient", () => {
     const reason = new Error("offline");
     const client = makeHttpSubstrateClient(stubHttpResponses(new Array<Error>(3).fill(reason)));
 
-    const read = await client.getSubstrateMixes();
-    const added = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
-    const deleted = await client.deleteSubstrateMix(mixId);
+    const readResult = await client.getSubstrateMixes();
+    const addResult = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);
+    const deleteResult = await client.deleteSubstrateMix(mixId);
 
-    expect(read).toEqual({ kind: "readFailed", reason });
-    expect(added).toEqual({ kind: "addFailed", reason });
-    expect(deleted).toEqual({ kind: "deleteFailed", reason });
+    expect(readResult).toEqual({ kind: "readFailed", reason });
+    expect(addResult).toEqual({ kind: "addFailed", reason });
+    expect(deleteResult).toEqual({ kind: "deleteFailed", reason });
   });
 });

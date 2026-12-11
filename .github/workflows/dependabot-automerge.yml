@@ -9,7 +9,11 @@ permissions: {}
 jobs:
   automerge:
     name: Enable auto-merge for Dependabot
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -17,9 +21,18 @@ jobs:
       pull-requests: write
     steps:
       # Never checks out PR code: this runs with base-repo write permissions.
+      - name: Verify Dependabot update metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2
       # Auto-merge only completes once the required "Verify changed components" check passes.
       - name: Enable squash auto-merge
+        if: >-
+          github.event.pull_request.number != 105 &&
+          github.event.pull_request.number != 52 &&
+          (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor')
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge --auto --squash --match-head-commit "$PR_HEAD" "$PR_URL"

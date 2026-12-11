@@ -2,13 +2,13 @@ package gardening.adapters.sqlite
 
 import gardening.TestIds.buildUuid
 import gardening.ports.OperationStore.{GetOperationsResult, AddOperationResult}
-import gardening.ports.PlantAttentionStore.ListAttentionPlantsResult
+import gardening.ports.PlantAttentionReader.ListAttentionPlantsResult
 import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
-import gardening.ports.{PlantStore, PlantAttentionStore, OperationStore}
+import gardening.ports.{PlantStore, PlantAttentionReader, OperationStore}
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import com.augustnagro.magnum.Transactor
 import io.github.iltotore.iron.autoRefine
@@ -220,7 +220,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
   final private case class StoreResource(
       connection: SqliteConnection,
       dataSource: DataSource,
-      plantStore: PlantStore & PlantAttentionStore,
+      plantStore: PlantStore & PlantAttentionReader,
       operationStore: OperationStore
   ) extends AutoCloseable:
     override def close(): Unit = connection.close()

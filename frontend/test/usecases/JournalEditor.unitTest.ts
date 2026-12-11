@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as Journal from "../../src/domain/Journal";
-import { createJournalCommands } from "../../src/usecases/JournalCommands";
+import { createJournalEditor } from "../../src/usecases/JournalEditor";
 
-describe("JournalCommands", () => {
+describe("JournalEditor", () => {
   it("should close and reload the garden only after successful plant writes", async () => {
     const plant: Journal.Plant = {
       id: Journal.parsePlantId("ficus"),
@@ -41,13 +41,13 @@ describe("JournalCommands", () => {
 
     for (const scenario of cases) {
       const refs: Refs = { calls: [] };
-      const commands = buildJournalCommands(refs, scenario.responses);
+      const editor = buildJournalEditor(refs, scenario.responses);
 
-      const created = await commands.createPlant(plant.details, () => refs.calls.push("close"));
-      const edited = await commands.editPlant(plant.id, plant.details, () =>
+      const created = await editor.createPlant(plant.details, () => refs.calls.push("close"));
+      const edited = await editor.editPlant(plant.id, plant.details, () =>
         refs.calls.push("close"),
       );
-      const archived = await commands.archivePlant(plant.id, () => refs.calls.push("close"));
+      const archived = await editor.archivePlant(plant.id, () => refs.calls.push("close"));
 
       expect({ created, edited, archived }).toEqual({
         created: scenario.responses.createPlantResult,
@@ -80,19 +80,19 @@ describe("JournalCommands", () => {
     };
     const { id, plant, date, details } = operation;
     const refs: Refs = { calls: [] };
-    const commands = buildJournalCommands(refs, {
+    const editor = buildJournalEditor(refs, {
       logOperationResult: { kind: "logged", id },
       editOperationResult: { kind: "edited", operation },
       deleteOperationResult: { kind: "deleted" },
     });
 
-    const logged = await commands.saveOperation({ kind: "log", plant }, details, date, () =>
+    const logged = await editor.saveOperation({ kind: "log", plant }, details, date, () =>
       refs.calls.push("close"),
     );
-    const edited = await commands.saveOperation({ kind: "edit", operation }, details, date, () =>
+    const edited = await editor.saveOperation({ kind: "edit", operation }, details, date, () =>
       refs.calls.push("close"),
     );
-    const deleted = await commands.deleteOperation(id, () => refs.calls.push("close"));
+    const deleted = await editor.deleteOperation(id, () => refs.calls.push("close"));
 
     expect({ logged, edited, deleted }).toEqual({
       logged: { kind: "logged", id },
@@ -115,11 +115,11 @@ describe("JournalCommands", () => {
   it("should return saved dormancy periods without reloading", async () => {
     const plant = Journal.parsePlantId("ficus");
     const refs: Refs = { calls: [] };
-    const commands = buildJournalCommands(refs, {
+    const editor = buildJournalEditor(refs, {
       editDormancyResult: { kind: "edited", periods: [] },
     });
 
-    const result = await commands.editDormancy(plant, { kind: "start" });
+    const result = await editor.editDormancy(plant, { kind: "start" });
 
     expect(result).toEqual({ kind: "edited", periods: [] });
     expect(refs.calls).toEqual([{ editDormancy: { plant, edit: { kind: "start" } } }]);
@@ -129,9 +129,9 @@ describe("JournalCommands", () => {
     const operation = Journal.parseOperationId("watering");
     const reason = new Error("offline");
     const refs: Refs = { calls: [] };
-    const commands = buildJournalCommands(refs, { deleteOperationResult: Promise.reject(reason) });
+    const editor = buildJournalEditor(refs, { deleteOperationResult: Promise.reject(reason) });
 
-    const result = await commands.deleteOperation(operation, () => refs.calls.push("close"));
+    const result = await editor.deleteOperation(operation, () => refs.calls.push("close"));
 
     expect(result).toEqual({
       kind: "deleteFailed",
@@ -145,7 +145,7 @@ interface Refs {
   calls: unknown[];
 }
 
-function buildJournalCommands(
+function buildJournalEditor(
   refs: Refs,
   {
     createPlantResult = { kind: "createFailed", reason: new Error("unexpected createPlant") },
@@ -168,7 +168,7 @@ function buildJournalCommands(
     deleteOperationResult?: Journal.DeleteOperationResult | Promise<Journal.DeleteOperationResult>;
   },
 ) {
-  return createJournalCommands(
+  return createJournalEditor(
     {
       plants: {
         createPlant: (details) => {

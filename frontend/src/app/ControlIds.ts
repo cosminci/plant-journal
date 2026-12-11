@@ -1,5 +1,5 @@
 import type * as Journal from "../domain/Journal";
-import type { OperationTarget } from "../usecases/JournalCommands";
+import type { OperationTarget } from "../usecases/JournalEditor";
 
 export const addPlantControlId = "add-plant";
 export const gardenToggleControlId = "garden-toggle";

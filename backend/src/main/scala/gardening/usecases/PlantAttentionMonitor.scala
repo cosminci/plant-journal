@@ -1,7 +1,7 @@
 package gardening.usecases
 
 import gardening.ports.DormancyStore.ListDormancyPeriodsResult
-import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
 import PlantAttentionMonitor.RefreshAttentionResult
 import cats.syntax.either.*
 import cats.syntax.eq.*
@@ -9,7 +9,7 @@ import cats.syntax.option.*
 import cats.syntax.traverse.*
 import gardening.domain.*
 import gardening.domain.attention.*
-import gardening.ports.{DormancyStore, PlantAttentionStore, PlantAttentionMonitorMetricsApi}
+import gardening.ports.{DormancyStore, PlantAttentionReader, PlantAttentionMonitorMetricsApi}
 import gardening.domain.plants.DormancyDay
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.Positive
@@ -43,7 +43,7 @@ object PlantAttentionMonitor:
   final private case class ClosedDormancyInterval(startedAt: Instant, endedAt: Instant)
 
   def make(settings: Settings)(using
-      store: PlantAttentionStore^,
+      store: PlantAttentionReader^,
       dormancy: DormancyStore^,
       clock: Clock^
   )(using
@@ -55,7 +55,7 @@ object PlantAttentionMonitor:
       case _: RefreshAttentionResult.Refreshed         => StartAttentionResult.Started(monitor)
       case RefreshAttentionResult.RefreshFailed(cause) => StartAttentionResult.StartFailed(cause)
 
-  final private class LivePlantAttentionMonitor(settings: Settings)(using store: PlantAttentionStore^, dormancy: DormancyStore^, clock: Clock^)(using
+  final private class LivePlantAttentionMonitor(settings: Settings)(using store: PlantAttentionReader^, dormancy: DormancyStore^, clock: Clock^)(using
       log: Logger^,
       metrics: PlantAttentionMonitorMetricsApi^
   ) extends PlantAttentionMonitor:

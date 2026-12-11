@@ -17,7 +17,7 @@ import type { PlantClient } from "../domain/Plant";
 import type { PlantPhotoClient } from "../domain/PlantPhoto";
 import type { PlantAttentionFeed } from "../domain/PlantAttention";
 import type { SubstrateClient } from "../domain/SubstrateCatalog";
-import { createJournalCommands, type OperationTarget } from "../usecases/JournalCommands";
+import { createJournalEditor, type OperationTarget } from "../usecases/JournalEditor";
 import * as Loader from "../usecases/JournalLoader";
 import { ArchiveConfirmation } from "./ArchiveConfirmation";
 import { createAttentionFeed } from "./AttentionFeed";
@@ -160,7 +160,7 @@ export const App: Component<AppProps> = (props) => {
 
   const refreshCurrentView = (animate: boolean): Promise<void> =>
     selected() === "garden" ? loadJournal(animate) : loader.loadCemetery();
-  const commands = createJournalCommands(props, loadJournal, refreshCurrentView);
+  const editor = createJournalEditor(props, loadJournal, refreshCurrentView);
 
   const selectView = (next: PlantView, updateUrl = true) => {
     setSearchQuery("");
@@ -182,7 +182,7 @@ export const App: Component<AppProps> = (props) => {
   };
 
   const confirmArchive = async (plant: Journal.Plant) => {
-    const result = await commands.archivePlant(plant.id, () => {
+    const result = await editor.archivePlant(plant.id, () => {
       attentionFeed.markRecentlyArchived(plant.id);
       setPlantEditor(undefined);
     });
@@ -194,7 +194,7 @@ export const App: Component<AppProps> = (props) => {
   };
 
   const saveDormancy = async (plant: Journal.PlantId, edit: Journal.DormancyEdit) => {
-    const result = await commands.editDormancy(plant, edit);
+    const result = await editor.editDormancy(plant, edit);
     if (result.kind === "edited") {
       setGardenHistories((entries) =>
         entries.map((entry) =>
@@ -222,7 +222,7 @@ export const App: Component<AppProps> = (props) => {
 
   const createNewPlant = async (target: PlantTarget, details: Journal.NewPlantDetails) => {
     setPlantEditor({ target });
-    const result = await commands.createPlant(details, () => {
+    const result = await editor.createPlant(details, () => {
       setPlantSheetCompleted(true);
       setPlantEditor(undefined);
       selectView("garden");
@@ -241,7 +241,7 @@ export const App: Component<AppProps> = (props) => {
     details: Journal.NewPlantDetails,
   ) => {
     setPlantEditor({ target });
-    const result = await commands.editPlant(target.plant.id, details, () => {
+    const result = await editor.editPlant(target.plant.id, details, () => {
       setPlantEditor(undefined);
     });
     if (result.kind !== "edited") {
@@ -256,7 +256,7 @@ export const App: Component<AppProps> = (props) => {
     details: Journal.OperationDetails,
     date: Journal.Instant,
   ) => {
-    const result = await commands.saveOperation(target, details, date, () => {
+    const result = await editor.saveOperation(target, details, date, () => {
       if (untrack(formTarget) === target) setOperationEditor(undefined);
     });
     if (result.kind !== "logged" && result.kind !== "edited") {
@@ -269,7 +269,7 @@ export const App: Component<AppProps> = (props) => {
   };
 
   const confirmDelete = async (operation: Journal.Operation) => {
-    const result = await commands.deleteOperation(operation.id, () => {
+    const result = await editor.deleteOperation(operation.id, () => {
       deleteOperation.complete();
       setOperationEditor(undefined);
     });

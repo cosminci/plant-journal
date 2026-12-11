@@ -12,7 +12,7 @@ interface JournalWrites {
   readonly operations: Pick<OperationClient, "logOperation" | "editOperation" | "deleteOperation">;
 }
 
-export const createJournalCommands = (
+export const createJournalEditor = (
   ports: JournalWrites,
   reloadGarden: () => Promise<void>,
   reloadView: (animate: boolean) => Promise<void>,

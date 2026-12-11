@@ -1,7 +1,7 @@
 import { Show, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
-import type { OperationTarget } from "../usecases/JournalCommands";
+import type { OperationTarget } from "../usecases/JournalEditor";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
 import { buildArchiveConfirmationAction, createConfirmation } from "./Confirmation";
 import * as Labels from "./JournalLabels";

@@ -9,7 +9,7 @@ import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
 import gardening.ports.{PhotoStore, PhotoContentStore, PhotoWriteJournal}
 import gardening.capabilities.TestImplicits
-import gardening.usecases.PhotoWriteRecovery.{IntentOutcome, ReconcileResult}
+import gardening.usecases.PhotoWriteReconciler.{IntentOutcome, ReconcileResult}
 import scodec.bits.ByteVector
 
 import language.experimental.captureChecking
@@ -18,7 +18,7 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.scalaUtilChainingOps
 
-class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
+class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicits:
 
   test("should restore a pending add whose content fully landed and mark it done"):
     val plantId    = PlantId(buildUuid(1).toString)
@@ -30,7 +30,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val original   = PhotoContent(ByteVector(Array[Byte](1, 2, 3)), Jpeg)
     val thumbnail  = PhotoContent(ByteVector(Array[Byte](9, 9, 9)), Jpeg)
     val refs       = Refs()
-    val recovery   = buildPhotoWriteRecovery(
+    val recovery   = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
       addPhotoResult = InsertPhotoResult.Added(photo),
@@ -62,7 +62,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should discard an already-done add intent without recreating the photo"):
     val refs = Refs()
 
-    val result = buildPhotoWriteRecovery(refs, listResult = PhotoJournalListResult.Listed(Vector(doneAdd))).reconcile()
+    val result = buildPhotoWriteReconciler(refs, listResult = PhotoJournalListResult.Listed(Vector(doneAdd))).reconcile()
 
     assertEquals(result, ReconcileResult.Listed(Vector(IntentOutcome.Reconciled(key))))
     assertEquals(refs.addedPhotos.get(), Vector.empty)
@@ -73,7 +73,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should finish an interrupted removal whose metadata delete never ran, then discard its intent"):
     val refs = Refs()
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingRemove)),
       removePhotoResult = DeletePhotoResult.Removed(photo)
@@ -88,7 +88,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should finish an interrupted removal whose metadata delete already landed, then discard its intent"):
     val refs = Refs()
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingRemove)),
       removePhotoResult = DeletePhotoResult.PhotoMissing
@@ -102,7 +102,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should reconcile every listed intent in one pass"):
     val refs = Refs()
 
-    val result = buildPhotoWriteRecovery(refs, listResult = PhotoJournalListResult.Listed(Vector(doneAdd, pendingRemove))).reconcile()
+    val result = buildPhotoWriteReconciler(refs, listResult = PhotoJournalListResult.Listed(Vector(doneAdd, pendingRemove))).reconcile()
 
     assertEquals(result, ReconcileResult.Listed(Vector(IntentOutcome.Reconciled(key), IntentOutcome.Reconciled(pendingRemove.key))))
     assertEquals(refs.discardedKeys.get().toSet, Set(key, photoId.value.toString))
@@ -111,7 +111,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val failure = RuntimeException("journal down")
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
       markDoneResult = PhotoJournalWriteResult.RecordFailed(failure)
@@ -125,7 +125,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val failure = RuntimeException("journal down")
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(doneAdd)),
       discardResult = PhotoJournalWriteResult.RecordFailed(failure)
@@ -137,7 +137,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should discard a pending add whose original never landed, after cleaning up any partial content"):
     val refs = Refs()
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
       getOriginalResult = PhotoReadResult.ContentMissing
@@ -153,7 +153,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val failure = RuntimeException("disk full")
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
       getOriginalResult = PhotoReadResult.ContentMissing,
@@ -167,7 +167,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should discard a pending add whose thumbnail never landed, after cleaning up any partial content"):
     val refs = Refs()
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
       getThumbnailResult = PhotoReadResult.ContentMissing
@@ -182,7 +182,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should clean up and discard when finishing a landed add finds the plant now missing"):
     val refs = Refs()
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
       addPhotoResult = InsertPhotoResult.PlantMissing
@@ -196,7 +196,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
   test("should clean up and discard when finishing a landed add fails"):
     val refs = Refs()
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
       addPhotoResult = InsertPhotoResult.AddFailed(RuntimeException("store down"))
@@ -210,7 +210,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val failure = RuntimeException("store down")
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingRemove)),
       removePhotoResult = DeletePhotoResult.RemoveFailed(failure)
@@ -224,7 +224,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val failure = RuntimeException("disk full")
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingRemove)),
       removePhotoResult = DeletePhotoResult.Removed(photo),
@@ -238,7 +238,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val failure = RuntimeException("journal unavailable")
 
-    val result = buildPhotoWriteRecovery(refs, listResult = PhotoJournalListResult.ListFailed(failure)).reconcile()
+    val result = buildPhotoWriteReconciler(refs, listResult = PhotoJournalListResult.ListFailed(failure)).reconcile()
 
     assertEquals(result, ReconcileResult.ListFailed(failure))
     assertEquals(refs.addedPhotos.get(), Vector.empty)
@@ -249,7 +249,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val failure = RuntimeException("journal down")
 
-    val result = buildPhotoWriteRecovery(
+    val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd, pendingRemove)),
       markDoneResult = PhotoJournalWriteResult.IntentMissing,
@@ -269,7 +269,7 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
     val discardedKeys: AtomicReference[Vector[String]]      = AtomicReference(Vector.empty)
     val writeSteps: AtomicReference[Vector[WriteStep]]      = AtomicReference(Vector.empty)
 
-  private def buildPhotoWriteRecovery(
+  private def buildPhotoWriteReconciler(
       refs: Refs,
       listResult: PhotoJournalListResult,
       addPhotoResult: InsertPhotoResult = InsertPhotoResult.Added(photo),
@@ -310,4 +310,4 @@ class PhotoWriteRecoveryComponentTest extends munit.FunSuite with TestImplicits:
         refs.discardedKeys.updateAndGet(_ :+ key).pipe(_ => discardResult)
       override def findByKey(key: String): PhotoJournalFindResult = PhotoJournalFindResult.NotFound
       override def list(): PhotoJournalListResult                 = listResult
-    PhotoWriteRecovery.make(using store, contentStore, journal)
+    PhotoWriteReconciler.make(using store, contentStore, journal)

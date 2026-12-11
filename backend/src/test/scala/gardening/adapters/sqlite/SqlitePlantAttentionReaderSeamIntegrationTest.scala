@@ -3,13 +3,13 @@ package gardening.adapters.sqlite
 import gardening.TestIds.buildUuid
 import gardening.ports.DormancyStore.ListDormancyPeriodsResult
 import gardening.ports.OperationStore.AddOperationResult
-import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.operations.*
 import gardening.domain.plants.{DormancyPeriod, DormancyPeriodId, PlantStatus}
-import gardening.ports.{PlantStore, PlantAttentionStore, OperationStore}
+import gardening.ports.{PlantStore, PlantAttentionReader, OperationStore}
 import gardening.adapters.sqlite.SqliteHelpers.execute
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
@@ -22,7 +22,7 @@ import java.util.UUID
 import javax.sql.DataSource
 import scala.util.Using
 
-class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
+class SqlitePlantAttentionReaderSeamIntegrationTest extends FunSuite:
 
   private val perliteId = SubstrateComponentId(buildUuid(3))
 
@@ -211,7 +211,7 @@ class SqlitePlantAttentionStoreSeamIntegrationTest extends FunSuite:
   final private case class StoreResource(
       connection: SqliteConnection,
       dataSource: DataSource,
-      plantStore: PlantStore & PlantAttentionStore,
+      plantStore: PlantStore & PlantAttentionReader,
       operationStore: OperationStore
   ) extends AutoCloseable:
     override def close(): Unit = connection.close()

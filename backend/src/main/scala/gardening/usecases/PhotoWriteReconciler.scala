@@ -10,10 +10,10 @@ import gardening.capabilities.Logger
 
 import language.experimental.captureChecking
 
-trait PhotoWriteRecovery:
-  def reconcile(): PhotoWriteRecovery.ReconcileResult
+trait PhotoWriteReconciler:
+  def reconcile(): PhotoWriteReconciler.ReconcileResult
 
-object PhotoWriteRecovery:
+object PhotoWriteReconciler:
 
   enum ReconcileResult:
     case Listed(outcomes: Vector[IntentOutcome])
@@ -30,14 +30,14 @@ object PhotoWriteRecovery:
       store: PhotoStore^,
       contentStore: PhotoContentStore^,
       journal: PhotoWriteJournal^
-  )(using log: Logger^): PhotoWriteRecovery^{store, contentStore, journal, log} =
-    new LivePhotoWriteRecovery
+  )(using log: Logger^): PhotoWriteReconciler^{store, contentStore, journal, log} =
+    new LivePhotoWriteReconciler
 
-  final private class LivePhotoWriteRecovery(using
+  final private class LivePhotoWriteReconciler(using
       store: PhotoStore^,
       contentStore: PhotoContentStore^,
       journal: PhotoWriteJournal^
-  )(using log: Logger^) extends PhotoWriteRecovery:
+  )(using log: Logger^) extends PhotoWriteReconciler:
 
     override def reconcile(): ReconcileResult =
       journal.list() match

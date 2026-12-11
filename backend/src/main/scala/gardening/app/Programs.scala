@@ -16,7 +16,7 @@ import gardening.ports.OperationLedgerMetricsApi
 import gardening.usecases.PesticideCatalog
 import gardening.ports.PesticideCatalogMetricsApi
 import gardening.usecases.PlantManager
-import gardening.usecases.{PhotoManager, PhotoWriteRecovery}
+import gardening.usecases.{PhotoManager, PhotoWriteReconciler}
 import gardening.ports.PlantManagerMetricsApi
 import gardening.usecases.SubstrateCatalog
 import gardening.ports.SubstrateCatalogMetricsApi
@@ -49,7 +49,7 @@ object Programs:
     val plantLock          = ExclusiveLock.make()
     val thumbnailGenerator = ImagePhotoThumbnailGenerator.make(config.photo.maxThumbnailSize)
 
-    PhotoWriteRecovery.make(using photoStore, contentStore, photoWriteJournal).reconcile().discard
+    PhotoWriteReconciler.make(using photoStore, contentStore, photoWriteJournal).reconcile().discard
 
     given plantsMetrics: PlantManagerMetricsApi = PrometheusPlantManagerMetrics.make(registry)
     given OperationLedgerMetricsApi             = PrometheusOperationLedgerMetrics.make(registry, plantsMetrics.incrementSubstrateComponent)

@@ -38,15 +38,15 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
     Using.resource(openStoreResource): resource =>
       val plantStore     = resource.plantStore
       val operationStore = resource.operationStore
-      val created        = Plant(PlantId("new"), defaultPlantDetails, Instant.EPOCH)
+      val newPlant       = Plant(PlantId("new"), defaultPlantDetails, Instant.EPOCH)
 
-      val result     = plantStore.addPlant(created)
-      val plants     = plantStore.getPlants(PlantStatus.Active)
-      val operations = operationStore.getOperations(created.id, fullWindow)
+      val result           = plantStore.addPlant(newPlant)
+      val plantsResult     = plantStore.getPlants(PlantStatus.Active)
+      val operationsResult = operationStore.getOperations(newPlant.id, fullWindow)
 
       assertEquals(result, AddPlantResult.Added)
-      assertEquals(plants, GetPlantsResult.Read(Vector(created)))
-      assertEquals(operations, GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)))
+      assertEquals(plantsResult, GetPlantsResult.Read(Vector(newPlant)))
+      assertEquals(operationsResult, GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)))
 
   test("should return a plant with its persisted substrate"):
     Using.resource(openStoreResource): resource =>

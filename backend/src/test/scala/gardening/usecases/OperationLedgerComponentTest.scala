@@ -89,21 +89,21 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       assertEquals(refs.recordedOperations.get(), callsBefore :+ expected)
 
   test("should amend care without changing its identity, date, or the plant's substrate"):
-    val existing = Operation(OperationId("watering"), plantId, date, care)
-    val revised  = care.copy(maybeNote = Note("Corrected note").some)
-    val edited   = EditOperationResult.Edited(existing.copy(details = revised))
-    val refs     = Refs()
-    val ledger   = buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing), updateOperationResult = edited)
+    val existing   = Operation(OperationId("watering"), plantId, date, care)
+    val revised    = care.copy(maybeNote = Note("Corrected note").some)
+    val editResult = EditOperationResult.Edited(existing.copy(details = revised))
+    val refs       = Refs()
+    val ledger     = buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing), updateOperationResult = editResult)
 
-    assertEquals(ledger.editOperation(existing.id, revised), edited)
+    assertEquals(ledger.editOperation(existing.id, revised), editResult)
     assertEquals(refs.updatedOperations.get(), Vector((operation = existing.id, details = revised, maybePlantSubstrate = None)))
 
   test("should update substrate only when editing the latest repot"):
-    val existing = Operation(OperationId("repot"), plantId, date, repot)
-    val revised  = repot.copy(maybeNote = Note("Corrected note").some)
-    val edited   = EditOperationResult.Edited(existing.copy(details = revised))
-    val newer    = existing.copy(id = OperationId("latest"), date = date.plusSeconds(60))
-    val cases    = List(
+    val existing   = Operation(OperationId("repot"), plantId, date, repot)
+    val revised    = repot.copy(maybeNote = Note("Corrected note").some)
+    val editResult = EditOperationResult.Edited(existing.copy(details = revised))
+    val newer      = existing.copy(id = OperationId("latest"), date = date.plusSeconds(60))
+    val cases      = List(
       (latest = GetLatestRepotResult.Found(existing), expectedSubstrate = substrate.some),
       (latest = GetLatestRepotResult.Found(newer), expectedSubstrate = None),
       (latest = GetLatestRepotResult.NotRecorded, expectedSubstrate = None)
@@ -116,10 +116,10 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
         refs,
         getOperationResult = GetOperationResult.Read(existing),
         getLatestRepotResult = scenario.latest,
-        updateOperationResult = edited
+        updateOperationResult = editResult
       )
 
-      assertEquals(ledger.editOperation(existing.id, revised), edited)
+      assertEquals(ledger.editOperation(existing.id, revised), editResult)
       val expected = (operation = existing.id, details = revised, maybePlantSubstrate = scenario.expectedSubstrate)
       assertEquals(refs.updatedOperations.get(), callsBefore :+ expected)
 
@@ -194,31 +194,31 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.checkedPesticides.get(), Vector(pesticides))
 
   test("should check only added pesticides when an edit retains an archived pesticide"):
-    val retained = PesticideId(buildUuid(13))
-    val added    = PesticideId(buildUuid(17))
-    val previous = care.copy(actions = Set(Pesticide), pesticides = Set(retained))
-    val existing = Operation(OperationId("treatment"), plantId, date, previous)
-    val revised  = previous.copy(pesticides = Set(retained, added))
-    val edited   = EditOperationResult.Edited(existing.copy(details = revised))
-    val refs     = Refs()
-    val ledger   = buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing), updateOperationResult = edited)
+    val retained   = PesticideId(buildUuid(13))
+    val added      = PesticideId(buildUuid(17))
+    val previous   = care.copy(actions = Set(Pesticide), pesticides = Set(retained))
+    val existing   = Operation(OperationId("treatment"), plantId, date, previous)
+    val revised    = previous.copy(pesticides = Set(retained, added))
+    val editResult = EditOperationResult.Edited(existing.copy(details = revised))
+    val refs       = Refs()
+    val ledger     = buildOperationLedger(refs, getOperationResult = GetOperationResult.Read(existing), updateOperationResult = editResult)
 
-    assertEquals(ledger.editOperation(existing.id, revised), edited)
+    assertEquals(ledger.editOperation(existing.id, revised), editResult)
     assertEquals(refs.checkedPesticides.get(), Vector(Set(added)))
 
   test("should edit a repot note without reading the catalog for its retained archived component"):
-    val existing = Operation(OperationId("repot"), plantId, date, repot)
-    val revised  = repot.copy(maybeNote = Note("Corrected note").some)
-    val edited   = EditOperationResult.Edited(existing.copy(details = revised))
-    val refs     = Refs()
-    val ledger   = buildOperationLedger(
+    val existing   = Operation(OperationId("repot"), plantId, date, repot)
+    val revised    = repot.copy(maybeNote = Note("Corrected note").some)
+    val editResult = EditOperationResult.Edited(existing.copy(details = revised))
+    val refs       = Refs()
+    val ledger     = buildOperationLedger(
       refs,
       getOperationResult = GetOperationResult.Read(existing),
       unavailableComponentsResult = FindUnavailableComponentsResult.ReadFailed(RuntimeException("catalog unavailable")),
-      updateOperationResult = edited
+      updateOperationResult = editResult
     )
 
-    assertEquals(ledger.editOperation(existing.id, revised), edited)
+    assertEquals(ledger.editOperation(existing.id, revised), editResult)
     assertEquals(refs.checkedComponents.get(), Vector.empty)
 
   test("should reject logging unavailable pesticides without recording the operation"):
@@ -302,10 +302,10 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       assertEquals(refs.updatedOperations.get(), updatedBefore)
 
   test("should reject new care and repots for an archived plant without recording history"):
-    val details  = PlantDetails(Species("Ficus"), maybeNickname = none, Location("Office"), substrate, PlantStatus.Archived)
-    val archived = Plant(plantId, details, registeredAt = Instant.EPOCH)
-    val refs     = Refs()
-    val ledger   = buildOperationLedger(refs, getPlantResult = GetPlantResult.Read(archived))
+    val details       = PlantDetails(Species("Ficus"), maybeNickname = none, Location("Office"), substrate, PlantStatus.Archived)
+    val archivedPlant = Plant(plantId, details, registeredAt = Instant.EPOCH)
+    val refs          = Refs()
+    val ledger        = buildOperationLedger(refs, getPlantResult = GetPlantResult.Read(archivedPlant))
 
     assertEquals(ledger.logOperation(plantId, date, care), LogOperationResult.PlantArchived)
     assertEquals(ledger.logOperation(plantId, date, repot), LogOperationResult.PlantArchived)
@@ -378,12 +378,12 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val existing    = Operation(OperationId("watering"), plantId, date, care)
     val readError   = RuntimeException("store down")
     val writeError  = RuntimeException("remove failed")
-    val unreadable  = GetOperationResult.ReadFailed(readError)
+    val readResult  = GetOperationResult.ReadFailed(readError)
     val failedRead  = DeleteOperationResult.DeleteFailed(readError)
     val failedWrite = DeleteOperationResult.DeleteFailed(writeError)
     val cases       = List(
       (read = GetOperationResult.RecordMissing, remove = RemoveOperationResult.Removed, expected = DeleteOperationResult.OperationMissing),
-      (read = unreadable, remove = RemoveOperationResult.Removed, expected = failedRead),
+      (read = readResult, remove = RemoveOperationResult.Removed, expected = failedRead),
       (read = GetOperationResult.Read(existing), remove = RemoveOperationResult.OperationMissing, expected = DeleteOperationResult.OperationMissing),
       (read = GetOperationResult.Read(existing), remove = RemoveOperationResult.RemoveFailed(writeError), expected = failedWrite)
     )

@@ -42,19 +42,19 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
   test("should map plant creation failures to HTTP results"):
     val body = s"""{"species":"Ficus lyrata","nickname":"Fern","location":"Balcony","substrate":[{"componentId":"${perliteId.value}","share":100}]}"""
     val refs = Refs()
-    val unknownResult   = CreatePlantResult.UnknownComponent
-    val catalogFailure  = CreatePlantResult.CatalogReadFailed(RuntimeException("secret"))
-    val createFailure   = CreatePlantResult.CreateFailed(RuntimeException("secret"))
-    val unknown         = post(body, buildPlantApi(refs, createPlantResult = unknownResult))
-    val catalog         = post(body, buildPlantApi(refs, createPlantResult = catalogFailure))
-    val failed          = post(body, buildPlantApi(refs, createPlantResult = createFailure))
-    val expectedUnknown = StatusCode.UnprocessableEntity -> parseJson("""{"message":"unknown substrate component"}""")
-    val expectedCatalog = StatusCode.ServiceUnavailable  -> parseJson("""{"message":"substrate catalog could not be read"}""")
-    val expectedFailed  = StatusCode.InternalServerError -> parseJson("""{"message":"plant could not be created"}""")
+    val unknownComponentResult   = CreatePlantResult.UnknownComponent
+    val catalogFailureResult     = CreatePlantResult.CatalogReadFailed(RuntimeException("secret"))
+    val createFailureResult      = CreatePlantResult.CreateFailed(RuntimeException("secret"))
+    val unknownComponentResponse = post(body, buildPlantApi(refs, createPlantResult = unknownComponentResult))
+    val catalogFailureResponse   = post(body, buildPlantApi(refs, createPlantResult = catalogFailureResult))
+    val createFailureResponse    = post(body, buildPlantApi(refs, createPlantResult = createFailureResult))
+    val expectedUnknown          = StatusCode.UnprocessableEntity -> parseJson("""{"message":"unknown substrate component"}""")
+    val expectedCatalog          = StatusCode.ServiceUnavailable  -> parseJson("""{"message":"substrate catalog could not be read"}""")
+    val expectedFailed           = StatusCode.InternalServerError -> parseJson("""{"message":"plant could not be created"}""")
 
-    assertEquals(unknown.code -> decodeJsonBody(unknown), expectedUnknown)
-    assertEquals(catalog.code -> decodeJsonBody(catalog), expectedCatalog)
-    assertEquals(failed.code  -> decodeJsonBody(failed), expectedFailed)
+    assertEquals(unknownComponentResponse.code -> decodeJsonBody(unknownComponentResponse), expectedUnknown)
+    assertEquals(catalogFailureResponse.code   -> decodeJsonBody(catalogFailureResponse), expectedCatalog)
+    assertEquals(createFailureResponse.code    -> decodeJsonBody(createFailureResponse), expectedFailed)
 
   test("should reject blank plant details"):
     val refs  = Refs()
@@ -216,14 +216,14 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     val expectedDetails = PlantDetails(Species("Monstera deliciosa"), Nickname("Monty").some, Location("Living room"), substrate, PlantStatus.Active)
     val expectedCall    = EditPlantCall(plantId, expectedDetails)
     val refs            = Refs()
-    val catalogFailure  = EditPlantResult.CatalogReadFailed(RuntimeException("secret"))
-    val editFailure     = EditPlantResult.EditFailed(RuntimeException("secret"))
-    val cases           = List(
+    val catalogFailureResult = EditPlantResult.CatalogReadFailed(RuntimeException("secret"))
+    val editFailureResult    = EditPlantResult.EditFailed(RuntimeException("secret"))
+    val cases                = List(
       (result = EditPlantResult.PlantMissing, status = StatusCode.NotFound, body = """{"message":"plant not found"}"""),
       (result = EditPlantResult.PlantArchived, status = StatusCode.Conflict, body = """{"message":"plant already archived"}"""),
       (result = EditPlantResult.UnknownComponent, status = StatusCode.UnprocessableEntity, body = """{"message":"unknown substrate component"}"""),
-      (result = catalogFailure, status = StatusCode.ServiceUnavailable, body = """{"message":"substrate catalog could not be read"}"""),
-      (result = editFailure, status = StatusCode.InternalServerError, body = """{"message":"plant could not be edited"}""")
+      (result = catalogFailureResult, status = StatusCode.ServiceUnavailable, body = """{"message":"substrate catalog could not be read"}"""),
+      (result = editFailureResult, status = StatusCode.InternalServerError, body = """{"message":"plant could not be edited"}""")
     )
 
     cases.foreach: row =>

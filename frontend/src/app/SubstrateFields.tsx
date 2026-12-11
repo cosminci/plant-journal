@@ -24,8 +24,10 @@ export const validateSubstrate = (parts: readonly SubstratePartInput[]) => {
 export const initialSubstrateParts = (
   components: readonly SubstrateComponent[],
 ): SubstratePartInput[] => {
-  const first = components.find(({ status }) => status === "active");
-  return first === undefined ? [] : [{ component: first.id, share: 100 }];
+  const firstActiveComponent = components.find(({ status }) => status === "active");
+  return firstActiveComponent === undefined
+    ? []
+    : [{ component: firstActiveComponent.id, share: 100 }];
 };
 
 export const validateSubstrateSelection = (

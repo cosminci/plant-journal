@@ -130,7 +130,7 @@ Vitest.describe("changing the journal", () => {
         date: "2026-03-03T00:00:00Z",
         moisture: "wet",
       });
-      const deleted: Journal.OperationId[] = [];
+      const deletedOperationIds: Journal.OperationId[] = [];
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: {
@@ -140,7 +140,7 @@ Vitest.describe("changing the journal", () => {
           ],
         },
         deleteOperationResult: { kind: "deleted" },
-        deleted,
+        deletedOperationIds,
       });
       Testing.render(() => (
         <App
@@ -167,7 +167,7 @@ Vitest.describe("changing the journal", () => {
         Vitest.expect(Testing.screen.queryByText("3rd of March")).not.toBeInTheDocument();
       });
 
-      Vitest.expect(deleted).toEqual([Journal.parseOperationId("o1")]);
+      Vitest.expect(deletedOperationIds).toEqual([Journal.parseOperationId("o1")]);
       Vitest.expect(Testing.screen.queryByRole("dialog", { name: "Operation editor" })).toBeNull();
       Vitest.expect(Testing.screen.queryByRole("alertdialog")).toBeNull();
       // The deleted operation's edit control is gone, so focus lands on the plant's log button
@@ -284,7 +284,7 @@ Vitest.describe("changing the journal", () => {
       date: "2026-03-03T00:00:00Z",
       moisture: "wet",
     });
-    const deleted: Journal.OperationId[] = [];
+    const deletedOperationIds: Journal.OperationId[] = [];
     const journal = {
       ...JournalFixtures.buildJournal({
         getPlantsResults: [
@@ -298,7 +298,7 @@ Vitest.describe("changing the journal", () => {
           ],
         },
         deleteOperationResult: { kind: "deleted" },
-        deleted,
+        deletedOperationIds,
       }),
       getArchivedCount: () =>
         Promise.resolve({ kind: "read" as const, count: Journal.parseNonNegativeInt(1) }),
@@ -329,7 +329,7 @@ Vitest.describe("changing the journal", () => {
     await user.click(Testing.within(warning).getByRole("button", { name: "Delete permanently" }));
 
     await Testing.waitFor(() => {
-      Vitest.expect(deleted).toEqual([Journal.parseOperationId("o1")]);
+      Vitest.expect(deletedOperationIds).toEqual([Journal.parseOperationId("o1")]);
     });
     await Testing.waitFor(() => {
       Vitest.expect(
@@ -732,8 +732,11 @@ Vitest.describe("changing the journal", () => {
       configurable: true,
       value: startViewTransition,
     });
-    const logged: { plantId: string; date: Journal.Instant; details: Journal.OperationDetails }[] =
-      [];
+    const loggedOperations: {
+      plantId: string;
+      date: Journal.Instant;
+      details: Journal.OperationDetails;
+    }[] = [];
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: {
@@ -750,7 +753,7 @@ Vitest.describe("changing the journal", () => {
         ],
       },
       logOperationResult: { kind: "logged", id: Journal.parseOperationId("new") },
-      logged,
+      loggedOperations,
     });
     Testing.render(() => (
       <App
@@ -784,7 +787,7 @@ Vitest.describe("changing the journal", () => {
       moisture: "wet",
       maybeNote: Journal.parseNote("Recovered"),
     };
-    const expectedLogged = [
+    const expectedLoggedOperations = [
       {
         plantId: "p1",
         date: Journal.parseInstant(new Date(selectedDate).toISOString()),
@@ -792,12 +795,12 @@ Vitest.describe("changing the journal", () => {
       },
     ];
     Vitest.expect(startViewTransition).toHaveBeenCalledOnce();
-    Vitest.expect(logged).toEqual(expectedLogged);
+    Vitest.expect(loggedOperations).toEqual(expectedLoggedOperations);
   });
 
   Vitest.it("should edit repot details without allowing its operation type to change", async () => {
     const user = userEvent.setup();
-    const edited: { operationId: string; details: Journal.OperationDetails }[] = [];
+    const editedOperations: { operationId: string; details: Journal.OperationDetails }[] = [];
     const existing = JournalFixtures.buildRepotOperation("o1", "2026-03-03T00:00:00Z");
     const updated = {
       ...existing,
@@ -827,7 +830,7 @@ Vitest.describe("changing the journal", () => {
         ],
       },
       editOperationResult: { kind: "edited", operation: updated },
-      edited,
+      editedOperations,
     });
 
     Testing.render(() => (
@@ -861,7 +864,7 @@ Vitest.describe("changing the journal", () => {
       maybeNote: Journal.parseNote("Less perlite"),
     };
     await Testing.waitFor(() => {
-      Vitest.expect(edited).toEqual([{ operationId: "o1", details: expectedOperation }]);
+      Vitest.expect(editedOperations).toEqual([{ operationId: "o1", details: expectedOperation }]);
     });
     Vitest.expect(await Testing.screen.findByText("Less perlite")).toBeInTheDocument();
     const card = Testing.screen.getByRole("article", { name: "Fern" });
@@ -1833,14 +1836,14 @@ Vitest.describe("changing the journal", () => {
       await user.click(opener);
       const editor = Testing.screen.getByRole("dialog", { name: "Substrate component editor" });
       const fields = Testing.within(editor);
-      const first = fields.getByRole("button", { name: /collapse/i });
-      const last = fields.getByRole("button", { name: "Save" });
+      const firstFocusable = fields.getByRole("button", { name: /collapse/i });
+      const lastFocusable = fields.getByRole("button", { name: "Save" });
       await user.tab({ shift: true });
-      Vitest.expect(last).toHaveFocus();
+      Vitest.expect(lastFocusable).toHaveFocus();
       await user.tab();
-      Vitest.expect(first).toHaveFocus();
+      Vitest.expect(firstFocusable).toHaveFocus();
       await user.tab({ shift: true });
-      Vitest.expect(last).toHaveFocus();
+      Vitest.expect(lastFocusable).toHaveFocus();
       await user.click(fields.getByRole("button", { name: "Archive" }));
       Vitest.expect(Testing.screen.getByRole("alertdialog")).toBeInTheDocument();
 

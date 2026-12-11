@@ -1136,10 +1136,12 @@ describe("browsing the journal", () => {
   });
 
   it("should show a pending indicator for an active plant not in the received attention projection", async () => {
-    const missing = JournalFixtures.buildMonstera();
+    const unprojectedPlant = JournalFixtures.buildMonstera();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
-      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus(), missing] }],
+      getPlantsResults: [
+        { kind: "read", plants: [JournalFixtures.buildFicus(), unprojectedPlant] },
+      ],
       getOperationsByPlantId: {
         p1: [JournalFixtures.buildOperationsReadResult()],
         p2: [JournalFixtures.buildOperationsReadResult()],
@@ -1176,12 +1178,12 @@ describe("browsing the journal", () => {
 
   it("should create a plant from the cemetery without logging care or measuring attention", async () => {
     const user = userEvent.setup();
-    const added = JournalFixtures.buildMonstera();
+    const createdPlant = JournalFixtures.buildMonstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getPlantsResults: [
         { kind: "read", plants: [JournalFixtures.buildFicus()] },
-        { kind: "read", plants: [JournalFixtures.buildFicus(), added] },
+        { kind: "read", plants: [JournalFixtures.buildFicus(), createdPlant] },
       ],
       getOperationsByPlantId: {
         p1: [JournalFixtures.buildOperationsReadResult()],
@@ -1190,7 +1192,7 @@ describe("browsing the journal", () => {
     });
     const createPlant = vi
       .fn<(_details: NewPlantDetails) => Promise<Journal.CreatePlantResult>>()
-      .mockResolvedValue({ kind: "created", plant: added });
+      .mockResolvedValue({ kind: "created", plant: createdPlant });
     const logOperation = vi.fn(
       (id: PlantId, date: Journal.Instant, details: Journal.OperationDetails) =>
         base.logOperation(id, date, details),
@@ -1235,7 +1237,7 @@ describe("browsing the journal", () => {
 
   it("should keep invalid and failed plant creation editable without duplicating a saved plant", async () => {
     const user = userEvent.setup();
-    const added = JournalFixtures.buildMonstera();
+    const createdPlant = JournalFixtures.buildMonstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getPlantsResults: [
@@ -1247,7 +1249,7 @@ describe("browsing the journal", () => {
     const createPlant = vi
       .fn()
       .mockResolvedValueOnce({ kind: "createFailed", reason: new Error("offline") })
-      .mockResolvedValueOnce({ kind: "created", plant: added });
+      .mockResolvedValueOnce({ kind: "created", plant: createdPlant });
     const journal = { ...base, createPlant };
 
     renderJournal(journal);
@@ -1685,7 +1687,7 @@ describe("browsing the journal", () => {
 
   it("should report a saved plant whose garden reload rejects", async () => {
     const user = userEvent.setup();
-    const added = JournalFixtures.buildMonstera();
+    const createdPlant = JournalFixtures.buildMonstera();
     const base = JournalFixtures.buildJournal({
       attentionProjection: unavailableFicusAttention,
       getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
@@ -1700,7 +1702,7 @@ describe("browsing the journal", () => {
           : gardenReads++ === 0
             ? base.getPlants()
             : Promise.reject(new Error("private details")),
-      createPlant: () => Promise.resolve({ kind: "created" as const, plant: added }),
+      createPlant: () => Promise.resolve({ kind: "created" as const, plant: createdPlant }),
     };
     renderJournal(journal);
     await screen.findByRole("article", { name: "Fern" });

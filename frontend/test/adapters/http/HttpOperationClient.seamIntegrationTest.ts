@@ -52,19 +52,19 @@ describe("HttpOperationClient", () => {
     );
     const plantId = Journal.parsePlantId("p1");
 
-    const incompleteDates = await client.getOperationDates(plantId);
-    const missingDates = await client.getOperationDates(plantId);
-    const offlineDates = await client.getOperationDates(plantId);
+    const incompleteDatesResult = await client.getOperationDates(plantId);
+    const notFoundResult = await client.getOperationDates(plantId);
+    const offlineResult = await client.getOperationDates(plantId);
 
-    expect(incompleteDates).toEqual({
+    expect(incompleteDatesResult).toEqual({
       kind: "readFailed",
       reason: new Error("invalid operation date range"),
     });
-    expect(missingDates).toEqual({
+    expect(notFoundResult).toEqual({
       kind: "readFailed",
       reason: Object.assign(new Error("missing plant"), { status: 404 }),
     });
-    expect(offlineDates).toEqual({ kind: "readFailed", reason: new Error("offline") });
+    expect(offlineResult).toEqual({ kind: "readFailed", reason: new Error("offline") });
   });
 
   it("should translate plant and operation responses into domain values", async () => {
@@ -207,25 +207,25 @@ describe("HttpOperationClient", () => {
       },
     };
 
-    const loggedResult = await client.logOperation(
+    const logResult = await client.logOperation(
       Journal.parsePlantId("p1"),
       Journal.parseInstant("2026-01-01T00:00:00Z"),
       care,
     );
-    const archivedResult = await client.logOperation(
+    const archivedPlantLogResult = await client.logOperation(
       Journal.parsePlantId("p1"),
       Journal.parseInstant("2026-01-01T00:00:00Z"),
       care,
     );
     const mismatchResult = await client.editOperation(Journal.parseOperationId("o1"), repot);
-    const editedResult = await client.editOperation(Journal.parseOperationId("o1"), repot);
-    const clearedResult = await client.editOperation(Journal.parseOperationId("o1"), repot);
+    const editResult = await client.editOperation(Journal.parseOperationId("o1"), repot);
+    const clearedNoteEditResult = await client.editOperation(Journal.parseOperationId("o1"), repot);
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );
     const actualRequests = await Promise.all(requests.map((request) => request.json()));
 
-    const expectedLogged = { kind: "logged", id: Journal.parseOperationId("logged") };
+    const expectedLogResult = { kind: "logged", id: Journal.parseOperationId("logged") };
     const expectedPaths = [
       "POST /operations",
       "POST /operations",
@@ -252,11 +252,11 @@ describe("HttpOperationClient", () => {
         notes: "Fresh",
       },
     ];
-    expect(loggedResult).toEqual(expectedLogged);
-    expect(archivedResult).toEqual({ kind: "plantArchived" });
+    expect(logResult).toEqual(expectedLogResult);
+    expect(archivedPlantLogResult).toEqual({ kind: "plantArchived" });
     expect(mismatchResult).toEqual({ kind: "operationTypeMismatch" });
-    expect(editedResult).toEqual({ kind: "edited", operation: expectedOperation });
-    expect(clearedResult).toEqual({
+    expect(editResult).toEqual({ kind: "edited", operation: expectedOperation });
+    expect(clearedNoteEditResult).toEqual({
       kind: "edited",
       operation: {
         ...expectedOperation,
@@ -288,50 +288,53 @@ describe("HttpOperationClient", () => {
       stubHttpResponses(new Array<Error>(3).fill(reason)),
     );
 
-    const failedRead = await httpFailures.getOperations(Journal.parsePlantId("p1"), {
+    const readServerErrorResult = await httpFailures.getOperations(Journal.parsePlantId("p1"), {
       offset: Journal.parseNonNegativeInt(0),
       size: Journal.parsePositiveInt(3),
     });
-    const failedLog = await httpFailures.logOperation(
+    const logBadRequestResult = await httpFailures.logOperation(
       Journal.parsePlantId("p1"),
       Journal.parseInstant("2026-01-01T00:00:00Z"),
       details,
     );
-    const missingOperation = await httpFailures.editOperation(
+    const editNotFoundResult = await httpFailures.editOperation(
       Journal.parseOperationId("missing"),
       details,
     );
-    const failedEdit = await httpFailures.editOperation(Journal.parseOperationId("o1"), details);
-    const offlineRead = await networkFailures.getOperations(Journal.parsePlantId("p1"), {
+    const editServerErrorResult = await httpFailures.editOperation(
+      Journal.parseOperationId("o1"),
+      details,
+    );
+    const offlineReadResult = await networkFailures.getOperations(Journal.parsePlantId("p1"), {
       offset: Journal.parseNonNegativeInt(0),
       size: Journal.parsePositiveInt(3),
     });
-    const offlineLog = await networkFailures.logOperation(
+    const offlineLogResult = await networkFailures.logOperation(
       Journal.parsePlantId("p1"),
       Journal.parseInstant("2026-01-01T00:00:00Z"),
       details,
     );
-    const offlineEdit = await networkFailures.editOperation(
+    const offlineEditResult = await networkFailures.editOperation(
       Journal.parseOperationId("o1"),
       details,
     );
 
-    expect(failedRead).toEqual({
+    expect(readServerErrorResult).toEqual({
       kind: "readFailed",
       reason: Object.assign(new Error("journal could not be read"), { status: 500 }),
     });
-    expect(failedLog).toEqual({
+    expect(logBadRequestResult).toEqual({
       kind: "loggingFailed",
       reason: Object.assign(new Error("invalid body"), { status: 400 }),
     });
-    expect(missingOperation).toEqual({ kind: "operationMissing" });
-    expect(failedEdit).toEqual({
+    expect(editNotFoundResult).toEqual({ kind: "operationMissing" });
+    expect(editServerErrorResult).toEqual({
       kind: "editFailed",
       reason: Object.assign(new Error("journal could not be changed"), { status: 500 }),
     });
-    expect(offlineRead).toEqual({ kind: "readFailed", reason });
-    expect(offlineLog).toEqual({ kind: "loggingFailed", reason });
-    expect(offlineEdit).toEqual({ kind: "editFailed", reason });
+    expect(offlineReadResult).toEqual({ kind: "readFailed", reason });
+    expect(offlineLogResult).toEqual({ kind: "loggingFailed", reason });
+    expect(offlineEditResult).toEqual({ kind: "editFailed", reason });
   });
 
   it("should delete an operation and preserve its outcomes", async () => {
@@ -350,20 +353,20 @@ describe("HttpOperationClient", () => {
     );
     const offlineClient = makeHttpOperationClient(stubHttpResponses([reason]));
 
-    const deleted = await client.deleteOperation(Journal.parseOperationId("o1"));
-    const missing = await client.deleteOperation(Journal.parseOperationId("missing"));
-    const latestRepot = await client.deleteOperation(Journal.parseOperationId("repot"));
-    const failed = await client.deleteOperation(Journal.parseOperationId("o1"));
-    const offline = await offlineClient.deleteOperation(Journal.parseOperationId("o1"));
+    const deleteResult = await client.deleteOperation(Journal.parseOperationId("o1"));
+    const notFoundResult = await client.deleteOperation(Journal.parseOperationId("missing"));
+    const latestRepotResult = await client.deleteOperation(Journal.parseOperationId("repot"));
+    const serverErrorResult = await client.deleteOperation(Journal.parseOperationId("o1"));
+    const offlineResult = await offlineClient.deleteOperation(Journal.parseOperationId("o1"));
 
-    expect(deleted).toEqual({ kind: "deleted" });
-    expect(missing).toEqual({ kind: "operationMissing" });
-    expect(latestRepot).toEqual({ kind: "cannotDeleteLatestRepot" });
-    expect(failed).toEqual({
+    expect(deleteResult).toEqual({ kind: "deleted" });
+    expect(notFoundResult).toEqual({ kind: "operationMissing" });
+    expect(latestRepotResult).toEqual({ kind: "cannotDeleteLatestRepot" });
+    expect(serverErrorResult).toEqual({
       kind: "deleteFailed",
       reason: Object.assign(new Error("operation could not be deleted"), { status: 500 }),
     });
-    expect(offline).toEqual({ kind: "deleteFailed", reason });
+    expect(offlineResult).toEqual({ kind: "deleteFailed", reason });
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );

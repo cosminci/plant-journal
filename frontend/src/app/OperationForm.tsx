@@ -55,19 +55,19 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
 
   const toggleAction = (action: Journal.ActionType, checked: boolean) =>
     setActions((current) => {
-      const updated = new Set(current);
-      if (checked) updated.add(action);
-      else updated.delete(action);
+      const nextActions = new Set(current);
+      if (checked) nextActions.add(action);
+      else nextActions.delete(action);
       if (!checked && action === "pesticide") setSelectedPesticides(new Set<Journal.PesticideId>());
-      return updated;
+      return nextActions;
     });
 
   const togglePesticide = (pesticide: Journal.PesticideId, checked: boolean) =>
     setSelectedPesticides((current) => {
-      const updated = new Set(current);
-      if (checked) updated.add(pesticide);
-      else updated.delete(pesticide);
-      return updated;
+      const nextPesticides = new Set(current);
+      if (checked) nextPesticides.add(pesticide);
+      else nextPesticides.delete(pesticide);
+      return nextPesticides;
     });
 
   const submit = async (event: SubmitEvent) => {

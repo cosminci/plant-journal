@@ -1,6 +1,6 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
 import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
@@ -9,7 +9,7 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.{PlantStore, PlantAttentionStore}
+import gardening.ports.{PlantStore, PlantAttentionReader}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import io.github.iltotore.iron.*
@@ -21,9 +21,9 @@ import Codecs.given
 
 object SqlitePlantStore:
 
-  def make(transactor: Transactor): PlantStore & PlantAttentionStore = LiveSqlitePlantStore(transactor)
+  def make(transactor: Transactor): PlantStore & PlantAttentionReader = LiveSqlitePlantStore(transactor)
 
-  final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionStore:
+  final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionReader:
 
     override def addPlant(plant: Plant): AddPlantResult =
       try

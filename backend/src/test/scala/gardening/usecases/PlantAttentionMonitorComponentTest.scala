@@ -3,14 +3,14 @@ package gardening.usecases
 import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
 
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
-import gardening.ports.PlantAttentionStore.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
 import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
 import cats.data.NonEmptyList
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, PlantAttentionStore, PlantAttentionMonitorMetricsApi}
+import gardening.ports.{DormancyStore, PlantAttentionReader, PlantAttentionMonitorMetricsApi}
 import gardening.capabilities.TestImplicits
 import io.github.iltotore.iron.autoRefine
 
@@ -288,7 +288,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
 
   test("should fail construction when the initial projection cannot be materialized"):
     val failure = RuntimeException("store down")
-    val store   = new PlantAttentionStore:
+    val store   = new PlantAttentionReader:
       def listActivePlants(): ListAttentionPlantsResult = ListAttentionPlantsResult.ReadFailed(failure)
       def readWaterings(plant: PlantId, window: WateringWindow, limit: WateringSampleSize): ReadWateringsResult =
         fail("waterings must not be read after the plant list fails")
@@ -375,7 +375,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       dormancyResult: ListDormancyPeriodsResult = ListDormancyPeriodsResult.Read(Vector.empty)
   ) =
     val readIndex = AtomicInteger()
-    val store     = new PlantAttentionStore:
+    val store     = new PlantAttentionReader:
       override def listActivePlants(): ListAttentionPlantsResult =
         activePlantsResults
           .lift(readIndex.getAndIncrement())

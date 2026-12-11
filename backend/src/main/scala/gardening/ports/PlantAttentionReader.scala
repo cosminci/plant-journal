@@ -2,13 +2,13 @@ package gardening.ports
 
 import gardening.domain.attention.*
 import gardening.domain.PlantId
-import PlantAttentionStore.*
+import PlantAttentionReader.*
 
-trait PlantAttentionStore:
+trait PlantAttentionReader:
   def listActivePlants(): ListAttentionPlantsResult
   def readWaterings(plant: PlantId, window: WateringWindow, limit: WateringSampleSize): ReadWateringsResult
 
-object PlantAttentionStore:
+object PlantAttentionReader:
   enum ListAttentionPlantsResult:
     case Read(plants: Vector[AttentionPlant])
     case ReadFailed(reason: Throwable)

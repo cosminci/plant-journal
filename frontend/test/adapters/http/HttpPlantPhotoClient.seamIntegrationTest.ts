@@ -6,8 +6,8 @@ import * as Journal from "../../../src/domain/Journal";
 import { buildJsonResponse, stubHttpResponses } from "./HttpTestSupport";
 
 const plantId = Journal.parsePlantId("p1");
-const photoId1 = Journal.parsePhotoId("00000000-0000-4000-8000-000000000031");
-const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const photoId = Journal.parsePhotoId("00000000-0000-4000-8000-000000000031");
+const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe("HttpPlantPhotoClient", () => {
   Vitest.beforeEach(() => {
@@ -59,25 +59,25 @@ describe("HttpPlantPhotoClient", () => {
 
   it("should translate HTTP and network failures for getPhotos into explicit domain failures", async () => {
     const reason = new Error("offline");
-    const httpFailure = makeHttpPlantPhotoClient(
+    const serverErrorClient = makeHttpPlantPhotoClient(
       stubHttpResponses([buildJsonResponse({ message: "server error" }, 500)]),
     );
-    const networkFailure = makeHttpPlantPhotoClient(stubHttpResponses([reason]));
+    const offlineClient = makeHttpPlantPhotoClient(stubHttpResponses([reason]));
 
-    const httpResult = await httpFailure.getPhotos(plantId, {
+    const serverErrorResult = await serverErrorClient.getPhotos(plantId, {
       offset: Journal.parseNonNegativeInt(0),
       size: Journal.parsePositiveInt(12),
     });
-    const networkResult = await networkFailure.getPhotos(plantId, {
+    const offlineResult = await offlineClient.getPhotos(plantId, {
       offset: Journal.parseNonNegativeInt(0),
       size: Journal.parsePositiveInt(12),
     });
 
-    expect(httpResult).toEqual({
+    expect(serverErrorResult).toEqual({
       kind: "readFailed",
       reason: Object.assign(new Error("server error"), { status: 500 }),
     });
-    expect(networkResult).toEqual({ kind: "readFailed", reason });
+    expect(offlineResult).toEqual({ kind: "readFailed", reason });
   });
 
   it("should add a photo and return the created record", async () => {
@@ -109,14 +109,15 @@ describe("HttpPlantPhotoClient", () => {
     expect(request.method).toBe("POST");
     expect(request.url).toContain("/plants/p1/photos");
     const body = await request.formData();
-    const uploaded = body.get("file");
-    if (uploaded === null || typeof uploaded === "string") throw new Error("no file uploaded");
-    expect(uploaded.name).toBe("photo.jpg");
-    expect(uploaded.type).toBe("image/jpeg");
-    expect(await uploaded.text()).toBe("jpeg");
-    const key = body.get("idempotencyKey");
-    expect(key).toMatch(uuidV4);
-    expect((await secondRequest.formData()).get("idempotencyKey")).not.toBe(key);
+    const uploadedFile = body.get("file");
+    if (uploadedFile === null || typeof uploadedFile === "string")
+      throw new Error("no file uploaded");
+    expect(uploadedFile.name).toBe("photo.jpg");
+    expect(uploadedFile.type).toBe("image/jpeg");
+    expect(await uploadedFile.text()).toBe("jpeg");
+    const firstUploadKey = body.get("idempotencyKey");
+    expect(firstUploadKey).toMatch(uuidV4Pattern);
+    expect((await secondRequest.formData()).get("idempotencyKey")).not.toBe(firstUploadKey);
   });
 
   it("should add a photo even where crypto.randomUUID is unavailable, as on an insecure origin", async () => {
@@ -125,7 +126,7 @@ describe("HttpPlantPhotoClient", () => {
       randomUUID: undefined,
     });
     const requests: Request[] = [];
-    const photo = { id: photoId1, capturedAt: Journal.parseInstant("2026-09-26T12:00:00Z") };
+    const photo = { id: photoId, capturedAt: Journal.parseInstant("2026-09-26T12:00:00Z") };
     const client = makeHttpPlantPhotoClient(
       stubHttpResponses([buildJsonResponse(photo, 201)], requests),
     );
@@ -136,7 +137,7 @@ describe("HttpPlantPhotoClient", () => {
     expect(result).toEqual({ kind: "added", photo });
     const [request] = requests;
     if (request === undefined) throw new Error("missing upload request");
-    expect((await request.formData()).get("idempotencyKey")).toMatch(uuidV4);
+    expect((await request.formData()).get("idempotencyKey")).toMatch(uuidV4Pattern);
   });
 
   it("should translate photo upload failures into explicit domain results", async () => {
@@ -152,20 +153,20 @@ describe("HttpPlantPhotoClient", () => {
     const networkClient = makeHttpPlantPhotoClient(stubHttpResponses([reason]));
     const file = new File(["data"], "p.jpg", { type: "image/jpeg" });
 
-    const plantMissing = await client.addPhoto(plantId, file);
-    const tooLarge = await client.addPhoto(plantId, file);
-    const unsupported = await client.addPhoto(plantId, file);
-    const failed = await client.addPhoto(plantId, file);
-    const offline = await networkClient.addPhoto(plantId, file);
+    const notFoundResult = await client.addPhoto(plantId, file);
+    const payloadLimitResult = await client.addPhoto(plantId, file);
+    const unsupportedMediaTypeResult = await client.addPhoto(plantId, file);
+    const serverErrorResult = await client.addPhoto(plantId, file);
+    const offlineResult = await networkClient.addPhoto(plantId, file);
 
-    expect(plantMissing).toEqual({ kind: "plantMissing" });
-    expect(tooLarge).toEqual({ kind: "tooLarge" });
-    expect(unsupported).toEqual({ kind: "unsupportedMediaType" });
-    expect(failed).toEqual({
+    expect(notFoundResult).toEqual({ kind: "plantMissing" });
+    expect(payloadLimitResult).toEqual({ kind: "tooLarge" });
+    expect(unsupportedMediaTypeResult).toEqual({ kind: "unsupportedMediaType" });
+    expect(serverErrorResult).toEqual({
       kind: "addFailed",
       reason: Object.assign(new Error("server error"), { status: 500 }),
     });
-    expect(offline).toEqual({ kind: "addFailed", reason });
+    expect(offlineResult).toEqual({ kind: "addFailed", reason });
   });
 
   it("should remove a photo and preserve all outcomes", async () => {
@@ -183,20 +184,22 @@ describe("HttpPlantPhotoClient", () => {
     );
     const offlineClient = makeHttpPlantPhotoClient(stubHttpResponses([reason]));
 
-    const removed = await client.removePhoto(photoId1);
-    const missing = await client.removePhoto(photoId1);
-    const failed = await client.removePhoto(photoId1);
-    const offline = await offlineClient.removePhoto(photoId1);
+    const initialResult = await client.removePhoto(photoId);
+    const retryResult = await client.removePhoto(photoId);
+    const serverErrorResult = await client.removePhoto(photoId);
+    const offlineResult = await offlineClient.removePhoto(photoId);
 
-    expect(removed).toEqual({ kind: "removed" });
-    expect(missing).toEqual({ kind: "photoMissing" });
-    expect(failed).toEqual({
+    expect(initialResult).toEqual({ kind: "removed" });
+    expect(retryResult).toEqual({ kind: "photoMissing" });
+    expect(serverErrorResult).toEqual({
       kind: "removeFailed",
       reason: Object.assign(new Error("server error"), { status: 500 }),
     });
-    expect(offline).toEqual({ kind: "removeFailed", reason });
-    const paths = requests.map((r) => `${r.method} ${new URL(r.url).pathname}`);
-    expect(paths).toEqual([
+    expect(offlineResult).toEqual({ kind: "removeFailed", reason });
+    const requestedPaths = requests.map(
+      (request) => `${request.method} ${new URL(request.url).pathname}`,
+    );
+    expect(requestedPaths).toEqual([
       "DELETE /photos/00000000-0000-4000-8000-000000000031",
       "DELETE /photos/00000000-0000-4000-8000-000000000031",
       "DELETE /photos/00000000-0000-4000-8000-000000000031",
@@ -206,10 +209,10 @@ describe("HttpPlantPhotoClient", () => {
   it("should derive photo content URLs for all supported variants", () => {
     const client = makeHttpPlantPhotoClient();
 
-    expect(client.contentUrl(photoId1, "thumbnail")).toBe(
+    expect(client.contentUrl(photoId, "thumbnail")).toBe(
       "/photos/00000000-0000-4000-8000-000000000031/content?variant=thumbnail",
     );
-    expect(client.contentUrl(photoId1, "original")).toBe(
+    expect(client.contentUrl(photoId, "original")).toBe(
       "/photos/00000000-0000-4000-8000-000000000031/content?variant=original",
     );
   });

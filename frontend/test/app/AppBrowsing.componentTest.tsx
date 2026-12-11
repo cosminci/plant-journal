@@ -254,9 +254,13 @@ describe("browsing the journal", () => {
       await dormancy.findByRole("button", { name: "End dormancy" });
       resolveOperations(JournalFixtures.buildOperationsReadResult());
       await user.click(dormancy.getByRole("button", { name: "Cancel" }));
-      await waitFor(() => expect(editor().getByRole("button", { name: "Dormancy" })).toHaveFocus());
+      await waitFor(() => {
+        expect(editor().getByRole("button", { name: "Dormancy" })).toHaveFocus();
+      });
       await user.click(editor().getByRole("button", { name: "Collapse plant editor" }));
-      await waitFor(() => expect(edit).toHaveFocus());
+      await waitFor(() => {
+        expect(edit).toHaveFocus();
+      });
       expect(screen.getByLabelText("Dormant")).toBeInTheDocument();
     },
   );
@@ -367,7 +371,9 @@ describe("browsing the journal", () => {
     const start = fields.getByRole("button", { name: "Start dormancy" });
     await user.click(start);
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(start).toHaveFocus());
+    await waitFor(() => {
+      expect(start).toHaveFocus();
+    });
     expect(journal.editDormancy).not.toHaveBeenCalled();
     let resolveStart!: (result: Journal.EditDormancyResult) => void;
     journal.editDormancy.mockReturnValueOnce(
@@ -439,9 +445,9 @@ describe("browsing the journal", () => {
     expect(await closed.findByRole("alert")).toHaveTextContent("This plant no longer exists.");
     journal.editDormancy.mockRejectedValueOnce(new Error("offline"));
     await user.click(closed.getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(closed.getByRole("alert")).toHaveTextContent("Dormancy could not be saved."),
-    );
+    await waitFor(() => {
+      expect(closed.getByRole("alert")).toHaveTextContent("Dormancy could not be saved.");
+    });
     await user.click(closed.getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
       expect(launcher).toHaveFocus();
@@ -490,7 +496,9 @@ describe("browsing the journal", () => {
     await user.clear(firstStart);
     await user.type(firstStart, original);
     await user.click(initial.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(launcher).toHaveFocus());
+    await waitFor(() => {
+      expect(launcher).toHaveFocus();
+    });
     expect(journal.editDormancy).not.toHaveBeenCalled();
     await user.click(launcher);
     const history = within(screen.getByRole("dialog", { name: "Dormancy" }));
@@ -537,7 +545,9 @@ describe("browsing the journal", () => {
     expect(history.getAllByLabelText("End", { exact: true }).at(-1)).toHaveValue("2025-03-03");
     journal.editDormancy.mockClear();
     await user.click(history.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(launcher).toHaveFocus());
+    await waitFor(() => {
+      expect(launcher).toHaveFocus();
+    });
     expect(journal.editDormancy).toHaveBeenCalledExactlyOnceWith("p1", {
       kind: "correctDates",
       periods: [

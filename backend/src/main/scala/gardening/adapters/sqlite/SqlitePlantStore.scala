@@ -1,7 +1,7 @@
 package gardening.adapters.sqlite
 
 import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
-import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
+import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.traverse.*
@@ -25,7 +25,7 @@ object SqlitePlantStore:
 
   final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionReader:
 
-    override def addPlant(plant: Plant): AddPlantResult =
+    override def add(plant: Plant): AddPlantResult =
       try
         val details = plant.details
         transact(transactor):
@@ -36,43 +36,43 @@ object SqlitePlantStore:
         AddPlantResult.Added
       catch case error: SqlException => AddPlantResult.AddFailed(error)
 
-    override def getPlants(status: PlantStatus): GetPlantsResult =
+    override def list(status: PlantStatus): ListPlantsResult =
       try
         val rows = connect(transactor):
           val query =
             sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.toString} order by rowid"
           query.query[PlantRow].run()
-        GetPlantsResult.Read(decodeOrThrowCorruption(rows.traverse(toPlant)))
+        ListPlantsResult.Listed(decodeOrThrowCorruption(rows.traverse(toPlant)))
       catch
-        case error: SqlException       => GetPlantsResult.ReadFailed(error)
-        case error: DatabaseCorruption => GetPlantsResult.ReadFailed(error)
+        case error: SqlException       => ListPlantsResult.ReadFailed(error)
+        case error: DatabaseCorruption => ListPlantsResult.ReadFailed(error)
 
-    override def getArchivedCount: ArchivedCountResult =
+    override def countArchived: CountArchivedPlantsResult =
       try
         connect(transactor)(sql"select count(*) from plant where status = 'Archived'".query[Long].run().headOption) match
           case Some(count) =>
             count.refineEither[GreaterEqual[0L]] match
-              case Right(checked) => ArchivedCountResult.Counted(checked)
+              case Right(checked) => CountArchivedPlantsResult.Counted(checked)
               // SQLite COUNT(*) cannot return a negative number.
               // $COVERAGE-OFF$
-              case Left(message) => ArchivedCountResult.ReadFailed(DatabaseCorruption(IllegalStateException(message)))
+              case Left(message) => CountArchivedPlantsResult.ReadFailed(DatabaseCorruption(IllegalStateException(message)))
               // $COVERAGE-ON$
           // COUNT(*) without GROUP BY always returns exactly one row.
           // $COVERAGE-OFF$
-          case None => ArchivedCountResult.ReadFailed(DatabaseCorruption(IllegalStateException("archived plant count query returned no row")))
+          case None => CountArchivedPlantsResult.ReadFailed(DatabaseCorruption(IllegalStateException("archived plant count query returned no row")))
           // $COVERAGE-ON$
-      catch case error: SqlException => ArchivedCountResult.ReadFailed(error)
+      catch case error: SqlException => CountArchivedPlantsResult.ReadFailed(error)
 
-    override def getPlant(plant: PlantId): GetPlantResult =
+    override def read(plant: PlantId): ReadPlantResult =
       try
         connect(transactor)(selectPlant(plant.value).query[PlantRow].run().headOption) match
-          case None      => GetPlantResult.RecordMissing
-          case Some(row) => GetPlantResult.Read(decodeOrThrowCorruption(toPlant(row)))
+          case None      => ReadPlantResult.RecordMissing
+          case Some(row) => ReadPlantResult.Found(decodeOrThrowCorruption(toPlant(row)))
       catch
-        case error: SqlException       => GetPlantResult.ReadFailed(error)
-        case error: DatabaseCorruption => GetPlantResult.ReadFailed(error)
+        case error: SqlException       => ReadPlantResult.ReadFailed(error)
+        case error: DatabaseCorruption => ReadPlantResult.ReadFailed(error)
 
-    override def updatePlant(plant: Plant): UpdatePlantResult =
+    override def update(plant: Plant): UpdatePlantResult =
       try
         transact(transactor):
           if updatePlantRow(plant).update.run() === 1 then UpdatePlantResult.Updated

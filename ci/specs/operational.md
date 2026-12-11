@@ -20,6 +20,8 @@ SIGKILL or Docker failure can leave resources behind. Inspect containers labelle
 
 Refresh container image pins with `dagger lock update` during maintenance.
 
+Dependabot patch and minor updates can squash-merge automatically after required checks pass. Major and unclassified updates stay manual.
+
 ## Actions cache
 
 ```mermaid

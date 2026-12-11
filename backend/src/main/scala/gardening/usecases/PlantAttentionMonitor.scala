@@ -26,7 +26,7 @@ import scala.util.chaining.scalaUtilChainingOps
 
 trait PlantAttentionMonitor:
   def current: AttentionProjection
-  def refreshAll: RefreshAttentionResult
+  def refreshAll(): RefreshAttentionResult
 
 object PlantAttentionMonitor:
 
@@ -38,7 +38,9 @@ object PlantAttentionMonitor:
     case Started(monitor: Monitor)
     case StartFailed(reason: Throwable)
 
-  final case class Settings(minSampleCount: WateringSampleCount, historySize: WateringSampleSize, overdueGracePeriod: FiniteDuration)
+  final case class Settings(minSampleCount: MinimumWateringSamples, historySize: WateringSampleSize, overdueGracePeriod: FiniteDuration)
+
+  final private case class ClosedDormancyInterval(startedAt: Instant, endedAt: Instant)
 
   def make(settings: Settings)(using
       store: PlantAttentionStore^,
@@ -49,7 +51,7 @@ object PlantAttentionMonitor:
       metrics: PlantAttentionMonitorMetricsApi^
   ): StartAttentionResult[PlantAttentionMonitor^{store, dormancy, clock, log, metrics}] =
     val monitor = LivePlantAttentionMonitor(settings)
-    monitor.refreshAll match
+    monitor.refreshAll() match
       case _: RefreshAttentionResult.Refreshed         => StartAttentionResult.Started(monitor)
       case RefreshAttentionResult.RefreshFailed(cause) => StartAttentionResult.StartFailed(cause)
 
@@ -61,7 +63,7 @@ object PlantAttentionMonitor:
 
     override def current: AttentionProjection = currentProjection.get()
 
-    override def refreshAll: RefreshAttentionResult = synchronized:
+    override def refreshAll(): RefreshAttentionResult = synchronized:
       computeProjection match
         case Left(reason)      => RefreshAttentionResult.RefreshFailed(reason).tap(_ => log.error("refresh attention", reason))
         case Right(projection) =>
@@ -71,25 +73,27 @@ object PlantAttentionMonitor:
           recordWateringMetrics(projection)
           RefreshAttentionResult.Refreshed(projection)
 
-    private def computeProjection: Either[Throwable, AttentionProjection] =
+    private def computeProjection =
       val measuredAt = clock.now()
       store.listActivePlants() match
         case ListAttentionPlantsResult.Read(plants) =>
           plants.traverse(assessPlant(_, measuredAt)).map(assessments => AttentionProjection(measuredAt, assessments.flatten))
         case ListAttentionPlantsResult.ReadFailed(reason) => reason.asLeft
 
-    private def assessPlant(plant: AttentionPlant, measuredAt: Instant): Either[Throwable, Option[PlantAttention]] =
+    private def assessPlant(plant: AttentionPlant, measuredAt: Instant) =
       dormancy.listPeriods(plant.id) match
         case ListDormancyPeriodsResult.ReadFailed(reason)                                      => reason.asLeft
         case ListDormancyPeriodsResult.Read(periods) if periods.exists(_.maybeEndedAt.isEmpty) => none[PlantAttention].asRight
         case ListDormancyPeriodsResult.Read(periods)                                           =>
-          val closed = periods.flatMap(period => period.maybeEndedAt.map(end => DormancyDay.midnight(period.startedAt) -> DormancyDay.midnight(end)))
-          sampleWaterings(plant.id, windows(closed), Vector.empty).map: dates =>
-            attentionFor(PlantAttentionSample(plant.id, dates), measuredAt, closed).some
+          val closedIntervals = periods.flatMap: period =>
+            period.maybeEndedAt.map: end =>
+              ClosedDormancyInterval(DormancyDay.toMidnightInstant(period.startedAt), DormancyDay.toMidnightInstant(end))
+          sampleWaterings(plant.id, buildWateringWindows(closedIntervals), Vector.empty).map: wateringDates =>
+            buildPlantAttention(PlantAttentionSample(plant.id, wateringDates), measuredAt, closedIntervals).some
 
-    private def windows(periods: Vector[(Instant, Instant)]): List[WateringWindow] =
-      val starts = None +: periods.map((_, endedAt) => endedAt.some)
-      val ends   = periods.map((startedAt, _) => startedAt.some) :+ None
+    private def buildWateringWindows(periods: Vector[ClosedDormancyInterval]) =
+      val starts = None +: periods.map(_.endedAt.some)
+      val ends   = periods.map(_.startedAt.some) :+ None
       starts.zip(ends).reverseIterator.collect:
         case (maybeStart, maybeEnd) if !maybeStart.exists(start => maybeEnd.exists(end => !start.isBefore(end))) =>
           WateringWindow(maybeStart, maybeEnd)
@@ -104,14 +108,14 @@ object PlantAttentionMonitor:
             case ReadWateringsResult.ReadFailed(reason) => reason.asLeft
         case _ => dates.asRight
 
-    private def attentionFor(sample: PlantAttentionSample, measuredAt: Instant, closed: Vector[(Instant, Instant)]): PlantAttention =
+    private def buildPlantAttention(sample: PlantAttentionSample, measuredAt: Instant, closed: Vector[ClosedDormancyInterval]) =
       val dates       = sample.wateringDates
       val sampleCount = dates.sampleCount
       val watering    =
         dates.headOption match
           case None                 => WateringAttention.Unavailable(sampleCount, none)
           case Some(latestWatering) =>
-            val timeSinceWatering = elapsed(latestWatering, measuredAt, closed)
+            val timeSinceWatering = measureActiveElapsedTime(latestWatering, measuredAt, closed)
             if sampleCount < settings.minSampleCount then WateringAttention.Unavailable(sampleCount, timeSinceWatering.some)
             else assessWatering(dates, sampleCount, timeSinceWatering, closed)
       PlantAttention(sample.plantId, watering)
@@ -120,31 +124,31 @@ object PlantAttentionMonitor:
         dates: Vector[Instant],
         sampleCount: WateringSampleCount,
         timeSinceWatering: FiniteDuration,
-        closed: Vector[(Instant, Instant)]
-    ): WateringAttention =
+        closed: Vector[ClosedDormancyInterval]
+    ) =
       val intervals = dates.reverse.sliding(2).flatMap: window =>
-        window.headOption.zip(window.lastOption).map((previous, current) => elapsed(previous, current, closed))
+        window.headOption.zip(window.lastOption).map((previous, current) => measureActiveElapsedTime(previous, current, closed))
       val average = intervals.foldLeft(Duration.Zero)(_ + _) / (dates.size - 1L)
       if timeSinceWatering >= average + settings.overdueGracePeriod then WateringAttention.RedAlert(sampleCount, average, timeSinceWatering)
       else if timeSinceWatering > average then WateringAttention.Overdue(sampleCount, average, timeSinceWatering)
       else WateringAttention.Current(sampleCount, average, timeSinceWatering)
 
-    private def logLevelTransitions(projection: AttentionProjection, previousLevels: Map[PlantId, AttentionLevel]): Unit =
+    private def logLevelTransitions(projection: AttentionProjection, previousLevels: Map[PlantId, AttentionLevel]) =
       val transitions = projection.plants.flatMap: plant =>
         val nextLevel = plant.watering.level
         previousLevels.get(plant.plantId).filter(_ =!= nextLevel).map(previousLevel => s"${plant.plantId.value}:$previousLevel->$nextLevel")
       if transitions.nonEmpty then log.info(s"attention changed ${transitions.mkString(",")}")
 
-    private def recordWateringMetrics(projection: AttentionProjection): Unit =
+    private def recordWateringMetrics(projection: AttentionProjection) =
       projection.plants.foreach:
         case PlantAttention(plantId, available: WateringAttention.Available) =>
           metrics.setWateringUrgencyRatio(plantId, available.elapsed.toNanos.toDouble / available.averageInterval.toNanos.toDouble)
           metrics.setWateringCadence(plantId, available.averageInterval)
         case _: PlantAttention => ()
 
-    private def elapsed(previous: Instant, current: Instant, closed: Vector[(Instant, Instant)]): FiniteDuration =
-      val inactive = closed.iterator.map: (start, end) =>
-        val from  = if start.isAfter(previous) then start else previous
-        val until = if end.isBefore(current) then end else current
+    private def measureActiveElapsedTime(previous: Instant, current: Instant, closed: Vector[ClosedDormancyInterval]) =
+      val inactive = closed.iterator.map: interval =>
+        val from  = if interval.startedAt.isAfter(previous) then interval.startedAt else previous
+        val until = if interval.endedAt.isBefore(current) then interval.endedAt else current
         math.max(0L, ChronoUnit.MILLIS.between(from, until))
       (ChronoUnit.MILLIS.between(previous, current) - inactive.sum).millis

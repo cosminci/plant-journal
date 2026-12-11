@@ -3,234 +3,159 @@ import { orderPlantAttention } from "../../src/app/PlantAttentionOrdering";
 import * as Journal from "../../src/domain/Journal";
 
 describe("plant attention ordering", () => {
-  const referencePlant: Journal.Plant = {
-    id: Journal.plantId("plant"),
-    registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
-    details: {
-      species: Journal.species("Ficus"),
-      maybeNickname: null,
-      location: Journal.location("Office"),
-      substrate: Journal.substrate([
-        {
-          component: Journal.substrateComponentId("00000000-0000-4000-8000-000000000003"),
-          share: Journal.percentage(100),
-        },
-      ]),
-      status: "active",
-    },
-  };
-
-  it("should place plants without a watering deadline before plants with one", () => {
-    const unknownPlant = { ...referencePlant, id: Journal.plantId("unknown") };
-    const scoredPlant = { ...referencePlant, id: Journal.plantId("scored") };
-    const unknown: Journal.PlantAttention = {
-      plant: unknownPlant,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(4), maybeElapsed: null },
-    };
-    const scored: Journal.PlantAttention = {
-      plant: scoredPlant,
-      watering: {
-        kind: "current",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("172800000"),
-        elapsed: Journal.milliseconds("86400000"),
-      },
-    };
-
-    const orderedPlantIds = orderPlantAttention([scored, unknown]).map(({ plant }) => plant.id);
-
-    expect(orderedPlantIds).toEqual(["unknown", "scored"]);
-  });
-
   it("should order by time remaining regardless of cadence or attention category", () => {
-    const lessUrgentPlant = { ...referencePlant, id: Journal.plantId("less-urgent") };
-    const moreUrgentPlant = { ...referencePlant, id: Journal.plantId("more-urgent") };
-    const overduePlant = { ...referencePlant, id: Journal.plantId("overdue") };
-    const lessUrgent: Journal.PlantAttention = {
-      plant: lessUrgentPlant,
-      watering: {
-        kind: "current",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("864000000"),
-        elapsed: Journal.milliseconds("604800000"),
-      },
-    };
-    const moreUrgent: Journal.PlantAttention = {
-      plant: moreUrgentPlant,
-      watering: {
-        kind: "current",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("172800000"),
-        elapsed: Journal.milliseconds("86400000"),
-      },
-    };
-    const overdue: Journal.PlantAttention = {
-      plant: overduePlant,
-      watering: {
-        kind: "redAlert",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("86400000"),
-        elapsed: Journal.milliseconds("259200000"),
-      },
-    };
+    const lessUrgent = buildRowWithDeadline({
+      id: "less-urgent",
+      kind: "current",
+      averageIntervalMillis: "864000000",
+      elapsedMillis: "604800000",
+    });
+    const moreUrgent = buildRowWithDeadline({
+      id: "more-urgent",
+      kind: "current",
+      averageIntervalMillis: "172800000",
+      elapsedMillis: "86400000",
+    });
+    const redAlert = buildRowWithDeadline({
+      id: "red-alert",
+      kind: "redAlert",
+      averageIntervalMillis: "86400000",
+      elapsedMillis: "259200000",
+    });
 
-    const orderedPlantIds = orderPlantAttention([lessUrgent, moreUrgent, overdue]).map(
-      ({ plant }) => plant.id,
-    );
-
-    expect(orderedPlantIds).toEqual(["overdue", "more-urgent", "less-urgent"]);
+    expect(orderPlantAttention([lessUrgent, moreUrgent, redAlert])).toEqual([
+      redAlert,
+      moreUrgent,
+      lessUrgent,
+    ]);
   });
 
-  it("should place a plant with elapsed time and no average interval above recently watered plants", () => {
-    const elapsedPlant = { ...referencePlant, id: Journal.plantId("elapsed") };
-    const recentlyWateredPlant = {
-      ...referencePlant,
-      id: Journal.plantId("recently-watered"),
-    };
-    const elapsed: Journal.PlantAttention = {
-      plant: elapsedPlant,
+  it("should place unavailable watering before plants with a deadline", () => {
+    const unknown = {
+      id: "unknown",
       watering: {
-        kind: "overdue",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("0"),
-        elapsed: Journal.milliseconds("1"),
+        kind: "unavailable" as const,
+        sampleCount: Journal.parseNonNegativeInt(4),
+        maybeElapsed: null,
       },
     };
-    const recentlyWatered: Journal.PlantAttention = {
-      plant: recentlyWateredPlant,
-      watering: {
-        kind: "current",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("0"),
-        elapsed: Journal.milliseconds("0"),
-      },
-    };
+    const scored = buildRowWithDeadline({
+      id: "scored",
+      kind: "current",
+      averageIntervalMillis: "172800000",
+      elapsedMillis: "86400000",
+    });
 
-    const orderedPlantIds = orderPlantAttention([recentlyWatered, elapsed]).map(
-      ({ plant }) => plant.id,
-    );
-
-    expect(orderedPlantIds).toEqual(["elapsed", "recently-watered"]);
+    expect(orderPlantAttention([scored, unknown])).toEqual([unknown, scored]);
   });
 
-  it("should preserve input order when plants have the same watering deadline", () => {
-    const firstPlant = { ...referencePlant, id: Journal.plantId("first") };
-    const secondPlant = { ...referencePlant, id: Journal.plantId("second") };
-    const first: Journal.PlantAttention = {
-      plant: firstPlant,
+  it("should put unavailable watering first and order all scored kinds by deadline", () => {
+    const unavailable = {
+      id: "unavailable",
       watering: {
-        kind: "overdue",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("2"),
-        elapsed: Journal.milliseconds("3"),
+        kind: "unavailable" as const,
+        sampleCount: Journal.parseNonNegativeInt(0),
+        maybeElapsed: null,
       },
     };
-    const second: Journal.PlantAttention = {
-      plant: secondPlant,
-      watering: {
-        kind: "overdue",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("4"),
-        elapsed: Journal.milliseconds("6"),
-      },
-    };
+    const current = buildRowWithDeadline({
+      id: "current",
+      kind: "current",
+      averageIntervalMillis: "86400000",
+      elapsedMillis: "43200000",
+    });
+    const overdue = buildRowWithDeadline({
+      id: "overdue",
+      kind: "overdue",
+      averageIntervalMillis: "86400000",
+      elapsedMillis: "90000000",
+    });
+    const redAlert = buildRowWithDeadline({
+      id: "red-alert",
+      kind: "redAlert",
+      averageIntervalMillis: "86400000",
+      elapsedMillis: "172800000",
+    });
 
-    const orderedPlantIds = orderPlantAttention([second, first]).map(({ plant }) => plant.id);
-
-    expect(orderedPlantIds).toEqual(["second", "first"]);
+    expect(orderPlantAttention([current, redAlert, unavailable, overdue])).toEqual([
+      unavailable,
+      redAlert,
+      overdue,
+      current,
+    ]);
   });
 
-  it("should order all four watering kinds: unavailable first, then scored plants by urgency", () => {
-    const unavailablePlant = { ...referencePlant, id: Journal.plantId("unavailable") };
-    const currentPlant = { ...referencePlant, id: Journal.plantId("current") };
-    const overduePlant = { ...referencePlant, id: Journal.plantId("overdue") };
-    const redAlertPlant = { ...referencePlant, id: Journal.plantId("red-alert") };
-    const unavailable: Journal.PlantAttention = {
-      plant: unavailablePlant,
-      watering: { kind: "unavailable", sampleCount: Journal.nonNegativeInt(0), maybeElapsed: null },
-    };
-    const current: Journal.PlantAttention = {
-      plant: currentPlant,
-      watering: {
-        kind: "current",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("86400000"),
-        elapsed: Journal.milliseconds("43200000"),
-      },
-    };
-    const overdue: Journal.PlantAttention = {
-      plant: overduePlant,
-      watering: {
-        kind: "overdue",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("86400000"),
-        elapsed: Journal.milliseconds("90000000"),
-      },
-    };
-    const redAlert: Journal.PlantAttention = {
-      plant: redAlertPlant,
-      watering: {
-        kind: "redAlert",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("86400000"),
-        elapsed: Journal.milliseconds("172800000"),
-      },
-    };
+  it("should place elapsed time before zero elapsed time at zero cadence", () => {
+    const elapsed = buildRowWithDeadline({
+      id: "elapsed",
+      kind: "overdue",
+      averageIntervalMillis: "0",
+      elapsedMillis: "1",
+    });
+    const recentlyWatered = buildRowWithDeadline({
+      id: "recently-watered",
+      kind: "current",
+      averageIntervalMillis: "0",
+      elapsedMillis: "0",
+    });
 
-    const orderedIds = orderPlantAttention([current, redAlert, unavailable, overdue]).map(
-      ({ plant }) => plant.id,
-    );
+    expect(orderPlantAttention([recentlyWatered, elapsed])).toEqual([elapsed, recentlyWatered]);
+  });
 
-    expect(orderedIds).toEqual(["unavailable", "red-alert", "overdue", "current"]);
+  it("should put the earlier deadline first even when both plants are overdue", () => {
+    const laterDeadline = buildRowWithDeadline({
+      id: "first",
+      kind: "overdue",
+      averageIntervalMillis: "2",
+      elapsedMillis: "3",
+    });
+    const earlierDeadline = buildRowWithDeadline({
+      id: "second",
+      kind: "overdue",
+      averageIntervalMillis: "4",
+      elapsedMillis: "6",
+    });
+
+    expect(orderPlantAttention([laterDeadline, earlierDeadline])).toEqual([
+      earlierDeadline,
+      laterDeadline,
+    ]);
+  });
+
+  it("should preserve input order when watering deadlines are equal", () => {
+    const b = buildRowWithDeadline({
+      id: "b",
+      kind: "overdue",
+      averageIntervalMillis: "4",
+      elapsedMillis: "5",
+    });
+    const a = buildRowWithDeadline({
+      id: "a",
+      kind: "overdue",
+      averageIntervalMillis: "2",
+      elapsedMillis: "3",
+    });
+
+    expect(orderPlantAttention([b, a])).toEqual([b, a]);
   });
 
   it("should preserve input order for plants without a watering deadline", () => {
     const watering: Journal.WateringAttention = {
       kind: "unavailable",
-      sampleCount: Journal.nonNegativeInt(4),
+      sampleCount: Journal.parseNonNegativeInt(4),
       maybeElapsed: null,
     };
-    const kitchenFicus = {
-      ...referencePlant,
-      id: Journal.plantId("kitchen-ficus"),
-      registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
-      details: { ...referencePlant.details, location: Journal.location("Kitchen") },
-    };
-    const officeFicus = {
-      ...referencePlant,
-      id: Journal.plantId("office-ficus"),
-      registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
-      details: { ...referencePlant.details, location: Journal.location("Office") },
-    };
-    const officeMonstera = {
-      ...referencePlant,
-      id: Journal.plantId("office-monstera"),
-      registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
-      details: {
-        ...referencePlant.details,
-        location: Journal.location("Office"),
-        species: Journal.species("Monstera"),
-      },
-    };
-    const officeMontyA = {
-      ...referencePlant,
-      id: Journal.plantId("office-monty-a"),
-      registeredAt: Journal.instant("2026-02-01T00:00:00Z"),
-      details: {
-        ...referencePlant.details,
-        location: Journal.location("Office"),
-        species: Journal.species("Monstera"),
-        maybeNickname: Journal.nickname("Monty"),
-      },
-    };
-    const officeMontyZ = { ...officeMontyA, id: Journal.plantId("office-monty-z") };
-    const attention = [officeMontyZ, officeMontyA, officeMonstera, officeFicus, kitchenFicus].map(
-      (plant) => ({ plant, watering }),
-    );
+    const rows = [
+      { id: "office-monty-z", location: "Office", species: "Monstera", maybeNickname: "Monty" },
+      { id: "office-monty-a", location: "Office", species: "Monstera", maybeNickname: "Monty" },
+      { id: "office-monstera", location: "Office", species: "Monstera", maybeNickname: null },
+      { id: "office-ficus", location: "Office", species: "Ficus lyrata", maybeNickname: null },
+      { id: "kitchen-ficus", location: "Kitchen", species: "Ficus lyrata", maybeNickname: null },
+    ].map(({ id, ...details }) => ({ watering, history: { plant: { id, details } } }));
 
-    const orderedPlantIds = orderPlantAttention(attention).map(({ plant }) => plant.id);
+    const orderedIds = orderPlantAttention(rows).map(({ history }) => history.plant.id);
 
-    expect(orderedPlantIds).toEqual([
+    expect(orderedIds).toEqual([
       "office-monty-z",
       "office-monty-a",
       "office-monstera",
@@ -238,4 +163,19 @@ describe("plant attention ordering", () => {
       "kitchen-ficus",
     ]);
   });
+});
+
+const buildRowWithDeadline = (input: {
+  id: string;
+  kind: Exclude<Journal.WateringAttention["kind"], "unavailable">;
+  averageIntervalMillis: string;
+  elapsedMillis: string;
+}) => ({
+  id: input.id,
+  watering: {
+    kind: input.kind,
+    sampleCount: Journal.parseNonNegativeInt(5),
+    averageInterval: Journal.parseMilliseconds(input.averageIntervalMillis),
+    elapsed: Journal.parseMilliseconds(input.elapsedMillis),
+  },
 });

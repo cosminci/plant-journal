@@ -1,4 +1,4 @@
-export const portOutcome = async <Result, Failure extends string>(
+export const runPortRequest = async <Result, Failure extends string>(
   request: () => Promise<Result>,
   failure: Failure,
 ): Promise<Result | { kind: Failure; reason: Error }> => {

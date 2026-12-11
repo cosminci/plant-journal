@@ -82,7 +82,7 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
     setValidationError(error);
     if (error !== undefined) return;
 
-    const maybeNote = notes().trim() === "" ? null : Journal.note(notes().trim());
+    const maybeNote = notes().trim() === "" ? null : Journal.parseNote(notes().trim());
     const details: Journal.OperationDetails =
       kind() === "care"
         ? {
@@ -94,10 +94,10 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
           }
         : {
             kind: "repot",
-            substrate: Journal.substrate(
+            substrate: Journal.makeSubstrate(
               props.parts.map((part) => ({
                 component: part.component,
-                share: Journal.percentage(part.share),
+                share: Journal.parsePercentage(part.share),
               })),
             ),
             maybeNote,
@@ -183,10 +183,10 @@ export const OperationForm: Component<OperationFormProps> = (props) => {
               onEditComponent={props.onEditSubstrateComponent}
               onSaveMix={() => {
                 props.onSaveSubstrateMix(
-                  Journal.substrate(
+                  Journal.makeSubstrate(
                     props.parts.map((part) => ({
                       component: part.component,
-                      share: Journal.percentage(part.share),
+                      share: Journal.parsePercentage(part.share),
                     })),
                   ),
                 );
@@ -259,5 +259,5 @@ const parseLocalMinute = (value: string): Journal.Instant | undefined => {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return undefined;
   const date = new Date(value);
   if (formatLocalMinute(date) !== value) return undefined;
-  return Journal.instant(date.toISOString());
+  return Journal.parseInstant(date.toISOString());
 };

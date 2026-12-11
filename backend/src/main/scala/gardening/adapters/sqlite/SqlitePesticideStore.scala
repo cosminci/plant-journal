@@ -12,12 +12,12 @@ object SqlitePesticideStore:
 
   def make(transactor: Transactor): PesticideStore = LiveSqlitePesticideStore(transactor)
 
-  private class LiveSqlitePesticideStore(transactor: Transactor) extends PesticideStore:
+  final private class LiveSqlitePesticideStore(transactor: Transactor) extends PesticideStore:
 
     override def getPesticides: GetPesticidesResult =
       try
         val query      = sql"select id, name, type, info, status from pesticide order by rowid"
-        val pesticides = trust(connect(transactor)(query.query[PesticideRow].run()).traverse(toPesticide))
+        val pesticides = decodeOrThrowCorruption(connect(transactor)(query.query[PesticideRow].run()).traverse(toPesticide))
         GetPesticidesResult.Read(pesticides)
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetPesticidesResult.ReadFailed(error)
 
@@ -25,7 +25,7 @@ object SqlitePesticideStore:
       try
         connect(transactor)(selectPesticide(id.value.toString).query[PesticideRow].run().headOption) match
           case None      => GetPesticideResult.RecordMissing
-          case Some(row) => GetPesticideResult.Read(trust(toPesticide(row)))
+          case Some(row) => GetPesticideResult.Read(decodeOrThrowCorruption(toPesticide(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetPesticideResult.ReadFailed(error)
 
     override def addPesticide(pesticide: Pesticide): AddPesticideResult =

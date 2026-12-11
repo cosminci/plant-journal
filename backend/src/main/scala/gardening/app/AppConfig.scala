@@ -32,7 +32,6 @@ object AppConfig:
     val min      = watering.minSampleCount
     val size     = watering.historySize
     for
-      _ <- check(min >= 2, s"gardening.attention.watering.min-sample-count ($min) must be >= 2")
       _ <- check(min <= size, s"gardening.attention.watering.history-size ($size) must be >= min-sample-count ($min)")
       _ <- checkPositive("gardening.attention.watering.overdue-grace-period", watering.overdueGracePeriod)
       _ <- checkPositive("gardening.attention.recompute-interval", config.attention.recomputeInterval)
@@ -42,11 +41,11 @@ object AppConfig:
 
   def load(): AppConfig = ConfigSource.default.at("gardening").loadOrThrow[AppConfig]
 
-  private def check(condition: Boolean, description: => String): Either[FailureReason, Unit] =
+  private def check(condition: Boolean, description: => String) =
     Either.cond(condition, right = (), InvalidConfig(description))
 
-  private def checkPositive(field: String, value: FiniteDuration): Either[FailureReason, Unit] =
+  private def checkPositive(field: String, value: FiniteDuration) =
     check(value > Duration.Zero, s"$field ($value) must be greater than zero")
 
-  private def checkPositive(field: String, value: Information): Either[FailureReason, Unit] =
+  private def checkPositive(field: String, value: Information) =
     check(value.value > 0, s"$field ($value) must be greater than zero")

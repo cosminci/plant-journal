@@ -1,6 +1,6 @@
 import type * as Journal from "../domain/Journal";
 
-export const plantDisplayName = (plant: Journal.Plant) =>
+export const resolvePlantDisplayName = (plant: Journal.Plant) =>
   plant.details.maybeNickname ?? plant.details.species;
 
 export const actionLabels: Record<Journal.ActionType, string> = {
@@ -26,15 +26,17 @@ export const pesticideTypeLabels: Record<Journal.PesticideType, string> = {
   treatment: "Treatment",
 };
 
-export const substrateComponentLabel = (
+export const resolveSubstrateComponentLabel = (
   id: Journal.SubstrateComponentId,
   components: readonly Journal.SubstrateComponent[],
 ) => components.find((component) => component.id === id)?.data.name ?? "Unknown component";
 
-export const pesticideLabel = (id: Journal.PesticideId, pesticides: readonly Journal.Pesticide[]) =>
-  pesticides.find((pesticide) => pesticide.id === id)?.data.name ?? "Unknown pesticide";
+export const resolvePesticideLabel = (
+  id: Journal.PesticideId,
+  pesticides: readonly Journal.Pesticide[],
+) => pesticides.find((pesticide) => pesticide.id === id)?.data.name ?? "Unknown pesticide";
 
-export const operationKindLabel = (details: Journal.OperationDetails) =>
+export const formatOperationKind = (details: Journal.OperationDetails) =>
   details.kind === "care" ? "Care" : "Repot";
 
 export const substrateComponentArchiveFailedMessage =
@@ -42,7 +44,7 @@ export const substrateComponentArchiveFailedMessage =
 
 export const pesticideArchiveFailedMessage = "The pesticide could not be archived.";
 
-export const pesticideArchiveMessage = (result: Journal.PesticideArchiveResult) =>
+export const describePesticideArchiveFailure = (result: Journal.PesticideArchiveResult) =>
   (
     ({
       archived: undefined,
@@ -52,7 +54,7 @@ export const pesticideArchiveMessage = (result: Journal.PesticideArchiveResult) 
     }) satisfies Record<Journal.PesticideArchiveResult["kind"], string | undefined>
   )[result.kind];
 
-export const substrateComponentArchiveMessage = (
+export const describeSubstrateComponentArchiveFailure = (
   result: Journal.SubstrateComponentArchiveResult,
 ): string | undefined => {
   switch (result.kind) {
@@ -67,7 +69,7 @@ export const substrateComponentArchiveMessage = (
   }
 };
 
-export const operationEditLabel = (
+export const formatOperationEditLabel = (
   operation: Journal.Operation,
   position: number,
   section: "recent" | "historical",
@@ -84,7 +86,7 @@ export interface OperationDetailRow {
   readonly value: string;
 }
 
-export const operationDetailRows = (
+export const buildOperationDetailRows = (
   details: Journal.OperationDetails,
   components: readonly Journal.SubstrateComponent[],
   pesticides: readonly Journal.Pesticide[],
@@ -102,7 +104,7 @@ export const operationDetailRows = (
       ];
       if (details.pesticides.size > 0) {
         const pesticideSummary = [...details.pesticides]
-          .map((id) => pesticideLabel(id, pesticides))
+          .map((id) => resolvePesticideLabel(id, pesticides))
           .join(", ");
         rows.push({ kind: "pesticides", label: "Pesticides", value: pesticideSummary });
       }
@@ -124,7 +126,10 @@ export const formatSubstrate = (
   components: readonly Journal.SubstrateComponent[],
 ) =>
   value
-    .map((part) => `${substrateComponentLabel(part.component, components)} ${String(part.share)}%`)
+    .map(
+      (part) =>
+        `${resolveSubstrateComponentLabel(part.component, components)} ${String(part.share)}%`,
+    )
     .join(", ");
 
 export const formatLocalDate = (value: string) => {

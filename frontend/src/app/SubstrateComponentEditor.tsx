@@ -52,8 +52,8 @@ export const SubstrateComponentEditor: Component<SubstrateComponentEditorProps> 
     }
     const trimmedInfo = info().trim();
     const data = {
-      name: Journal.substrateComponentName(trimmedName),
-      maybeInfo: trimmedInfo === "" ? null : Journal.substrateComponentInfo(trimmedInfo),
+      name: Journal.parseSubstrateComponentName(trimmedName),
+      maybeInfo: trimmedInfo === "" ? null : Journal.parseSubstrateComponentInfo(trimmedInfo),
     };
     setSubmitting(true);
     try {

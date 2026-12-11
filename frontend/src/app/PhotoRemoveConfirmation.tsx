@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import { ConfirmationDialog } from "./ConfirmationDialog";
-import { photosSheetCloseControlId, removePhotoControlId } from "./ControlIds";
+import { photosSheetCloseControlId, buildRemovePhotoControlId } from "./ControlIds";
 import { formatLocalDateTime } from "./JournalLabels";
 
 interface PhotoRemoveConfirmationProps {
@@ -21,7 +21,7 @@ export const PhotoRemoveConfirmation: Component<PhotoRemoveConfirmationProps> = 
     completed={props.completed}
     returnFocus={{
       kind: "restoreOrFallback",
-      expectedId: removePhotoControlId(props.photo.id),
+      expectedId: buildRemovePhotoControlId(props.photo.id),
       fallbackId: photosSheetCloseControlId,
     }}
     onConfirm={props.onConfirm}

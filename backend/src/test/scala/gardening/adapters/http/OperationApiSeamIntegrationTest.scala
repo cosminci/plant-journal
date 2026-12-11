@@ -1,5 +1,6 @@
 package gardening.adapters.http
 
+import gardening.TestIds.buildUuid
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationsResult, EditOperationResult, InvalidOperationReferences}
 import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.option.*
@@ -15,226 +16,315 @@ import sttp.shared.Identity
 import sttp.tapir.server.stub.TapirStubInterpreter
 
 import java.time.Instant
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.*
 
 class OperationApiSeamIntegrationTest extends munit.FunSuite:
 
-  private val date           = Instant.parse("2026-01-01T00:00:00Z")
-  private val perliteId      = SubstrateComponentId(UUID.fromString("00000000-0000-4000-8000-000000000003"))
-  private val pesticideId    = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000002"))
-  private val otherPesticide = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000001"))
-  private val substrate      = Substrate.of(List(SubstratePart(perliteId, 100))).getOrElse(fail("invalid substrate"))
-  private val plantId        = PlantId("p1")
-  private val care           = OperationDetails.Care(Set(ActionType.Watered, ActionType.Pruned), Set.empty, MoistureLevel.Wet, Note("dry").some)
-  private val repot          = OperationDetails.Repot(substrate, Note("fresh").some)
-  private val careOperation  = Operation(OperationId("care"), plantId, date, care.copy(pesticides = Set(pesticideId, otherPesticide)))
-  private val repotOperation = Operation(OperationId("repot"), plantId, date.plusSeconds(1), repot)
-  private val careRequest    = """{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}"""
-  private val repotRequest   =
-    """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}"""
-  private val loggedCareRequest = s"""{"plantId":"${plantId.value}","date":"$date","details":$careRequest}"""
-  private val operationsJson    =
-    s"""{"operations":[{"id":"care","plantId":"p1","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["pruned","watered"],"pesticides":["${otherPesticide.value}","${pesticideId.value}"],"moisture":"wet","notes":"dry"}},{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}}],"hasNextPage":true}"""
-  private val repotJson =
-    """{"id":"repot","plantId":"p1","date":"2026-01-01T00:00:01Z","details":{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":100}],"notes":"fresh"}}"""
+  private val plantId   = PlantId("p1")
+  private val perliteId = SubstrateComponentId(buildUuid(3))
+
   test("should return the requested plant's care history"):
-    val refs        = Refs()
-    val getOpResult = GetOperationsResult.Read(OperationPage(Vector(careOperation, repotOperation), hasNextPage = true))
-
+    val date           = Instant.parse("2026-01-01T00:00:00Z")
+    val pesticideId    = PesticideId(buildUuid(32))
+    val otherPesticide = PesticideId(buildUuid(31))
+    val substrate      = Substrate.of(List(SubstratePart(perliteId, 100))).getOrElse(fail("invalid substrate"))
+    val care           =
+      OperationDetails.Care(Set(ActionType.Watered, ActionType.Pruned), Set(pesticideId, otherPesticide), MoistureLevel.Wet, Note("dry").some)
+    val careOperation      = Operation(OperationId("care"), plantId, date, care)
+    val repot              = OperationDetails.Repot(substrate, Note("fresh").some)
+    val repotOperation     = Operation(OperationId("repot"), plantId, date.plusSeconds(1), repot)
+    val refs               = Refs()
+    val getOpResult        = GetOperationsResult.Read(OperationPage(Vector(careOperation, repotOperation), hasNextPage = true))
     val server             = buildOperationApi(refs, getOperationsResult = getOpResult)
-    val operationsResponse = getOperations(server)
+    val operationsResponse = sendGetOperationsRequest(server)
+    val expectedJson       =
+      s"""{"operations":[{"id":"care","plantId":"p1","date":"$date","details":{"kind":"care","actions":["pruned","watered"],"pesticides":["${otherPesticide.value}","${pesticideId.value}"],"moisture":"wet","notes":"dry"}},{"id":"repot","plantId":"p1","date":"${date.plusSeconds(
+          1
+        )}","details":{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":100}],"notes":"fresh"}}],"hasNextPage":true}"""
 
-    assertEquals(operationsResponse.code -> jsonBody(operationsResponse), StatusCode.Ok -> json(operationsJson))
+    assertEquals(operationsResponse.code -> decodeJsonBody(operationsResponse), StatusCode.Ok -> parseJson(expectedJson))
     assertEquals(refs.requestedWindows.get(), Vector(OperationWindow(offset = 3, size = 10)))
 
-  test("should reject invalid operation windows"):
-    val server = buildOperationApi()
-
-    assertEquals(get("/operations?offset=0&pageSize=3", server).code, StatusCode.BadRequest)
-    assertEquals(get("/operations?plantId=", server).code, StatusCode.BadRequest)
-    assertEquals(getOperations(server, offset = -1, pageSize = 3).code, StatusCode.BadRequest)
-    assertEquals(getOperations(server, offset = 0, pageSize = 0).code, StatusCode.BadRequest)
-    assertEquals(getOperations(server, offset = 0, pageSize = 10).code, StatusCode.Ok)
-    assertEquals(getOperations(server, offset = 0, pageSize = 11).code, StatusCode.BadRequest)
-
   test("should use the recent-operation window by default"):
-    val refs     = Refs()
-    val response = get(s"/operations?plantId=${plantId.value}", buildOperationApi(refs))
+    val refs      = Refs()
+    val emptyPage = GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false))
+    val server    = buildOperationApi(refs, getOperationsResult = emptyPage)
+    val response  = sendGetRequest(path = s"/operations?plantId=${plantId.value}", server)
 
-    assertEquals(response.code, StatusCode.Ok)
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.Ok -> parseJson("""{"operations":[],"hasNextPage":false}"""))
     assertEquals(refs.requestedWindows.get(), Vector(OperationWindow(offset = 0, size = 3)))
 
   test("should expose the entire recorded date range or an explicit empty history"):
+    val date          = Instant.parse("2026-01-01T00:00:00Z")
     val lastDate      = date.plusSeconds(60)
     val rangePath     = s"/operations/date-range?plantId=${plantId.value}"
     val recordedRange = OperationDateRange.fromDates(List(date, lastDate))
 
-    val recordedRefs     = Refs()
-    val recordedResponse = get(rangePath, buildOperationApi(recordedRefs, operationDateRangeResult = GetOperationDateRangeResult.Read(recordedRange)))
-    val emptyResponse    = get(rangePath, buildOperationApi())
+    val recordedRefs   = Refs()
+    val recordedServer = buildOperationApi(recordedRefs, operationDateRangeResult = GetOperationDateRangeResult.Read(recordedRange))
+
+    val recordedResponse = sendGetRequest(rangePath, recordedServer)
+    val emptyResult      = GetOperationDateRangeResult.Read(OperationDateRange.Empty)
+    val emptyResponse    = sendGetRequest(rangePath, buildOperationApi(operationDateRangeResult = emptyResult))
 
     val recordedJson     = s"""{"kind":"recorded","first":"$date","last":"$lastDate"}"""
-    val expectedRecorded = StatusCode.Ok         -> json(recordedJson)
-    val actualRecorded   = recordedResponse.code -> jsonBody(recordedResponse)
-    val expectedEmpty    = StatusCode.Ok         -> json("""{"kind":"empty"}""")
-    val actualEmpty      = emptyResponse.code    -> jsonBody(emptyResponse)
+    val expectedRecorded = StatusCode.Ok         -> parseJson(recordedJson)
+    val actualRecorded   = recordedResponse.code -> decodeJsonBody(recordedResponse)
+    val expectedEmpty    = StatusCode.Ok         -> parseJson("""{"kind":"empty"}""")
+    val actualEmpty      = emptyResponse.code    -> decodeJsonBody(emptyResponse)
     assertEquals(actualRecorded, expectedRecorded)
     assertEquals(actualEmpty, expectedEmpty)
     assertEquals(recordedRefs.requestedDateRanges.get(), Vector(plantId))
     assertEquals(recordedRefs.requestedWindows.get(), Vector.empty)
 
-  test("should distinguish an unknown plant from a failed date-range read"):
-    val rangePath       = s"/operations/date-range?plantId=${plantId.value}"
-    val missingResponse = get(rangePath, buildOperationApi(operationDateRangeResult = GetOperationDateRangeResult.PlantMissing))
-    val failedResponse  =
-      get(rangePath, buildOperationApi(operationDateRangeResult = GetOperationDateRangeResult.ReadFailed(RuntimeException("secret"))))
+  test("should log a care operation"):
+    val date        = Instant.parse("2026-01-01T00:00:00Z")
+    val care        = OperationDetails.Care(Set(ActionType.Watered, ActionType.Pruned), Set.empty, MoistureLevel.Wet, Note("dry").some)
+    val requestBody =
+      s"""{"plantId":"${plantId.value}","date":"$date","details":{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}}"""
+    val loggedId = OperationId("logged")
+    val refs     = Refs()
+    val server   = buildOperationApi(refs, logOperationResult = LogOperationResult.Logged(loggedId))
+    val response = sendPostRequest(path = "/operations", requestBody, server)
+    val expected = StatusCode.Created -> parseJson(s"""{"id":"${loggedId.value}"}""")
 
-    val expectedMissing = StatusCode.NotFound            -> json("""{"message":"plant not found"}""")
-    val expectedFailed  = StatusCode.InternalServerError -> json("""{"message":"operation dates could not be read"}""")
-    val actualMissing   = missingResponse.code           -> jsonBody(missingResponse)
-    val actualFailed    = failedResponse.code            -> jsonBody(failedResponse)
+    assertEquals(response.code -> decodeJsonBody(response), expected)
+    assertEquals(refs.logOperationCalls.get(), Vector(LogOperationCall(plantId, date, care)))
+
+  test("should replace the details of an existing repot"):
+    val date  = Instant.parse("2026-01-01T00:00:01Z")
+    val repot = OperationDetails.Repot(
+      Substrate.of(List(SubstratePart(perliteId, 100))).getOrElse(fail("invalid substrate")),
+      Note("fresh").some
+    )
+    val operationId = OperationId("repot")
+    val operation   = Operation(operationId, plantId, date, repot)
+    val requestBody = s"""{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":100}],"notes":"fresh"}"""
+    val refs        = Refs()
+    val server      = buildOperationApi(refs, editOperationResult = EditOperationResult.Edited(operation))
+    val response    = sendPutRequest(path = s"/operations/${operationId.value}", requestBody, server)
+    val expected    = StatusCode.Ok -> parseJson(
+      s"""{"id":"${operationId.value}","plantId":"${plantId.value}","date":"$date","details":{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":100}],"notes":"fresh"}}"""
+    )
+
+    assertEquals(response.code -> decodeJsonBody(response), expected)
+    assertEquals(refs.editedOperations.get(), Vector(EditOperationCall(operationId, repot)))
+
+  test("should delete an operation"):
+    val operationId = OperationId("care")
+    val refs        = Refs()
+    val server      = buildOperationApi(refs, deleteOperationResult = DeleteOperationResult.Deleted)
+    val response    = sendDeleteRequest(path = s"/operations/${operationId.value}", server)
+
+    assertEquals(response.code, StatusCode.NoContent)
+    assertEquals(refs.deletedOperations.get(), Vector(operationId))
+
+  test("should reject invalid operation windows"):
+    val refs              = Refs()
+    val emptyPage         = GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false))
+    val server            = buildOperationApi(refs, getOperationsResult = emptyPage)
+    val missingOffset     = sendGetRequest(path = "/operations?offset=0&pageSize=3", server)
+    val emptyPlantId      = sendGetRequest(path = "/operations?plantId=", server)
+    val negativeOffset    = sendGetOperationsRequest(server, offset = -1, pageSize = 3)
+    val zeroPageSize      = sendGetOperationsRequest(server, offset = 0, pageSize = 0)
+    val maximumPageSize   = sendGetOperationsRequest(server, offset = 0, pageSize = 10)
+    val oversizedPageSize = sendGetOperationsRequest(server, offset = 0, pageSize = 11)
+
+    assertEquals(missingOffset.code, StatusCode.BadRequest)
+    assertEquals(emptyPlantId.code, StatusCode.BadRequest)
+    assertEquals(negativeOffset.code, StatusCode.BadRequest)
+    assertEquals(zeroPageSize.code, StatusCode.BadRequest)
+    assertEquals(maximumPageSize.code, StatusCode.Ok)
+    assertEquals(oversizedPageSize.code, StatusCode.BadRequest)
+    assertEquals(refs.requestedWindows.get(), Vector(OperationWindow(offset = 0, size = 10)))
+
+  test("should distinguish an unknown plant from a failed date-range read"):
+    val rangePath     = s"/operations/date-range?plantId=${plantId.value}"
+    val missingServer = buildOperationApi(operationDateRangeResult = GetOperationDateRangeResult.PlantMissing)
+    val failedServer  = buildOperationApi(operationDateRangeResult = GetOperationDateRangeResult.ReadFailed(RuntimeException("secret")))
+
+    val missingResponse = sendGetRequest(rangePath, missingServer)
+    val failedResponse  = sendGetRequest(rangePath, failedServer)
+
+    val expectedMissing = StatusCode.NotFound            -> parseJson("""{"message":"plant not found"}""")
+    val expectedFailed  = StatusCode.InternalServerError -> parseJson("""{"message":"operation dates could not be read"}""")
+    val actualMissing   = missingResponse.code           -> decodeJsonBody(missingResponse)
+    val actualFailed    = failedResponse.code            -> decodeJsonBody(failedResponse)
     assertEquals(actualMissing, expectedMissing)
     assertEquals(actualFailed, expectedFailed)
 
   test("should expose invalid care actions as 422"):
+    val requestBody =
+      s"""{"plantId":"${plantId.value}","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}}"""
     val server   = buildOperationApi(logOperationResult = LogOperationResult.InvalidReferences(InvalidOperationReferences.InvalidCareActions))
-    val response = post("/operations", loggedCareRequest, server)
-    val expected = json("""{"message":"pesticides require the pesticide action; noAction must be exclusive"}""")
-    assertEquals(response.code -> jsonBody(response), StatusCode.UnprocessableEntity -> expected)
+    val response = sendPostRequest(path = "/operations", requestBody, server)
+    val expected = parseJson("""{"message":"pesticides require the pesticide action; noAction must be exclusive"}""")
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.UnprocessableEntity -> expected)
 
   test("should reject new operations on archived plants with a conflict"):
-    val response = post("/operations", loggedCareRequest, buildOperationApi(logOperationResult = LogOperationResult.PlantArchived))
+    val requestBody =
+      s"""{"plantId":"${plantId.value}","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}}"""
+    val server = buildOperationApi(logOperationResult = LogOperationResult.PlantArchived)
 
-    val expected = StatusCode.Conflict -> json("""{"message":"plant already archived"}""")
-    assertEquals(response.code -> jsonBody(response), expected)
+    val response = sendPostRequest(path = "/operations", requestBody, server)
+
+    val expected = StatusCode.Conflict -> parseJson("""{"message":"plant already archived"}""")
+    assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should report when logging is attempted for an unknown plant"):
-    val response = post("/operations", loggedCareRequest, buildOperationApi(logOperationResult = LogOperationResult.PlantMissing))
+    val requestBody =
+      s"""{"plantId":"${plantId.value}","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}}"""
+    val server = buildOperationApi(logOperationResult = LogOperationResult.PlantMissing)
 
-    val expected = StatusCode.NotFound -> json("""{"message":"plant not found"}""")
-    assertEquals(response.code -> jsonBody(response), expected)
+    val response = sendPostRequest(path = "/operations", requestBody, server)
 
-  test("should log care and replace the details of an existing repot"):
-    val refs   = Refs()
-    val server = buildOperationApi(refs, editOperationResult = EditOperationResult.Edited(repotOperation))
-
-    val logResponse  = post("/operations", loggedCareRequest, server)
-    val editResponse = put(s"/operations/${repotOperation.id.value}", repotRequest, server)
-
-    assertEquals(logResponse.code  -> jsonBody(logResponse), StatusCode.Created -> json("""{"id":"logged"}"""))
-    assertEquals(editResponse.code -> jsonBody(editResponse), StatusCode.Ok     -> json(repotJson))
-    assertEquals(refs.loggedOperations.get(), Vector((plantId, date, care)))
-    assertEquals(refs.editedOperations.get(), Vector(repotOperation.id -> repot))
+    val expected = StatusCode.NotFound -> parseJson("""{"message":"plant not found"}""")
+    assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should reject invalid or missing operation input without logging an operation"):
-    val invalidDetails = List(
-      """{"kind":"care","actions":["misted"],"pesticides":[],"moisture":"wet","notes":null}""",
-      """{"kind":"care","actions":[],"pesticides":["not-a-uuid"],"moisture":"wet","notes":null}""",
-      """{"kind":"repot","substrate":[],"notes":null}""",
-      """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":0}],"notes":null}""",
-      """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":50},{"componentId":"00000000-0000-4000-8000-000000000003","share":50}],"notes":null}""",
-      """{"kind":"repot","substrate":[{"componentId":"00000000-0000-4000-8000-000000000003","share":60},{"componentId":"00000000-0000-4000-8000-000000000004","share":60}],"notes":null}""",
-      """{"kind":"fertilize","actions":[],"pesticides":[],"moisture":"wet","notes":null}"""
+    val date                        = Instant.parse("2026-01-01T00:00:00Z")
+    val careRequest                 = """{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}"""
+    val unsupportedCareAction       = """{"kind":"care","actions":["misted"],"pesticides":[],"moisture":"wet","notes":null}"""
+    val malformedPesticideId        = """{"kind":"care","actions":[],"pesticides":["not-a-uuid"],"moisture":"wet","notes":null}"""
+    val emptySubstrate              = """{"kind":"repot","substrate":[],"notes":null}"""
+    val zeroSubstrateShare          = s"""{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":0}],"notes":null}"""
+    val duplicateSubstrateComponent =
+      s"""{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":50},{"componentId":"${perliteId.value}","share":50}],"notes":null}"""
+    val invalidSubstrateShares =
+      s"""{"kind":"repot","substrate":[{"componentId":"${perliteId.value}","share":60},{"componentId":"${buildUuid(4)}","share":60}],"notes":null}"""
+    val unsupportedOperationKind = """{"kind":"fertilize","actions":[],"pesticides":[],"moisture":"wet","notes":null}"""
+    val invalidDetails           = List(
+      unsupportedCareAction,
+      malformedPesticideId,
+      emptySubstrate,
+      zeroSubstrateShare,
+      duplicateSubstrateComponent,
+      invalidSubstrateShares,
+      unsupportedOperationKind
     )
-    val malformedDate = s"""{"plantId":"${plantId.value}","date":"tomorrow","details":$careRequest}"""
-    val invalidDates  = List(
-      s"""{"plantId":"${plantId.value}","details":$careRequest}""",
-      malformedDate,
-      s"""{"plantId":"${plantId.value}","date":"2026-01-01T00:00","details":$careRequest}"""
-    )
-    val invalidBodies =
+    val malformedDate  = s"""{"plantId":"${plantId.value}","date":"tomorrow","details":$careRequest}"""
+    val missingDate    = s"""{"plantId":"${plantId.value}","details":$careRequest}"""
+    val partialDate    = s"""{"plantId":"${plantId.value}","date":"2026-01-01T00:00","details":$careRequest}"""
+    val missingPlantId = s"""{"date":"$date","details":$careRequest}"""
+    val emptyPlantId   = s"""{"plantId":"","date":"$date","details":$careRequest}"""
+    val invalidDates   = List(missingDate, partialDate)
+    val invalidBodies  =
       invalidDates ++ invalidDetails.map(details => s"""{"plantId":"${plantId.value}","date":"$date","details":$details}""") :+
-        s"""{"date":"$date","details":$careRequest}""" :+
-        s"""{"plantId":"","date":"$date","details":$careRequest}"""
+        missingPlantId :+
+        emptyPlantId
     val refs   = Refs()
     val server = buildOperationApi(refs)
 
-    val responses = invalidBodies.map(body => post("/operations", body, server).code)
-    val malformed = post("/operations", malformedDate, server)
+    val responses = invalidBodies.map(body => sendPostRequest(path = "/operations", body, server).code)
+    val malformed = sendPostRequest(path = "/operations", malformedDate, server)
 
     assertEquals(responses, List.fill(invalidBodies.size)(StatusCode.BadRequest))
+    assertEquals(malformed.code, StatusCode.BadRequest)
     assert(malformed.body.merge.contains("Invalid value for: body"))
-    assertEquals(refs.loggedOperations.get(), Vector.empty)
+    assertEquals(refs.logOperationCalls.get(), Vector.empty)
 
   test("should hide storage failures returned by read operations"):
     val server = buildOperationApi(getOperationsResult = GetOperationsResult.ReadFailed(RuntimeException("offline")))
 
-    val operationsResponse = getOperations(server)
+    val operationsResponse = sendGetOperationsRequest(server)
 
-    val expected = StatusCode.InternalServerError -> json("""{"message":"journal could not be read"}""")
-    assertEquals(operationsResponse.code -> jsonBody(operationsResponse), expected)
+    val expected = StatusCode.InternalServerError -> parseJson("""{"message":"journal could not be read"}""")
+    assertEquals(operationsResponse.code -> decodeJsonBody(operationsResponse), expected)
 
   test("should hide the cause when logging an operation fails"):
-    val server   = buildOperationApi(logOperationResult = LogOperationResult.LoggingFailed(RuntimeException("offline")))
-    val response = post("/operations", loggedCareRequest, server)
+    val requestBody =
+      s"""{"plantId":"${plantId.value}","date":"2026-01-01T00:00:00Z","details":{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}}"""
+    val failure  = LogOperationResult.LoggingFailed(RuntimeException("offline"))
+    val server   = buildOperationApi(logOperationResult = failure)
+    val response = sendPostRequest(path = "/operations", requestBody, server)
+    val expected = StatusCode.InternalServerError -> parseJson("""{"message":"operation could not be logged"}""")
 
-    val expected = StatusCode.InternalServerError -> json("""{"message":"operation could not be logged"}""")
-    assertEquals(response.code -> jsonBody(response), expected)
+    assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should report when the operation to edit does not exist"):
-    val response =
-      put(s"/operations/${repotOperation.id.value}", careRequest, buildOperationApi())
-    assertEquals(response.code -> jsonBody(response), StatusCode.NotFound -> json("""{"message":"operation not found"}"""))
+    val operationId = OperationId("repot")
+    val careRequest = """{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}"""
+    val server      = buildOperationApi(editOperationResult = EditOperationResult.OperationMissing)
+    val response    = sendPutRequest(path = s"/operations/${operationId.value}", careRequest, server)
+    val expected    = StatusCode.NotFound -> parseJson("""{"message":"operation not found"}""")
+
+    assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should reject changing an operation to another type"):
-    val url      = s"/operations/${repotOperation.id.value}"
-    val response = put(url, careRequest, buildOperationApi(editOperationResult = EditOperationResult.OperationTypeMismatch))
+    val operationId = OperationId("repot")
+    val careRequest = """{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}"""
+    val server      = buildOperationApi(editOperationResult = EditOperationResult.OperationTypeMismatch)
+    val response    = sendPutRequest(s"/operations/${operationId.value}", careRequest, server)
+    val expected    = StatusCode.Conflict -> parseJson("""{"message":"operation type cannot be changed"}""")
 
-    assertEquals(response.code -> jsonBody(response), StatusCode.Conflict -> json("""{"message":"operation type cannot be changed"}"""))
+    assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should hide storage failures returned when editing"):
-    val url      = s"/operations/${repotOperation.id.value}"
-    val response = put(url, careRequest, buildOperationApi(editOperationResult = EditOperationResult.EditFailed(RuntimeException("offline"))))
+    val operationId = OperationId("repot")
+    val careRequest = """{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}"""
+    val failure     = EditOperationResult.EditFailed(RuntimeException("offline"))
+    val server      = buildOperationApi(editOperationResult = failure)
+    val response    = sendPutRequest(s"/operations/${operationId.value}", careRequest, server)
+    val expected    = StatusCode.InternalServerError -> parseJson("""{"message":"operation could not be edited"}""")
 
-    val expected = StatusCode.InternalServerError -> json("""{"message":"operation could not be edited"}""")
-    assertEquals(response.code -> jsonBody(response), expected)
+    assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should return 422 when logging or editing with unavailable catalog references"):
-    val server = buildOperationApi(
+    val date              = Instant.parse("2026-01-01T00:00:00Z")
+    val care              = OperationDetails.Care(Set(ActionType.Watered, ActionType.Pruned), Set.empty, MoistureLevel.Wet, Note("dry").some)
+    val loggedCareRequest =
+      s"""{"plantId":"${plantId.value}","date":"$date","details":{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}}"""
+    val careRequest = """{"kind":"care","actions":["watered","pruned"],"pesticides":[],"moisture":"wet","notes":"dry"}"""
+    val operationId = OperationId("care")
+    val refs        = Refs()
+    val server      = buildOperationApi(
+      refs,
       logOperationResult = LogOperationResult.InvalidReferences(InvalidOperationReferences.UnknownSubstrateComponents(Set.empty)),
       editOperationResult = EditOperationResult.InvalidReferences(InvalidOperationReferences.UnknownPesticides(Set.empty))
     )
-    val logged   = post("/operations", loggedCareRequest, server)
-    val edited   = put(s"/operations/${careOperation.id.value}", careRequest, server)
-    val expected = StatusCode.UnprocessableEntity -> json("""{"message":"operation references unknown or archived catalog entries"}""")
-    assertEquals(logged.code -> jsonBody(logged), expected)
-    assertEquals(edited.code -> jsonBody(edited), expected)
+    val logged   = sendPostRequest(path = "/operations", loggedCareRequest, server)
+    val edited   = sendPutRequest(path = s"/operations/${operationId.value}", careRequest, server)
+    val expected = StatusCode.UnprocessableEntity -> parseJson("""{"message":"operation references unknown or archived catalog entries"}""")
 
-  test("should delete an operation"):
-    val refs   = Refs()
-    val server = buildOperationApi(refs, deleteOperationResult = DeleteOperationResult.Deleted)
-
-    val response = delete(s"/operations/${careOperation.id.value}", server)
-
-    assertEquals(response.code, StatusCode.NoContent)
-    assertEquals(refs.deletedOperations.get(), Vector(careOperation.id))
+    assertEquals(logged.code -> decodeJsonBody(logged), expected)
+    assertEquals(edited.code -> decodeJsonBody(edited), expected)
+    assertEquals(refs.logOperationCalls.get(), Vector(LogOperationCall(plantId, date, care)))
+    assertEquals(refs.editedOperations.get(), Vector(EditOperationCall(operationId, care)))
 
   test("should report when the operation to delete does not exist"):
-    val response = delete(s"/operations/${repotOperation.id.value}", buildOperationApi())
+    val operationId = OperationId("repot")
+    val server      = buildOperationApi(deleteOperationResult = DeleteOperationResult.OperationMissing)
+    val response    = sendDeleteRequest(path = s"/operations/${operationId.value}", server)
+    val expected    = StatusCode.NotFound -> parseJson("""{"message":"operation not found"}""")
 
-    assertEquals(response.code -> jsonBody(response), StatusCode.NotFound -> json("""{"message":"operation not found"}"""))
+    assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should reject deleting a plant's current latest repot with a conflict"):
-    val response =
-      delete(s"/operations/${repotOperation.id.value}", buildOperationApi(deleteOperationResult = DeleteOperationResult.CannotDeleteLatestRepot))
+    val operationId = OperationId("repot")
+    val server      = buildOperationApi(deleteOperationResult = DeleteOperationResult.CannotDeleteLatestRepot)
+    val response    = sendDeleteRequest(path = s"/operations/${operationId.value}", server)
+    val expected    = StatusCode.Conflict -> parseJson("""{"message":"cannot delete the plant's current latest repot"}""")
 
-    val expected = StatusCode.Conflict -> json("""{"message":"cannot delete the plant's current latest repot"}""")
-    assertEquals(response.code -> jsonBody(response), expected)
+    assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should hide storage failures returned when deleting"):
-    val url      = s"/operations/${repotOperation.id.value}"
-    val response = delete(url, buildOperationApi(deleteOperationResult = DeleteOperationResult.DeleteFailed(RuntimeException("offline"))))
+    val operationId = OperationId("repot")
+    val failure     = DeleteOperationResult.DeleteFailed(RuntimeException("offline"))
+    val server      = buildOperationApi(deleteOperationResult = failure)
+    val response    = sendDeleteRequest(s"/operations/${operationId.value}", server)
+    val expected    = StatusCode.InternalServerError -> parseJson("""{"message":"operation could not be deleted"}""")
 
-    val expected = StatusCode.InternalServerError -> json("""{"message":"operation could not be deleted"}""")
-    assertEquals(response.code -> jsonBody(response), expected)
+    assertEquals(response.code -> decodeJsonBody(response), expected)
+
+  private case class LogOperationCall(plantId: PlantId, date: Instant, details: OperationDetails)
+  private case class EditOperationCall(operationId: OperationId, details: OperationDetails)
 
   private case class Refs(
       requestedWindows: AtomicReference[Vector[OperationWindow]] = AtomicReference(Vector.empty),
       requestedDateRanges: AtomicReference[Vector[PlantId]] = AtomicReference(Vector.empty),
-      loggedOperations: AtomicReference[Vector[(PlantId, Instant, OperationDetails)]] = AtomicReference(Vector.empty),
-      editedOperations: AtomicReference[Vector[(OperationId, OperationDetails)]] = AtomicReference(Vector.empty),
+      logOperationCalls: AtomicReference[Vector[LogOperationCall]] = AtomicReference(Vector.empty),
+      editedOperations: AtomicReference[Vector[EditOperationCall]] = AtomicReference(Vector.empty),
       deletedOperations: AtomicReference[Vector[OperationId]] = AtomicReference(Vector.empty)
   )
 
@@ -253,9 +343,9 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
       override def getOperationDateRange(plant: PlantId): GetOperationDateRangeResult =
         refs.requestedDateRanges.updateAndGet(_ :+ plant).pipe(_ => operationDateRangeResult)
       override def logOperation(plant: PlantId, date: Instant, details: OperationDetails): LogOperationResult =
-        refs.loggedOperations.updateAndGet(_ :+ ((plant, date, details))).pipe(_ => logOperationResult)
+        refs.logOperationCalls.updateAndGet(_ :+ LogOperationCall(plant, date, details)).pipe(_ => logOperationResult)
       override def editOperation(operation: OperationId, details: OperationDetails): EditOperationResult =
-        refs.editedOperations.updateAndGet(_ :+ (operation -> details)).pipe(_ => editOperationResult)
+        refs.editedOperations.updateAndGet(_ :+ EditOperationCall(operation, details)).pipe(_ => editOperationResult)
       override def deleteOperation(operation: OperationId): DeleteOperationResult =
         refs.deletedOperations.updateAndGet(_ :+ operation).pipe(_ => deleteOperationResult)
     TapirStubInterpreter(SttpBackendStub.synchronous)
@@ -264,20 +354,20 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
 
   private type TestServer = SttpBackend[Identity, Any]
 
-  private def getOperations(server: TestServer, offset: Int = 3, pageSize: Int = 10) =
+  private def sendGetOperationsRequest(server: TestServer, offset: Int = 3, pageSize: Int = 10) =
     basicRequest.get(uri"http://test/operations?plantId=${plantId.value}&offset=$offset&pageSize=$pageSize").send(server)
 
-  private def get(path: String, server: TestServer) =
+  private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  private def post(path: String, body: String, server: TestServer) =
+  private def sendPostRequest(path: String, body: String, server: TestServer) =
     basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  private def put(path: String, body: String, server: TestServer) =
+  private def sendPutRequest(path: String, body: String, server: TestServer) =
     basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  private def delete(path: String, server: TestServer) =
+  private def sendDeleteRequest(path: String, server: TestServer) =
     basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  private def jsonBody(response: Response[Either[String, String]]) = json(response.body.merge)
-  private def json(value: String)                                  = parse(value).fold(error => fail(error.message), identity)
+  private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
+  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)

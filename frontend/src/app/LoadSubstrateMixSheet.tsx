@@ -3,7 +3,7 @@ import type { Component } from "solid-js";
 import { CatalogPanel } from "./CatalogEditor";
 import type * as Journal from "../domain/Journal";
 import { formatSubstrate } from "./JournalLabels";
-import { deleteSubstrateMixControlId, loadSubstrateMixSheetControlId } from "./ControlIds";
+import { buildDeleteSubstrateMixControlId, loadSubstrateMixSheetControlId } from "./ControlIds";
 import "./substrate-mix-sheet.css";
 
 interface LoadSubstrateMixSheetProps {
@@ -39,7 +39,7 @@ export const LoadSubstrateMixSheet: Component<LoadSubstrateMixSheetProps> = (pro
                 <header class="substrate-mix-card__header">
                   <h3>{mix.name}</h3>
                   <button
-                    id={deleteSubstrateMixControlId(mix.id)}
+                    id={buildDeleteSubstrateMixControlId(mix.id)}
                     class="inline-icon-action inline-icon-action--delete"
                     type="button"
                     aria-label={`Delete ${mix.name}`}

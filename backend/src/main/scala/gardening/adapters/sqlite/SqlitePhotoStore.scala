@@ -18,7 +18,7 @@ object SqlitePhotoStore:
 
   def make(transactor: Transactor): PhotoStore = LiveSqlitePhotoStore(transactor)
 
-  private class LiveSqlitePhotoStore(transactor: Transactor) extends PhotoStore:
+  final private class LiveSqlitePhotoStore(transactor: Transactor) extends PhotoStore:
 
     override def addPhoto(photo: PlantPhoto): InsertPhotoResult =
       try
@@ -39,27 +39,27 @@ object SqlitePhotoStore:
           val query = sql"delete from plant_photo where id = ${photo.value.toString} returning id, plant_id, captured_at"
           query.query[PlantPhotoRow].run().headOption match
             case None      => DeletePhotoResult.PhotoMissing
-            case Some(row) => DeletePhotoResult.Removed(trust(toPhoto(row)))
+            case Some(row) => DeletePhotoResult.Removed(decodeOrThrowCorruption(toPhoto(row)))
       catch
         case error: SqlException       => DeletePhotoResult.RemoveFailed(error)
         case error: DatabaseCorruption => DeletePhotoResult.RemoveFailed(error)
 
     override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
       try
-        val readSize = window.size + 1
-        val offset   = window.offset
-        val rows     = connect(transactor):
+        val readSize    = window.size + 1
+        val offset: Int = window.offset
+        val rows        = connect(transactor):
           sql"""select id, plant_id, captured_at from plant_photo
                 where plant_id = ${plant.value}
                 order by captured_at desc, id desc
                 limit $readSize offset $offset""".query[PlantPhotoRow].run()
-        val photos = trust(rows.traverse(toPhoto))
+        val photos = decodeOrThrowCorruption(rows.traverse(toPhoto))
         GetPhotosResult.Read(PhotoPage(photos.take(window.size), photos.size > window.size))
       catch
         case error: SqlException       => GetPhotosResult.ReadFailed(error)
         case error: DatabaseCorruption => GetPhotosResult.ReadFailed(error)
 
-    private def toPhoto(row: PlantPhotoRow): Either[Throwable, PlantPhoto] =
+    private def toPhoto(row: PlantPhotoRow) =
       for
         ts <- Try(Instant.parse(row.capturedAt)).toEither.left.map(_ => RuntimeException(s"invalid stored photo capturedAt: ${row.capturedAt}"))
         id <- Try(UUID.fromString(row.id)).toEither.left.map(_ => RuntimeException(s"invalid stored photo id: ${row.id}"))

@@ -2,15 +2,15 @@ import * as Testing from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import * as Vitest from "vitest";
 import { PesticideEditor } from "../../src/app/PesticideEditor";
-import { pesticideInfo, pesticideName, pesticideId } from "../../src/domain/Journal";
+import { parsePesticideInfo, parsePesticideName, parsePesticideId } from "../../src/domain/Journal";
 
-const neemId = pesticideId("00000000-0000-4000-8001-000000000003");
+const neemId = parsePesticideId("00000000-0000-4000-8001-000000000003");
 const neem = {
   id: neemId,
   data: {
-    name: pesticideName("Neem oil"),
+    name: parsePesticideName("Neem oil"),
     type: "insecticide" as const,
-    maybeInfo: pesticideInfo("Dilute before use.\nApply weekly."),
+    maybeInfo: parsePesticideInfo("Dilute before use.\nApply weekly."),
   },
   status: "active" as const,
 };
@@ -63,9 +63,9 @@ Vitest.describe("PesticideEditor", () => {
       Vitest.expect(onClose).toHaveBeenCalledOnce();
     });
     Vitest.expect(onAdd).toHaveBeenLastCalledWith({
-      name: pesticideName("Soap"),
+      name: parsePesticideName("Soap"),
       type: "insecticide",
-      maybeInfo: pesticideInfo("Dilute first.\nApply weekly."),
+      maybeInfo: parsePesticideInfo("Dilute first.\nApply weekly."),
     });
   });
 
@@ -114,9 +114,9 @@ Vitest.describe("PesticideEditor", () => {
         Vitest.expect(onClose).toHaveBeenCalledOnce();
       });
       Vitest.expect(onEdit).toHaveBeenLastCalledWith(neemId, {
-        name: pesticideName("Neem concentrate"),
+        name: parsePesticideName("Neem concentrate"),
         type: "treatment",
-        maybeInfo: pesticideInfo("Use weekly."),
+        maybeInfo: parsePesticideInfo("Use weekly."),
       });
     },
   );

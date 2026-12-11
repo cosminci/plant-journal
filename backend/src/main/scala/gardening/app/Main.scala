@@ -2,7 +2,7 @@ package gardening.app
 
 import cats.syntax.either.*
 import gardening.adapters.http.*
-import gardening.adapters.sqlite.{SqliteLocation, SqlitePlantStore}
+import gardening.adapters.sqlite.SqliteLocation
 import gardening.adapters.prometheus.{PrometheusAttentionFeedMetrics, PrometheusStorageMetrics}
 import gardening.adapters.system.SystemClock
 import gardening.capabilities.Logger
@@ -19,6 +19,8 @@ import java.nio.file.Paths
 import scala.util.Using
 import scala.util.chaining.scalaUtilChainingOps
 
+// Process entry point and server lifecycle wiring.
+// $COVERAGE-OFF$
 object Main:
 
   def main(args: Array[String]): Unit =
@@ -28,11 +30,9 @@ object Main:
         val _ = Flyway.configure().dataSource(resources.dataSource).load().migrate()
     else serve(config)
 
-  private def serve(config: AppConfig): Unit =
-    given log: Logger = new Logger:
-      private val underlying           = LoggerFactory.getLogger("gardening")
-      def info(message: String): Unit  = underlying.info(message)
-      def error(message: String): Unit = underlying.error(message)
+  private def serve(config: AppConfig) =
+    val underlying    = LoggerFactory.getLogger("gardening")
+    given log: Logger = Logger.make(underlying.info, underlying.error)
 
     val registry          = (new PrometheusRegistry).tap(JvmMetrics.builder().register(_))
     val prometheusMetrics = PrometheusMetrics[Identity](namespace = "gardening", registry = registry).addRequestsTotal().addRequestsDuration()
@@ -42,8 +42,7 @@ object Main:
 
     val serverResult = Using.resource(AppResources.acquire(SqliteLocation.File(config.storage.dbPath), config.storage.lockTimeout)): resources =>
       supervisedError(EitherMode[Throwable]()):
-        val _ = Flyway.configure().dataSource(resources.dataSource).load().migrate()
-        SqlitePlantStore.checkDormancyBackfill(resources.transactor)
+        val _         = Flyway.configure().dataSource(resources.dataSource).load().migrate()
         val programs  = Programs.make(resources, config, registry)
         val endpoints = List(HealthApi.serverEndpoint, prometheusMetrics.metricsEndpoint) ++
           PlantApi.serverEndpoints(using programs.plants) ++
@@ -62,3 +61,4 @@ object Main:
 
     serverResult.left.foreach(log.error("startup", _))
     if serverResult.isLeft then sys.exit(1)
+// $COVERAGE-ON$

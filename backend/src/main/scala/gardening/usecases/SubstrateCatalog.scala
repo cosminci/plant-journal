@@ -1,7 +1,7 @@
 package gardening.usecases
 
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
-import SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
+import SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.eq.*
 import gardening.domain.*
 import gardening.ports.{SubstrateStore, SubstrateCatalogMetricsApi}
@@ -15,13 +15,13 @@ import scala.util.chaining.scalaUtilChainingOps
 
 trait SubstrateCatalog:
   def getSubstrateComponents: GetSubstrateComponentsResult
+  def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult
   def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult
   def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult
   def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult
   def getSubstrateMixes: GetSubstrateMixesResult
   def addSubstrateMix(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate): AddSubstrateMixResult
   def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult
-  def warmDisplayNames(): Unit
 
 object SubstrateCatalog:
 
@@ -35,6 +35,10 @@ object SubstrateCatalog:
     case Added(entry: SubstrateMix)
     case DuplicateSubstrate
     case AddFailed(reason: Throwable)
+
+  enum FindUnavailableComponentsResult:
+    case Checked(unavailable: Set[SubstrateComponentId])
+    case ReadFailed(reason: Throwable)
 
   def make(using
       store: SubstrateStore^,
@@ -53,8 +57,12 @@ object SubstrateCatalog:
         case GetSubstrateComponentsResult.Read(found)        =>
           metrics.setComponentDisplayNames(found.map(component => component.id -> component.data.name.value))
 
-    override def warmDisplayNames(): Unit =
-      val _ = getSubstrateComponents
+    override def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult =
+      store.getSubstrateComponents match
+        case GetSubstrateComponentsResult.ReadFailed(reason) => FindUnavailableComponentsResult.ReadFailed(reason)
+        case GetSubstrateComponentsResult.Read(components)   =>
+          val active = components.iterator.filter(_.status === SubstrateComponentStatus.Active).map(_.id).toSet
+          FindUnavailableComponentsResult.Checked(selected.diff(active))
 
     override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
       store
@@ -75,7 +83,7 @@ object SubstrateCatalog:
         case ChangeSubstrateComponentResult.UpdateFailed(reason) => log.error("archive substrate component", reason)
         case _                                                   => ()
 
-    private def update(id: SubstrateComponentId)(editFn: SubstrateComponent => SubstrateComponent): ChangeSubstrateComponentResult =
+    private def update(id: SubstrateComponentId)(editFn: SubstrateComponent => SubstrateComponent) =
       store.getSubstrateComponent(id) match
         case GetSubstrateComponentResult.RecordMissing      => ChangeSubstrateComponentResult.ComponentMissing
         case GetSubstrateComponentResult.ReadFailed(reason) => ChangeSubstrateComponentResult.UpdateFailed(reason)

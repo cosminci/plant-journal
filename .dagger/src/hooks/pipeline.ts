@@ -1,9 +1,9 @@
 import { type Container, dag, type Directory, type File } from "@dagger.io/dagger";
 import { GIT_IMAGE, NODE_IMAGE, PYTHON_IMAGE } from "../buildEnv";
-import { nodeContainer } from "./cache";
+import { buildNodeContainer } from "./cache";
 
 export async function pipelineCheck(source: Directory, markdown: File): Promise<string> {
-  await localSetupCheck(source).sync();
+  await buildLocalSetupCheck(source).sync();
   await dag
     .container()
     .from(GIT_IMAGE)
@@ -12,7 +12,7 @@ export async function pipelineCheck(source: Directory, markdown: File): Promise<
     .withFile("/check_changed_paths", source.file("scripts/check_changed_paths"))
     .withExec(["sh", "/check_changed_paths", "/changed_paths", "/dagger_call", "/fixtures"])
     .sync();
-  return nodeContainer(NODE_IMAGE)
+  return buildNodeContainer(NODE_IMAGE)
     .withDirectory("/ci", source.directory(".dagger"))
     .withWorkdir("/ci")
     .withExec(["npm", "ci", "--no-audit", "--no-fund"])
@@ -23,7 +23,7 @@ export async function pipelineCheck(source: Directory, markdown: File): Promise<
     .stdout();
 }
 
-function localSetupCheck(source: Directory): Container {
+function buildLocalSetupCheck(source: Directory): Container {
   return dag
     .container()
     .from(PYTHON_IMAGE)

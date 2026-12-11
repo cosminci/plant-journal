@@ -5,6 +5,7 @@ import gardening.adapters.image.ImagePhotoThumbnailGenerator
 import gardening.adapters.sqlite.{SqliteDormancyStore, SqliteOperationStore, SqlitePesticideStore, SqlitePhotoStore, SqlitePhotoWriteJournal, SqlitePlantStore, SqliteSubstrateStore}
 import gardening.adapters.prometheus.*
 import gardening.adapters.file.FilePhotoContentStore
+import gardening.domain.plants.PlantStatus
 import gardening.adapters.system.{SystemClock, UuidIdGenerator}
 import gardening.capabilities.{Logger, ExclusiveLock}
 import gardening.usecases.PlantAttentionMonitor
@@ -23,6 +24,8 @@ import io.prometheus.metrics.model.registry.PrometheusRegistry
 import ox.{Ox, discard, forkDiscard, sleep}
 import scala.util.chaining.scalaUtilChainingOps
 
+// Composition of adapters, usecases, and the refresh fiber.
+// $COVERAGE-OFF$
 final case class Programs(
     plants: PlantManager,
     photos: PhotoManager,
@@ -46,14 +49,13 @@ object Programs:
     val plantLock          = ExclusiveLock.make()
     val thumbnailGenerator = ImagePhotoThumbnailGenerator.make(config.photo.maxThumbnailSize)
 
-    PhotoWriteRecovery.make(using photoStore, contentStore, photoWriteJournal).reconcile()
+    PhotoWriteRecovery.make(using photoStore, contentStore, photoWriteJournal).reconcile().discard
 
-    val (plantsMetrics, substrateComponentUsageTotal) = PrometheusPlantManagerMetrics.make(registry)
-    given PlantManagerMetricsApi                      = plantsMetrics
-    given OperationLedgerMetricsApi                   = PrometheusOperationLedgerMetrics.make(registry, substrateComponentUsageTotal)
-    given PlantAttentionMonitorMetricsApi             = PrometheusPlantAttentionMonitorMetrics.make(registry)
-    given SubstrateCatalogMetricsApi                  = PrometheusSubstrateCatalogMetrics.make(registry)
-    given PesticideCatalogMetricsApi                  = PrometheusPesticideCatalogMetrics.make(registry)
+    given plantsMetrics: PlantManagerMetricsApi = PrometheusPlantManagerMetrics.make(registry)
+    given OperationLedgerMetricsApi             = PrometheusOperationLedgerMetrics.make(registry, plantsMetrics.incrementSubstrateComponent)
+    given PlantAttentionMonitorMetricsApi       = PrometheusPlantAttentionMonitorMetrics.make(registry)
+    given SubstrateCatalogMetricsApi            = PrometheusSubstrateCatalogMetrics.make(registry)
+    given PesticideCatalogMetricsApi            = PrometheusPesticideCatalogMetrics.make(registry)
 
     val attention = PlantAttentionMonitor.make(config.attention.watering)(using plantStore, dormancyStore, SystemClock) match
       case StartAttentionResult.Started(monitor)   => monitor
@@ -61,16 +63,28 @@ object Programs:
     forkDiscard:
       val refreshes = Iterator.continually:
         sleep(config.attention.recomputeInterval)
-        attention.refreshAll.discard
+        attention.refreshAll().discard
       refreshes.foreach(identity)
-    val plants =
-      PlantManager.make(using plantStore, dormancyStore, substrateStore, UuidIdGenerator, SystemClock, plantLock, () => attention.refreshAll.discard)
-    plants.warmDisplayNames()
+    val substrateCatalog = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
+    val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
+    val plants           =
+      PlantManager.make(using
+        plantStore,
+        dormancyStore,
+        substrateCatalog,
+        UuidIdGenerator,
+        SystemClock,
+        plantLock,
+        () => attention.refreshAll().discard
+      )
+    plants.getPlants(PlantStatus.Active).discard
+    plants.getPlants(PlantStatus.Archived).discard
     Programs(
       plants,
       PhotoManager.make(using photoStore, contentStore, photoWriteJournal, thumbnailGenerator, UuidIdGenerator, SystemClock),
-      OperationLedger.make(using operationStore, plantStore, substrateStore, pesticideStore, UuidIdGenerator, plantLock),
+      OperationLedger.make(using operationStore, plantStore, substrateCatalog, pesticideCatalog, UuidIdGenerator, plantLock),
       attention,
-      SubstrateCatalog.make(using substrateStore, UuidIdGenerator).tap(_.warmDisplayNames()),
-      PesticideCatalog.make(using pesticideStore, UuidIdGenerator).tap(_.warmDisplayNames())
+      substrateCatalog.tap(_.getSubstrateComponents.discard),
+      pesticideCatalog.tap(_.getPesticides.discard)
     )
+// $COVERAGE-ON$

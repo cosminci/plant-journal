@@ -103,24 +103,24 @@ class LocalDevelopmentTest(unittest.TestCase):
         with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("NAS value",))
 
-    def test_preflight_rejects_missing_nas_configuration(self):
+    def test_check_local_prerequisites_rejects_missing_nas_configuration(self):
         (self.data / "frontend/node_modules").mkdir(parents=True)
 
         with patch.dict(local.os.environ, {"GARDENING_NAS_SSH": "", "GARDENING_NAS_DB_PATH": ""}):
             with patch.object(local.shutil, "which", return_value="/usr/bin/tool"):
                 with patch.object(local.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stderr='openjdk version "25.0.4"')):
-                    with patch.object(local, "port", return_value=18080):
+                    with patch.object(local, "read_backend_port", return_value=18080):
                         with patch.object(local, "ROOT", self.data):
                             with self.assertRaisesRegex(RuntimeError, "GARDENING_NAS_SSH"):
-                                local.preflight(refresh=True)
+                                local.check_local_prerequisites(refresh=True)
 
-    def test_port_rejects_invalid_or_out_of_range_values(self):
+    def test_read_backend_port_rejects_invalid_or_out_of_range_values(self):
         with patch.dict(local.os.environ, {"GARDENING_PORT": "nope"}):
             with self.assertRaisesRegex(RuntimeError, "GARDENING_PORT"):
-                local.port()
+                local.read_backend_port()
         with patch.dict(local.os.environ, {"GARDENING_PORT": "0"}):
             with self.assertRaisesRegex(RuntimeError, "GARDENING_PORT"):
-                local.port()
+                local.read_backend_port()
 
     def test_refresh_preserves_local_journal_when_transfer_fails(self):
         self.create_journal(self.database, "local edit")

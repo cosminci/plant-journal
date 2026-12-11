@@ -1,13 +1,11 @@
 package gardening.capabilities
 
 import org.slf4j.LoggerFactory
-import java.util.UUID
 
 trait TestImplicits:
 
-  protected def buildUuid(index: Long): UUID = new UUID(0L, index)
+  export gardening.TestIds.buildUuid
 
-  given log: Logger = new Logger:
-    private val underlying           = LoggerFactory.getLogger("gardening-test")
-    def info(message: String): Unit  = underlying.info(message)
-    def error(message: String): Unit = underlying.error(message)
+  given log: Logger =
+    val underlying = LoggerFactory.getLogger("gardening-test")
+    Logger.make(underlying.info, underlying.error)

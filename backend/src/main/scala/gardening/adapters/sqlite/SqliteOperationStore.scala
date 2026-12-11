@@ -27,7 +27,7 @@ object SqliteOperationStore:
     override def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult =
       try
         val rows       = connect(transactor)(selectOperationsForPlant(plant.value, window).query[OperationRow].run())
-        val operations = trust(rows.traverse(toOperation))
+        val operations = decodeOrThrowCorruption(rows.traverse(toOperation))
         GetOperationsResult.Read(OperationPage(operations.take(window.size), operations.size > window.size))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetOperationsResult.ReadFailed(error)
 
@@ -52,12 +52,12 @@ object SqliteOperationStore:
             from operation
             where plant_id = $plantId
             order by date desc, id desc
-            limit ${window.size + 1} offset ${window.offset}"""
+            limit ${window.size + 1} offset ${window.offset: Int}"""
 
     override def getLatestRepot(plant: PlantId): GetLatestRepotResult =
       try
         connect(transactor)(selectLatestRepot(plant.value).query[OperationRow].run().headOption) match
-          case Some(row) => GetLatestRepotResult.Found(trust(toOperation(row)))
+          case Some(row) => GetLatestRepotResult.Found(decodeOrThrowCorruption(toOperation(row)))
           case None      => GetLatestRepotResult.NotRecorded
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetLatestRepotResult.ReadFailed(error)
 
@@ -72,7 +72,7 @@ object SqliteOperationStore:
       try
         connect(transactor)(selectOperation(operation.value).query[OperationRow].run().headOption) match
           case None      => GetOperationResult.RecordMissing
-          case Some(row) => GetOperationResult.Read(trust(toOperation(row)))
+          case Some(row) => GetOperationResult.Read(decodeOrThrowCorruption(toOperation(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetOperationResult.ReadFailed(error)
 
     private def selectOperation(id: String) =
@@ -116,7 +116,7 @@ object SqliteOperationStore:
             case Some(row) =>
               maybePlantSubstrate.foreach: substrate =>
                 val _ = updatePlantSubstrate(row.plantId, substrate).update.run()
-              Edited(trust(toOperation(row)))
+              Edited(decodeOrThrowCorruption(toOperation(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => EditFailed(error)
 
     override def removeOperation(operation: OperationId): RemoveOperationResult =
@@ -142,14 +142,14 @@ object SqliteOperationStore:
 
     private def decodeOperationDetails(kind: String, payload: String) =
       kind match
-        case "Care"  => decode[OperationDetails.Care](payload).leftMap(invalidOperationPayload)
-        case "Repot" => decode[OperationDetails.Repot](payload).leftMap(invalidOperationPayload)
+        case "Care"  => decode[OperationDetails.Care](payload).leftMap(buildInvalidOperationPayloadError)
+        case "Repot" => decode[OperationDetails.Repot](payload).leftMap(buildInvalidOperationPayloadError)
         // The schema check rejects operation kinds other than Care and Repot.
         // $COVERAGE-OFF$
-        case _ => invalidOperationPayload(DecodingFailure("unknown operation kind", ops = Nil)).asLeft
+        case _ => buildInvalidOperationPayloadError(DecodingFailure("unknown operation kind", ops = Nil)).asLeft
         // $COVERAGE-ON$
 
-    private def invalidOperationPayload(reason: io.circe.Error) =
+    private def buildInvalidOperationPayloadError(reason: io.circe.Error) =
       RuntimeException(s"invalid stored operation payload: ${reason.getMessage}", reason)
 
     private given Codec[Note] = Codec.from(

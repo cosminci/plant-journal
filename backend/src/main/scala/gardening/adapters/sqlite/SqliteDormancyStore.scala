@@ -44,7 +44,9 @@ object SqliteDormancyStore:
             val maybeEndedAt = period.maybeEndedAt.map(_.toEpochDay)
             val count        = sql"""update dormancy_period set started_day = ${period.startedAt.toEpochDay}, ended_day = $maybeEndedAt
                          where id = ${period.id.value} and plant_id = ${plant.value}""".update.run()
-            trust(Either.cond(test = count === 1, right = (), left = IllegalStateException(s"missing dormancy period ${period.id.value}")))
+            if count === 0 then throw MissingPeriod(period.id) // scalafix:ok DisableSyntax.throw
         WriteDormancyResult.Written
       catch
-        case error @ (_: SqlException | _: DatabaseCorruption) => WriteDormancyResult.WriteFailed(error)
+        case error @ (_: SqlException | _: MissingPeriod) => WriteDormancyResult.WriteFailed(error)
+
+  final private class MissingPeriod(id: DormancyPeriodId) extends RuntimeException(s"missing dormancy period ${id.value}")

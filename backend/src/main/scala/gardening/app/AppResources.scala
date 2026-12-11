@@ -6,6 +6,8 @@ import gardening.adapters.sqlite.{Sqlite, SqliteConnection, SqliteLocation}
 import javax.sql.DataSource
 import scala.concurrent.duration.FiniteDuration
 
+// Delegates acquisition and release to the SQLite adapter.
+// $COVERAGE-OFF$
 final class AppResources private (connection: SqliteConnection) extends AutoCloseable:
 
   val dataSource: DataSource = connection.dataSource
@@ -17,3 +19,4 @@ object AppResources:
 
   def acquire(database: SqliteLocation, storageLockTimeout: FiniteDuration): AppResources =
     AppResources(Sqlite.make(storageLockTimeout).connect(database))
+// $COVERAGE-ON$

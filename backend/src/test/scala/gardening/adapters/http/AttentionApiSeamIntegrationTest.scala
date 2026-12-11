@@ -20,19 +20,16 @@ import scala.concurrent.duration.*
 
 class AttentionApiSeamIntegrationTest extends munit.FunSuite:
 
-  private val date       = Instant.parse("2026-01-01T00:00:00Z")
-  private val projection = AttentionProjection(
-    measuredAt = date,
-    plants = Vector(
+  test("should expose the attention projection with its existing wire shape"):
+    val date           = Instant.parse("2026-01-01T00:00:00Z")
+    val plantAttention = Vector(
       PlantAttention(PlantId("unknown"), WateringAttention.Unavailable(sampleCount = 4, maybeElapsed = 12.hours.some)),
       PlantAttention(PlantId("p1"), WateringAttention.RedAlert(sampleCount = 5, averageInterval = 24.hours, elapsed = 49.hours)),
       PlantAttention(PlantId("current"), WateringAttention.Current(sampleCount = 5, averageInterval = 24.hours, elapsed = 12.hours)),
       PlantAttention(PlantId("zero-average"), WateringAttention.Overdue(sampleCount = 5, averageInterval = 0.millis, elapsed = 1.milli))
     )
-  )
-
-  test("should expose the attention projection with its existing wire shape"):
-    val server = buildServer(buildAttention(Refs(), Vector(projection)))
+    val projection = AttentionProjection(measuredAt = date, plants = plantAttention)
+    val server     = buildAttentionApi(projections = Vector(projection))
 
     val response = basicRequest.get(Uri.unsafeParse("http://test/attention")).send(server)
 
@@ -58,61 +55,70 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
          |    }
          |  ]
          |}""".stripMargin
-    assertEquals(response.code -> jsonBody(response), StatusCode.Ok -> json(expected))
-
-  test("should expose the HTTP and websocket feed endpoints for the composition root to wire up"):
-    val attention = buildAttention(Refs(), Vector(projection))
-
-    val endpoints = AttentionApi.serverEndpoints(using attention, buildHeartbeats)
-
-    val describedEndpoints = endpoints.map: server =>
-      s"${server.endpoint.method.getOrElse(fail("endpoint without a method"))} ${server.endpoint.showPathTemplate()}"
-    val expectedEndpoints = List("GET /attention", "GET /attention/feed")
-    assertEquals(describedEndpoints, expectedEndpoints)
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.Ok -> parseJson(expected))
 
   test("should push the current projection immediately on connect, then again only once it changes"):
-    val initial    = AttentionProjection(date, Vector.empty)
-    val changed    = AttentionProjection(date.plusSeconds(1), Vector.empty)
-    val heartbeats = buildHeartbeats
-    val attention  = buildAttention(Refs(), Vector(initial, initial, changed), () => assertEquals(heartbeats.liveCount, 1))
-
+    val date         = Instant.parse("2026-01-01T00:00:00Z")
+    val initial      = AttentionProjection(measuredAt = date, plants = Vector.empty)
+    val changed      = AttentionProjection(measuredAt = date.plusSeconds(1), plants = Vector.empty)
+    val heartbeats   = buildHeartbeats(now = date)
+    val attention    = buildAttention(projections = Vector(initial, initial, changed), onRead = () => assertEquals(heartbeats.liveCount, 1))
     val pollInterval = 1.milli
-    val pushed       = supervised:
+
+    val pushed = supervised:
       val stillConnected = Flow.tick(1.hour, "still connected")
-      AttentionApi.attentionFeed(attention, pollInterval, heartbeats)(stillConnected).take(2).runToList()
+      AttentionApi.buildAttentionFeed(attention, pollInterval, heartbeats)(stillConnected).take(2).runToList()
 
     val expectedPushed = List(initial, changed)
     assertEquals(pushed, expectedPushed)
     assertEquals(heartbeats.liveCount, 0)
 
   test("should push the current projection immediately to every newly connected browser"):
+    val date           = Instant.parse("2026-01-01T00:00:00Z")
+    val plantAttention = Vector(
+      PlantAttention(PlantId("unknown"), WateringAttention.Unavailable(sampleCount = 4, maybeElapsed = 12.hours.some)),
+      PlantAttention(PlantId("p1"), WateringAttention.RedAlert(sampleCount = 5, averageInterval = 24.hours, elapsed = 49.hours)),
+      PlantAttention(PlantId("current"), WateringAttention.Current(sampleCount = 5, averageInterval = 24.hours, elapsed = 12.hours)),
+      PlantAttention(PlantId("zero-average"), WateringAttention.Overdue(sampleCount = 5, averageInterval = 0.millis, elapsed = 1.milli))
+    )
+    val projection   = AttentionProjection(measuredAt = date, plants = plantAttention)
     val pollInterval = 1.milli
-    val heartbeats   = buildHeartbeats
+    val heartbeats   = buildHeartbeats(now = date)
 
-    val (firstConnectionPushed, secondConnectionPushed) = supervised:
-      val tick   = Flow.tick(1.hour, "connected")
-      val first  = AttentionApi.attentionFeed(buildAttention(Refs(), Vector(projection)), pollInterval, heartbeats)(tick).take(1).runToList()
-      val second = AttentionApi.attentionFeed(buildAttention(Refs(), Vector(projection)), pollInterval, heartbeats)(tick).take(1).runToList()
-      (first, second)
+    val pushedByConnection = supervised:
+      val tick = Flow.tick(1.hour, "connected")
+      List.fill(2):
+        val attention = buildAttention(projections = Vector(projection))
+        AttentionApi.buildAttentionFeed(attention, pollInterval, heartbeats)(tick).take(1).runToList()
 
-    assertEquals(firstConnectionPushed, List(projection))
-    assertEquals(secondConnectionPushed, List(projection))
+    assertEquals(pushedByConnection, List.fill(2)(List(projection)))
 
-  private case class Refs(attentionReads: AtomicInteger = AtomicInteger(0))
+  test("should expose the HTTP and websocket feed endpoints for the composition root to wire up"):
+    val date       = Instant.parse("2026-01-01T00:00:00Z")
+    val projection = AttentionProjection(measuredAt = date, plants = Vector.empty)
+    val attention  = buildAttention(projections = Vector(projection))
+    val heartbeats = buildHeartbeats(now = date)
 
-  private def buildAttention(refs: Refs, projections: Vector[AttentionProjection], onRead: () => Unit = () => ()): PlantAttentionMonitor =
+    val endpoints = AttentionApi.serverEndpoints(using attention, heartbeats)
+
+    val describedEndpoints = endpoints.map: server =>
+      s"${server.endpoint.method.getOrElse(fail("endpoint without a method"))} ${server.endpoint.showPathTemplate()}"
+    val expectedEndpoints = List("GET /attention", "GET /attention/feed")
+    assertEquals(describedEndpoints, expectedEndpoints)
+
+  private def buildAttention(projections: Vector[AttentionProjection], onRead: () => Unit = () => ()) =
+    val projectionIndex = AtomicInteger(0)
     new PlantAttentionMonitor:
       override def current: AttentionProjection =
         onRead()
-        projections.lift(refs.attentionReads.getAndIncrement()).orElse(projections.lastOption).getOrElse(fail("missing attention projection"))
-      override def refreshAll: RefreshAttentionResult = fail("attention must not be refreshed by a read path")
+        projections.lift(projectionIndex.getAndIncrement()).orElse(projections.lastOption).getOrElse(fail("missing attention projection"))
+      override def refreshAll(): RefreshAttentionResult = fail("attention must not be refreshed by a read path")
 
-  private def buildServer(attention: PlantAttentionMonitor) =
-    TapirStubInterpreter(SttpBackendStub.synchronous)
-      .whenServerEndpointsRunLogic(List(AttentionApi.httpServerEndpoint(using attention)))
-      .backend()
+  private def buildAttentionApi(projections: Vector[AttentionProjection]) =
+    val attention = buildAttention(projections)
+    TapirStubInterpreter(SttpBackendStub.synchronous).whenServerEndpointsRunLogic(List(AttentionApi.httpServerEndpoint(using attention))).backend()
 
-  private def buildHeartbeats = ConnectionHeartbeats.make(staleness = 5.seconds)(using () => date)
+  private def buildHeartbeats(now: Instant) = ConnectionHeartbeats.make(staleness = 5.seconds)(using () => now)
 
-  private def jsonBody(response: Response[Either[String, String]]) = parse(response.body.merge).fold(error => fail(error.message), identity)
-  private def json(value: String)                                  = parse(value).fold(error => fail(error.message), identity)
+  private def decodeJsonBody(response: Response[Either[String, String]]) = parse(response.body.merge).fold(error => fail(error.message), identity)
+  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)

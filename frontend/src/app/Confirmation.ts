@@ -29,16 +29,16 @@ export const createConfirmation = <T>(): Confirmation<T> => {
   };
 };
 
-export const archiveAction = <Id, Entry extends { readonly id: Id }>(
-  entry: Entry | undefined,
+export const buildArchiveConfirmationAction = <Id, Entry extends { readonly id: Id }>(
+  maybeEntry: Entry | undefined,
   controlId: (id: Id) => string,
   confirmation: Confirmation<Entry>,
 ) =>
-  entry === undefined
+  maybeEntry === undefined
     ? undefined
     : {
-        controlId: controlId(entry.id),
+        controlId: controlId(maybeEntry.id),
         onClick: () => {
-          confirmation.request(entry);
+          confirmation.request(maybeEntry);
         },
       };

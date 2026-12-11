@@ -4,9 +4,9 @@ import { PesticideArchiveConfirmation } from "../../src/app/PesticideArchiveConf
 import * as Journal from "../../src/domain/Journal";
 
 const neem: Journal.Pesticide = {
-  id: Journal.pesticideId("00000000-0000-4000-8001-000000000003"),
+  id: Journal.parsePesticideId("00000000-0000-4000-8001-000000000003"),
   data: {
-    name: Journal.pesticideName("Neem oil"),
+    name: Journal.parsePesticideName("Neem oil"),
     type: "insecticide",
     maybeInfo: null,
   },

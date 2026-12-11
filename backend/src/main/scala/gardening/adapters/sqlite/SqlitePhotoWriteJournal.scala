@@ -40,17 +40,20 @@ object SqlitePhotoWriteJournal:
 
     override def markDone(key: String): PhotoJournalWriteResult =
       try
-        transact(transactor):
+        val updated = transact(transactor):
           sql"update photo_write_intent set status = 'Done' where key = $key".update.run()
-        PhotoJournalWriteResult.Recorded
+        resolveJournalWriteCount(updated)
       catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)
 
     override def discard(key: String): PhotoJournalWriteResult =
       try
-        transact(transactor):
+        val deleted = transact(transactor):
           sql"delete from photo_write_intent where key = $key".update.run()
-        PhotoJournalWriteResult.Recorded
+        resolveJournalWriteCount(deleted)
       catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)
+
+    private def resolveJournalWriteCount(count: Int) =
+      if count > 0 then PhotoJournalWriteResult.Recorded else PhotoJournalWriteResult.IntentMissing
 
     override def findByKey(key: String): PhotoJournalFindResult =
       try
@@ -59,7 +62,7 @@ object SqlitePhotoWriteJournal:
             .query[PhotoWriteIntentRow].run().headOption
         maybeIntentRow match
           case None      => PhotoJournalFindResult.NotFound
-          case Some(row) => PhotoJournalFindResult.Found(trust(toIntent(row)))
+          case Some(row) => PhotoJournalFindResult.Found(decodeOrThrowCorruption(toIntent(row)))
       catch
         case error: SqlException       => PhotoJournalFindResult.FindFailed(error)
         case error: DatabaseCorruption => PhotoJournalFindResult.FindFailed(error)
@@ -68,12 +71,12 @@ object SqlitePhotoWriteJournal:
       try
         val rows = connect(transactor):
           sql"select key, operation, status, photo_id, plant_id, captured_at from photo_write_intent".query[PhotoWriteIntentRow].run()
-        PhotoJournalListResult.Listed(trust(rows.traverse(toIntent)))
+        PhotoJournalListResult.Listed(decodeOrThrowCorruption(rows.traverse(toIntent)))
       catch
         case error: SqlException       => PhotoJournalListResult.ListFailed(error)
         case error: DatabaseCorruption => PhotoJournalListResult.ListFailed(error)
 
-    private def toIntent(row: PhotoWriteIntentRow): Either[Throwable, PhotoWriteIntent] =
+    private def toIntent(row: PhotoWriteIntentRow) =
       parseWriteStatus(row.status).flatMap:
         status =>
           row.operation match
@@ -84,22 +87,22 @@ object SqlitePhotoWriteJournal:
             case other => RuntimeException(s"invalid stored photo write intent operation: $other").asLeft
             // $COVERAGE-ON$
 
-    private def toAddIntent(row: PhotoWriteIntentRow, status: PhotoWriteIntentStatus): Either[Throwable, PhotoWriteIntent] =
+    private def toAddIntent(row: PhotoWriteIntentRow, status: PhotoWriteIntentStatus) =
       for
         plantId    <- requireColumn(row.maybePlantId, s"add photo write intent ${row.key} is missing plant_id").map(PlantId.apply)
         capturedAt <- requireColumn(row.maybeCapturedAt, s"add photo write intent ${row.key} is missing captured_at").flatMap(parseCapturedAt)
         photoId    <- requireColumn(row.maybePhotoId, s"add photo write intent ${row.key} is missing photo_id").flatMap(parsePhotoId)
       yield PhotoWriteIntent.Add(row.key, status, plantId, capturedAt, photoId)
 
-    private def toRemoveIntent(row: PhotoWriteIntentRow, status: PhotoWriteIntentStatus): Either[Throwable, PhotoWriteIntent] =
+    private def toRemoveIntent(row: PhotoWriteIntentRow, status: PhotoWriteIntentStatus) =
       requireColumn(row.maybePhotoId, s"remove photo write intent ${row.key} is missing photo_id")
         .flatMap(parsePhotoId)
         .map(PhotoWriteIntent.Remove(row.key, status, _))
 
-    private def requireColumn(maybeColumnValue: Option[String], message: String): Either[Throwable, String] =
+    private def requireColumn(maybeColumnValue: Option[String], message: String) =
       maybeColumnValue.toRight(RuntimeException(message))
 
-    private def parseWriteStatus(value: String): Either[Throwable, PhotoWriteIntentStatus] = value match
+    private def parseWriteStatus(value: String) = value match
       case "Pending" => PhotoWriteIntentStatus.Pending.asRight
       case "Done"    => PhotoWriteIntentStatus.Done.asRight
       // A CHECK constraint on this column makes every other stored value unreachable.
@@ -107,10 +110,10 @@ object SqlitePhotoWriteJournal:
       case other => RuntimeException(s"invalid stored photo write intent status: $other").asLeft
       // $COVERAGE-ON$
 
-    private def parsePhotoId(value: String): Either[Throwable, PhotoId] =
+    private def parsePhotoId(value: String) =
       Try(PhotoId(UUID.fromString(value))).toEither.left.map(_ => RuntimeException(s"invalid stored photo write intent photo id: $value"))
 
-    private def parseCapturedAt(value: String): Either[Throwable, Instant] =
+    private def parseCapturedAt(value: String) =
       Try(Instant.parse(value)).toEither.left.map(_ => RuntimeException(s"invalid stored photo write intent capturedAt: $value"))
 
   private case class PhotoWriteIntentRow(

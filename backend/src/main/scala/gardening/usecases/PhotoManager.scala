@@ -73,7 +73,7 @@ object PhotoManager:
         added <- persistMetadata(photo, key)
       yield added
 
-    private def rejectExistingIntent(plant: PlantId, key: String): Either[AddPhotoResult, Unit] =
+    private def rejectExistingIntent(plant: PlantId, key: String) =
       journal.findByKey(key) match
         case PhotoJournalFindResult.FindFailed(reason) =>
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
@@ -87,27 +87,27 @@ object PhotoManager:
         case _: PhotoJournalFindResult.Found => AddPhotoResult.KeyConflict.asLeft
         case PhotoJournalFindResult.NotFound => ().asRight
 
-    private def deriveThumbnail(content: PhotoContent): Either[AddPhotoResult, PhotoContent] =
+    private def deriveThumbnail(content: PhotoContent) =
       thumbnail.derive(content) match
         case ThumbnailDerivationResult.DerivationFailed(reason) =>
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
         case ThumbnailDerivationResult.Derived(derivedThumbnail) => derivedThumbnail.asRight
 
-    private def recordIntent(key: String, photo: PlantPhoto): Either[AddPhotoResult, Unit] =
+    private def recordIntent(key: String, photo: PlantPhoto) =
       journal.recordAdd(key, photo.plantId, photo.capturedAt, photo.id) match
         case PhotoWriteJournal.RecordAddResult.RecordFailed(reason) =>
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
         case PhotoWriteJournal.RecordAddResult.KeyExists => AddPhotoResult.KeyConflict.asLeft
         case PhotoWriteJournal.RecordAddResult.Recorded  => ().asRight
 
-    private def writeContent(photo: PlantPhoto, content: PhotoContent, derived: PhotoContent, key: String): Either[AddPhotoResult, Unit] =
+    private def writeContent(photo: PlantPhoto, content: PhotoContent, derived: PhotoContent, key: String) =
       contentStore.put(photo.id, content, derived) match
         case PhotoWriteResult.WriteFailed(reason) =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
         case PhotoWriteResult.Written => ().asRight
 
-    private def persistMetadata(photo: PlantPhoto, key: String): Either[AddPhotoResult, AddPhotoResult] =
+    private def persistMetadata(photo: PlantPhoto, key: String) =
       store.addPhoto(photo) match
         case InsertPhotoResult.Added(added) =>
           logJournalFailure("mark photo write intent done")(journal.markDone(key))
@@ -129,13 +129,13 @@ object PhotoManager:
         yield result
       removalResult.merge
 
-    private def recordRemoveIntent(photo: PhotoId): Either[RemovePhotoResult, String] =
+    private def recordRemoveIntent(photo: PhotoId) =
       journal.recordRemove(photo) match
         case PhotoWriteJournal.RecordRemoveResult.RecordFailed(reason) =>
           RemovePhotoResult.RemoveFailed(reason).tap(_ => log.error("remove photo", reason)).asLeft
         case PhotoWriteJournal.RecordRemoveResult.Recorded(key) => key.asRight
 
-    private def removeMetadata(photo: PhotoId, key: String): Either[RemovePhotoResult, PlantPhoto] =
+    private def removeMetadata(photo: PhotoId, key: String) =
       store.removePhoto(photo) match
         case DeletePhotoResult.PhotoMissing =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
@@ -145,7 +145,7 @@ object PhotoManager:
           RemovePhotoResult.RemoveFailed(reason).tap(_ => log.error("remove photo", reason)).asLeft
         case DeletePhotoResult.Removed(removed) => removed.asRight
 
-    private def deleteContent(removed: PlantPhoto, key: String): Either[RemovePhotoResult, RemovePhotoResult] =
+    private def deleteContent(removed: PlantPhoto, key: String) =
       contentStore.delete(removed.id) match
         case PhotoWriteResult.Written =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
@@ -165,38 +165,39 @@ object PhotoManager:
         case PhotoReadResult.ReadFailed(reason) => log.error("get photo content", reason)
         case _                                  => ()
 
-    private def logJournalFailure(operation: String)(result: PhotoJournalWriteResult): Unit = result match
+    private def logJournalFailure(operation: String)(result: PhotoJournalWriteResult) = result match
       case PhotoJournalWriteResult.RecordFailed(reason) => log.error(operation, reason)
+      case PhotoJournalWriteResult.IntentMissing        => log.error(s"$operation: photo write intent is missing")
       case PhotoJournalWriteResult.Recorded             => ()
 
     private def compensateContentDeleteAfterMissingPlant(photoId: PhotoId) =
       contentStore.delete(photoId) match
         case PhotoWriteResult.Written                         => AddPhotoResult.PlantMissing
         case PhotoWriteResult.WriteFailed(compensationReason) =>
-          val cause   = RuntimeException("plant missing while adding photo")
-          val wrapped = RuntimeException("photo content persisted but metadata write failed and compensation failed", cause)
-          wrapped.addSuppressed(compensationReason)
-          AddPhotoResult.AddFailed(wrapped).tap(_ => log.error("add photo", wrapped))
+          reportAddCompensationFailure(RuntimeException("plant missing while adding photo"), compensationReason)
 
     private def compensateContentDeleteAfterAddFailed(photoId: PhotoId, reason: Throwable) =
       contentStore.delete(photoId) match
         case PhotoWriteResult.Written =>
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason))
         case PhotoWriteResult.WriteFailed(compensationReason) =>
-          val wrapped = RuntimeException("photo content persisted but metadata write failed and compensation failed", reason)
-          wrapped.addSuppressed(compensationReason)
-          AddPhotoResult.AddFailed(wrapped).tap(_ => log.error("add photo", wrapped))
+          reportAddCompensationFailure(reason, compensationReason)
+
+    private def reportAddCompensationFailure(reason: Throwable, compensationReason: Throwable) =
+      val compensationFailure = RuntimeException("photo content persisted but metadata write failed and compensation failed", reason)
+      compensationFailure.addSuppressed(compensationReason)
+      AddPhotoResult.AddFailed(compensationFailure).tap(_ => log.error("add photo", compensationFailure))
 
     private def compensateMetadataRestore(photo: PlantPhoto, contentDeleteReason: Throwable) =
       store.addPhoto(photo) match
         case _: InsertPhotoResult.Added =>
           RemovePhotoResult.RemoveFailed(contentDeleteReason).tap(_ => log.error("remove photo", contentDeleteReason))
         case InsertPhotoResult.PlantMissing =>
-          val compensationCause = RuntimeException("plant missing while restoring photo metadata")
-          val wrapped           = RuntimeException("photo metadata removed but content deletion failed and compensation failed", contentDeleteReason)
-          wrapped.addSuppressed(compensationCause)
-          RemovePhotoResult.RemoveFailed(wrapped).tap(_ => log.error("remove photo", wrapped))
+          reportRemoveCompensationFailure(contentDeleteReason, RuntimeException("plant missing while restoring photo metadata"))
         case InsertPhotoResult.AddFailed(compensationCause) =>
-          val wrapped = RuntimeException("photo metadata removed but content deletion failed and compensation failed", contentDeleteReason)
-          wrapped.addSuppressed(compensationCause)
-          RemovePhotoResult.RemoveFailed(wrapped).tap(_ => log.error("remove photo", wrapped))
+          reportRemoveCompensationFailure(contentDeleteReason, compensationCause)
+
+    private def reportRemoveCompensationFailure(reason: Throwable, compensationReason: Throwable) =
+      val compensationFailure = RuntimeException("photo metadata removed but content deletion failed and compensation failed", reason)
+      compensationFailure.addSuppressed(compensationReason)
+      RemovePhotoResult.RemoveFailed(compensationFailure).tap(_ => log.error("remove photo", compensationFailure))

@@ -1,5 +1,6 @@
 package gardening.adapters.file
 
+import gardening.TestIds.buildUuid
 import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
@@ -8,11 +9,10 @@ import scodec.bits.ByteVector
 
 import java.io.IOException
 import java.nio.file.{Files, Path}
-import java.util.UUID
 
 class FilePhotoContentStoreSeamIntegrationTest extends FunSuite:
 
-  private val photoId          = PhotoId(UUID.fromString("00000000-0000-4000-8002-000000000001"))
+  private val photoId          = PhotoId(buildUuid(21))
   private val jpegContent      = PhotoContent(ByteVector(Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)), Jpeg)
   private val pngContent       = PhotoContent(ByteVector(Array[Byte](0x89.toByte, 0x50, 0x4e, 0x47)), Png)
   private val thumbnailContent = PhotoContent(ByteVector(Array[Byte](0xff.toByte, 0xd8.toByte, 0x02)), Jpeg)

@@ -3,7 +3,7 @@ import createClient from "openapi-fetch";
 import * as Journal from "../../domain/Journal";
 import type { OperationClient } from "../../domain/Operation";
 import { fromWireSubstrate, toWireSubstrate } from "./Codecs";
-import { coerceToError, httpFailure } from "./HttpError";
+import { coerceToError, buildHttpError } from "./HttpError";
 
 type Wire = components["schemas"];
 
@@ -19,7 +19,7 @@ export const makeHttpOperationClient = (
           params: { query: { plantId: id } },
         });
         if (data === undefined)
-          return { kind: "readFailed", reason: httpFailure(response.status, error) };
+          return { kind: "readFailed", reason: buildHttpError(response.status, error) };
         if (data.kind === "empty") return { kind: "read", dates: { kind: "empty" } };
         if (
           typeof data.first === "string" &&
@@ -31,8 +31,8 @@ export const makeHttpOperationClient = (
             kind: "read",
             dates: {
               kind: "recorded",
-              first: Journal.instant(data.first),
-              last: Journal.instant(data.last),
+              first: Journal.parseInstant(data.first),
+              last: Journal.parseInstant(data.last),
             },
           };
         return { kind: "readFailed", reason: new Error("invalid operation date range") };
@@ -49,7 +49,7 @@ export const makeHttpOperationClient = (
           },
         });
         return data === undefined
-          ? { kind: "readFailed", reason: httpFailure(response.status, error) }
+          ? { kind: "readFailed", reason: buildHttpError(response.status, error) }
           : {
               kind: "read",
               page: {
@@ -69,8 +69,8 @@ export const makeHttpOperationClient = (
         });
         if (response.status === 409) return { kind: "plantArchived" };
         return data === undefined
-          ? { kind: "loggingFailed", reason: httpFailure(response.status, error) }
-          : { kind: "logged", id: Journal.operationId(data.id) };
+          ? { kind: "loggingFailed", reason: buildHttpError(response.status, error) }
+          : { kind: "logged", id: Journal.parseOperationId(data.id) };
       } catch (error) {
         return { kind: "loggingFailed", reason: requestFailure(error) };
       }
@@ -85,7 +85,7 @@ export const makeHttpOperationClient = (
         if (data !== undefined) return { kind: "edited", operation: toOperation(data) };
         if (response.status === 404) return { kind: "operationMissing" };
         if (response.status === 409) return { kind: "operationTypeMismatch" };
-        return { kind: "editFailed", reason: httpFailure(response.status, error) };
+        return { kind: "editFailed", reason: buildHttpError(response.status, error) };
       } catch (error) {
         return { kind: "editFailed", reason: requestFailure(error) };
       }
@@ -99,7 +99,7 @@ export const makeHttpOperationClient = (
         if (response.status === 204) return { kind: "deleted" };
         if (response.status === 404) return { kind: "operationMissing" };
         if (response.status === 409) return { kind: "cannotDeleteLatestRepot" };
-        return { kind: "deleteFailed", reason: httpFailure(response.status, error) };
+        return { kind: "deleteFailed", reason: buildHttpError(response.status, error) };
       } catch (error) {
         return { kind: "deleteFailed", reason: requestFailure(error) };
       }
@@ -108,22 +108,22 @@ export const makeHttpOperationClient = (
 };
 
 const toOperation = (value: Wire["Operation"]): Journal.Operation => ({
-  id: Journal.operationId(value.id),
-  plant: Journal.plantId(value.plantId),
-  date: Journal.instant(value.date),
+  id: Journal.parseOperationId(value.id),
+  plant: Journal.parsePlantId(value.plantId),
+  date: Journal.parseInstant(value.date),
   details:
     value.details.kind === "care"
       ? {
           kind: "care",
           actions: new Set(value.details.actions),
-          pesticides: new Set(value.details.pesticides.map(Journal.pesticideId)),
+          pesticides: new Set(value.details.pesticides.map(Journal.parsePesticideId)),
           moisture: value.details.moisture,
-          maybeNote: value.details.notes === null ? null : Journal.note(value.details.notes),
+          maybeNote: value.details.notes === null ? null : Journal.parseNote(value.details.notes),
         }
       : {
           kind: "repot",
           substrate: fromWireSubstrate(value.details.substrate),
-          maybeNote: value.details.notes === null ? null : Journal.note(value.details.notes),
+          maybeNote: value.details.notes === null ? null : Journal.parseNote(value.details.notes),
         },
 });
 

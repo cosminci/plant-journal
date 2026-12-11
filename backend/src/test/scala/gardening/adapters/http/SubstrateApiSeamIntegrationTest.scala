@@ -1,7 +1,8 @@
 package gardening.adapters.http
 
+import gardening.TestIds.buildUuid
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
-import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult}
+import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
 import gardening.domain.*
@@ -19,191 +20,248 @@ import scala.util.chaining.scalaUtilChainingOps
 
 class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
 
-  private val componentId           = SubstrateComponentId(UUID.fromString("10000000-0000-4000-8000-000000000001"))
-  private val componentData         = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
-  private val component             = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
-  private val archivedComponent     = component.copy(status = SubstrateComponentStatus.Archived)
-  private val componentDataJson     = """{"name":"Pumice","info":"porous"}"""
-  private val componentJson         = s"""{"id":"${componentId.value}","data":$componentDataJson,"status":"active"}"""
-  private val archivedComponentJson = s"""{"id":"${componentId.value}","data":$componentDataJson,"status":"archived"}"""
-  private val componentReadError    = """{"message":"substrate components could not be read"}"""
-  private val componentWriteError   = """{"message":"substrate component could not be saved"}"""
-  private val archiveFailedError    = """{"message":"substrate component could not be archived"}"""
+  test("should list substrate components at their resource path"):
+    val componentId   = SubstrateComponentId(buildUuid(31))
+    val componentData = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
+    val component     = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
+    val expectedBody  = s"""[{"id":"${componentId.value}","data":{"name":"Pumice","info":"porous"},"status":"active"}]"""
+    val refs          = Refs()
+    val server        = buildSubstrateApi(refs, readResult = GetSubstrateComponentsResult.Read(Vector(component)))
 
-  private val mixId       = UUID.fromString("20000000-0000-4000-8000-000000000001")
-  private val substrate   = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
-  private val mix         = SubstrateMix(mixId, SubstrateMixName("Cactus mix"), SubstrateMixNotes("Free-draining").some, substrate)
-  private val mixDataJson = s"""{"name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
-  private val mixJson     =
-    s"""{"id":"$mixId","name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
-  private val mixReadError   = """{"message":"substrate mixes could not be read"}"""
-  private val mixWriteError  = """{"message":"substrate mix could not be saved"}"""
-  private val mixDeleteError = """{"message":"substrate mix could not be deleted"}"""
+    val listResponse   = sendGetRequest(path = "/substrates/components", server)
+    val legacyResponse = sendGetRequest(path = "/substrate/components", server)
 
-  test("should list and add substrate components at their resource path"):
-    val refs   = Refs()
-    val server = buildServer(refs)
+    assertResponse(listResponse, StatusCode.Ok, expectedBody)
+    assertEquals(legacyResponse.code, StatusCode.NotFound)
+    assertEquals(refs.addComponentCalls.get(), Vector.empty)
 
-    val listed = get("/substrates/components", server)
-    val added  = post("/substrates/components", componentDataJson, server)
-    val legacy = get("/substrate/components", server)
+  test("should add a substrate component"):
+    val componentId       = SubstrateComponentId(buildUuid(31))
+    val componentData     = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
+    val component         = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
+    val componentDataJson = """{"name":"Pumice","info":"porous"}"""
+    val expectedBody      = s"""{"id":"${componentId.value}","data":$componentDataJson,"status":"active"}"""
+    val refs              = Refs()
+    val server            = buildSubstrateApi(refs, addResult = AddSubstrateComponentResult.Added(component))
 
-    assertResponse(listed, StatusCode.Ok, s"[$componentJson]")
-    assertResponse(added, StatusCode.Created, componentJson)
-    assertEquals(legacy.code, StatusCode.NotFound)
-    assertEquals(refs.addedComponents.get(), Vector(componentData))
+    val addResponse = sendPostRequest(path = "/substrates/components", componentDataJson, server)
+
+    assertResponse(addResponse, StatusCode.Created, expectedBody)
+    assertEquals(refs.addComponentCalls.get(), Vector(componentData))
 
   test("should edit substrate components and reject invalid, missing, or archived identifiers"):
-    val refs   = Refs()
-    val server = buildServer(refs, editResult = ChangeSubstrateComponentResult.Updated(component))
-    val url    = s"/substrates/components/${componentId.value}"
+    val componentId       = SubstrateComponentId(buildUuid(31))
+    val componentData     = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
+    val component         = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
+    val componentDataJson = """{"name":"Pumice","info":"porous"}"""
+    val expectedBody      = s"""{"id":"${componentId.value}","data":$componentDataJson,"status":"active"}"""
+    val expectedCall      = EditComponentCall(componentId = componentId, data = componentData)
+    val componentPath     = s"/substrates/components/${componentId.value}"
+    val refs              = Refs()
+    val server            = buildSubstrateApi(refs, editResult = ChangeSubstrateComponentResult.Updated(component))
+    val missingServer     = buildSubstrateApi(editResult = ChangeSubstrateComponentResult.ComponentMissing)
+    val archivedServer    = buildSubstrateApi(editResult = ChangeSubstrateComponentResult.ComponentArchived)
 
-    val edited   = put(url, componentDataJson, server)
-    val invalid  = put("/substrates/components/not-a-uuid", componentDataJson, server)
-    val missing  = put(url, componentDataJson, buildServer())
-    val archived = put(url, componentDataJson, buildServer(editResult = ChangeSubstrateComponentResult.ComponentArchived))
+    val editResponse     = sendPutRequest(componentPath, componentDataJson, server)
+    val invalidResponse  = sendPutRequest(path = "/substrates/components/not-a-uuid", componentDataJson, server)
+    val missingResponse  = sendPutRequest(componentPath, componentDataJson, missingServer)
+    val archivedResponse = sendPutRequest(componentPath, componentDataJson, archivedServer)
 
-    assertResponse(edited, StatusCode.Ok, componentJson)
-    assertResponse(invalid, StatusCode.BadRequest, """{"message":"invalid substrate component id"}""")
-    assertResponse(missing, StatusCode.NotFound, """{"message":"substrate component not found"}""")
-    assertResponse(archived, StatusCode.Conflict, """{"message":"substrate component is archived"}""")
-    assertEquals(refs.editedComponents.get(), Vector(componentId -> componentData))
+    assertResponse(editResponse, StatusCode.Ok, expectedBody)
+    assertResponse(invalidResponse, StatusCode.BadRequest, body = """{"message":"invalid substrate component id"}""")
+    assertResponse(missingResponse, StatusCode.NotFound, body = """{"message":"substrate component not found"}""")
+    assertResponse(archivedResponse, StatusCode.Conflict, body = """{"message":"substrate component is archived"}""")
+    assertEquals(refs.editComponentCalls.get(), Vector(expectedCall))
 
   test("should archive substrate components and reject unknown, already-archived, or invalid identifiers"):
+    val componentId           = SubstrateComponentId(buildUuid(31))
+    val componentData         = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
+    val archivedComponent     = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Archived)
+    val expectedBody          = s"""{"id":"${componentId.value}","data":{"name":"Pumice","info":"porous"},"status":"archived"}"""
+    val archivePath           = s"/substrates/components/${componentId.value}/archive"
+    val refs                  = Refs()
+    val server                = buildSubstrateApi(refs, archiveResult = ChangeSubstrateComponentResult.Updated(archivedComponent))
+    val missingServer         = buildSubstrateApi(archiveResult = ChangeSubstrateComponentResult.ComponentMissing)
+    val alreadyArchivedServer = buildSubstrateApi(archiveResult = ChangeSubstrateComponentResult.ComponentArchived)
+
+    val archiveResponse         = sendPostRequest(archivePath, body = "", server)
+    val invalidResponse         = sendPostRequest(path = "/substrates/components/not-a-uuid/archive", body = "", server)
+    val missingResponse         = sendPostRequest(archivePath, body = "", missingServer)
+    val alreadyArchivedResponse = sendPostRequest(archivePath, body = "", alreadyArchivedServer)
+
+    assertResponse(archiveResponse, StatusCode.Ok, expectedBody)
+    assertResponse(invalidResponse, StatusCode.BadRequest, body = """{"message":"invalid substrate component id"}""")
+    assertResponse(missingResponse, StatusCode.NotFound, body = """{"message":"substrate component not found"}""")
+    assertResponse(alreadyArchivedResponse, StatusCode.Conflict, body = """{"message":"substrate component is already archived"}""")
+    assertEquals(refs.archiveComponentCalls.get(), Vector(componentId))
+
+  test("should list substrate mixes"):
+    val componentId  = SubstrateComponentId(buildUuid(31))
+    val mixId        = buildUuid(41)
+    val substrate    = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
+    val mix          = SubstrateMix(mixId, SubstrateMixName("Cactus mix"), SubstrateMixNotes("Free-draining").some, substrate)
+    val expectedBody =
+      s"""[{"id":"$mixId","name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}]"""
     val refs   = Refs()
-    val server = buildServer(refs, archiveResult = ChangeSubstrateComponentResult.Updated(archivedComponent))
-    val url    = s"/substrates/components/${componentId.value}/archive"
+    val server = buildSubstrateApi(refs, mixReadResult = GetSubstrateMixesResult.Read(Vector(mix)))
 
-    val archived        = post(url, body = "", server)
-    val invalid         = post("/substrates/components/not-a-uuid/archive", body = "", server)
-    val missing         = post(url, body = "", buildServer())
-    val alreadyArchived = post(url, body = "", buildServer(archiveResult = ChangeSubstrateComponentResult.ComponentArchived))
+    val listResponse = sendGetRequest(path = "/substrates/mixes", server)
 
-    assertResponse(archived, StatusCode.Ok, archivedComponentJson)
-    assertResponse(invalid, StatusCode.BadRequest, """{"message":"invalid substrate component id"}""")
-    assertResponse(missing, StatusCode.NotFound, """{"message":"substrate component not found"}""")
-    assertResponse(alreadyArchived, StatusCode.Conflict, """{"message":"substrate component is already archived"}""")
-    assertEquals(refs.archivedComponents.get(), Vector(componentId))
+    assertResponse(listResponse, StatusCode.Ok, expectedBody)
+    assertEquals(refs.deleteMixCalls.get(), Vector.empty)
 
-  test("should hide substrate component catalog storage failures"):
-    val failure = RuntimeException("private details")
-    val server  = buildServer(
+  test("should save a substrate mix"):
+    val componentId  = SubstrateComponentId(buildUuid(31))
+    val mixId        = buildUuid(41)
+    val substrate    = Substrate.of(List(SubstratePart(componentId, share = 100))).getOrElse(fail("invalid test substrate"))
+    val mix          = SubstrateMix(mixId, SubstrateMixName("Cactus mix"), SubstrateMixNotes("Free-draining").some, substrate)
+    val mixDataJson  = s"""{"name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
+    val expectedBody =
+      s"""{"id":"$mixId","name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
+    val expectedCall = AddMixCall(name = mix.name, maybeNotes = mix.maybeNotes, substrate = substrate)
+    val refs         = Refs()
+    val server       = buildSubstrateApi(refs, mixAddResult = AddSubstrateMixResult.Added(mix))
+
+    val addResponse = sendPostRequest(path = "/substrates/mixes", mixDataJson, server)
+
+    assertResponse(addResponse, StatusCode.Created, expectedBody)
+    assertEquals(refs.addMixCalls.get(), Vector(expectedCall))
+    assertEquals(refs.deleteMixCalls.get(), Vector.empty)
+
+  test("should permanently delete a substrate mix"):
+    val mixId  = buildUuid(41)
+    val refs   = Refs()
+    val server = buildSubstrateApi(refs, mixDeleteResult = DeleteSubstrateMixResult.Deleted)
+
+    val deleteResponse = sendDeleteRequest(path = s"/substrates/mixes/$mixId", server)
+
+    assertEquals(deleteResponse.code, StatusCode.NoContent)
+    assertEquals(refs.deleteMixCalls.get(), Vector(mixId))
+
+  test("should reject saving a substrate mix with the same components and shares as an existing one"):
+    val componentId = SubstrateComponentId(buildUuid(31))
+    val mixDataJson = s"""{"name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
+    val server      = buildSubstrateApi(mixAddResult = AddSubstrateMixResult.DuplicateSubstrate)
+
+    val addResponse = sendPostRequest(path = "/substrates/mixes", mixDataJson, server)
+
+    assertResponse(addResponse, StatusCode.Conflict, body = """{"message":"a substrate mix with these components already exists"}""")
+
+  test("should reject saving a substrate mix with an invalid substrate"):
+    val server = buildSubstrateApi()
+
+    val addResponse = sendPostRequest(path = "/substrates/mixes", body = """{"name":"Cactus mix","notes":null,"substrate":[]}""", server)
+
+    assertEquals(addResponse.code, StatusCode.BadRequest)
+
+  test("should reject deleting a substrate mix with an invalid identifier"):
+    val server = buildSubstrateApi()
+
+    val deleteResponse = sendDeleteRequest(path = "/substrates/mixes/not-a-uuid", server)
+
+    assertResponse(deleteResponse, StatusCode.BadRequest, body = """{"message":"invalid substrate mix id"}""")
+
+  test("should report component storage failures without exposing their details"):
+    val componentId       = SubstrateComponentId(buildUuid(31))
+    val componentDataJson = """{"name":"Pumice","info":"porous"}"""
+    val componentPath     = s"/substrates/components/${componentId.value}"
+    val archivePath       = s"$componentPath/archive"
+    val failure           = RuntimeException("private details")
+    val server            = buildSubstrateApi(
       readResult = GetSubstrateComponentsResult.ReadFailed(failure),
       addResult = AddSubstrateComponentResult.AddFailed(failure),
       editResult = ChangeSubstrateComponentResult.UpdateFailed(failure),
       archiveResult = ChangeSubstrateComponentResult.UpdateFailed(failure)
     )
 
-    val listed   = get("/substrates/components", server)
-    val added    = post("/substrates/components", componentDataJson, server)
-    val edited   = put(s"/substrates/components/${componentId.value}", componentDataJson, server)
-    val archived = post(s"/substrates/components/${componentId.value}/archive", body = "", server)
+    val listResponse    = sendGetRequest(path = "/substrates/components", server)
+    val addResponse     = sendPostRequest(path = "/substrates/components", componentDataJson, server)
+    val editResponse    = sendPutRequest(componentPath, componentDataJson, server)
+    val archiveResponse = sendPostRequest(archivePath, body = "", server)
 
-    assertResponse(listed, StatusCode.InternalServerError, componentReadError)
-    assertResponse(added, StatusCode.InternalServerError, componentWriteError)
-    assertResponse(edited, StatusCode.InternalServerError, componentWriteError)
-    assertResponse(archived, StatusCode.InternalServerError, archiveFailedError)
+    val readErrorBody    = """{"message":"substrate components could not be read"}"""
+    val writeErrorBody   = """{"message":"substrate component could not be saved"}"""
+    val archiveErrorBody = """{"message":"substrate component could not be archived"}"""
+    assertResponse(listResponse, StatusCode.InternalServerError, readErrorBody)
+    assertResponse(addResponse, StatusCode.InternalServerError, writeErrorBody)
+    assertResponse(editResponse, StatusCode.InternalServerError, writeErrorBody)
+    assertResponse(archiveResponse, StatusCode.InternalServerError, archiveErrorBody)
 
-  test("should list, save, and permanently delete substrate mixes at their shared resource path"):
-    val refs   = Refs()
-    val server = buildServer(refs, mixAddResult = AddSubstrateMixResult.Added(mix))
-
-    val listed  = get("/substrates/mixes", server)
-    val added   = post("/substrates/mixes", mixDataJson, server)
-    val deleted = delete(s"/substrates/mixes/$mixId", server)
-
-    assertResponse(listed, StatusCode.Ok, s"[$mixJson]")
-    assertResponse(added, StatusCode.Created, mixJson)
-    assertEquals(deleted.code, StatusCode.NoContent)
-    assertEquals(refs.deletedMixes.get(), Vector(mixId))
-
-  test("should reject saving a substrate mix with the same components and shares as an existing one"):
-    val server = buildServer(mixAddResult = AddSubstrateMixResult.DuplicateSubstrate)
-
-    val added = post("/substrates/mixes", mixDataJson, server)
-
-    assertResponse(added, StatusCode.Conflict, """{"message":"a substrate mix with these components already exists"}""")
-
-  test("should reject saving a substrate mix with an invalid substrate"):
-    val server = buildServer()
-
-    val added = post("/substrates/mixes", """{"name":"Cactus mix","notes":null,"substrate":[]}""", server)
-
-    assertEquals(added.code, StatusCode.BadRequest)
-
-  test("should reject deleting a substrate mix with an invalid identifier"):
-    val server = buildServer()
-
-    val deleted = delete("/substrates/mixes/not-a-uuid", server)
-
-    assertResponse(deleted, StatusCode.BadRequest, """{"message":"invalid substrate mix id"}""")
-
-  test("should hide substrate mix catalog storage failures"):
-    val failure = RuntimeException("private details")
-    val server  = buildServer(
+  test("should report mix storage failures without exposing their details"):
+    val componentId = SubstrateComponentId(buildUuid(31))
+    val mixId       = buildUuid(41)
+    val mixDataJson = s"""{"name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}"""
+    val failure     = RuntimeException("private details")
+    val server      = buildSubstrateApi(
       mixReadResult = GetSubstrateMixesResult.ReadFailed(failure),
       mixAddResult = AddSubstrateMixResult.AddFailed(failure),
       mixDeleteResult = DeleteSubstrateMixResult.DeleteFailed(failure)
     )
 
-    val listed  = get("/substrates/mixes", server)
-    val added   = post("/substrates/mixes", mixDataJson, server)
-    val deleted = delete(s"/substrates/mixes/$mixId", server)
+    val listResponse   = sendGetRequest(path = "/substrates/mixes", server)
+    val addResponse    = sendPostRequest(path = "/substrates/mixes", mixDataJson, server)
+    val deleteResponse = sendDeleteRequest(path = s"/substrates/mixes/$mixId", server)
 
-    assertResponse(listed, StatusCode.InternalServerError, mixReadError)
-    assertResponse(added, StatusCode.InternalServerError, mixWriteError)
-    assertResponse(deleted, StatusCode.InternalServerError, mixDeleteError)
+    val readErrorBody   = """{"message":"substrate mixes could not be read"}"""
+    val writeErrorBody  = """{"message":"substrate mix could not be saved"}"""
+    val deleteErrorBody = """{"message":"substrate mix could not be deleted"}"""
+    assertResponse(listResponse, StatusCode.InternalServerError, readErrorBody)
+    assertResponse(addResponse, StatusCode.InternalServerError, writeErrorBody)
+    assertResponse(deleteResponse, StatusCode.InternalServerError, deleteErrorBody)
+
+  private case class EditComponentCall(componentId: SubstrateComponentId, data: SubstrateComponentData)
+  private case class AddMixCall(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate)
 
   private case class Refs(
-      addedComponents: AtomicReference[Vector[SubstrateComponentData]] = AtomicReference(Vector.empty),
-      editedComponents: AtomicReference[Vector[(SubstrateComponentId, SubstrateComponentData)]] = AtomicReference(Vector.empty),
-      archivedComponents: AtomicReference[Vector[SubstrateComponentId]] = AtomicReference(Vector.empty),
-      deletedMixes: AtomicReference[Vector[UUID]] = AtomicReference(Vector.empty)
+      addComponentCalls: AtomicReference[Vector[SubstrateComponentData]] = AtomicReference(Vector.empty),
+      editComponentCalls: AtomicReference[Vector[EditComponentCall]] = AtomicReference(Vector.empty),
+      archiveComponentCalls: AtomicReference[Vector[SubstrateComponentId]] = AtomicReference(Vector.empty),
+      addMixCalls: AtomicReference[Vector[AddMixCall]] = AtomicReference(Vector.empty),
+      deleteMixCalls: AtomicReference[Vector[UUID]] = AtomicReference(Vector.empty)
   )
 
-  private def buildServer(
+  private def buildSubstrateApi(
       refs: Refs = Refs(),
-      readResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.Read(Vector(component)),
-      addResult: AddSubstrateComponentResult = AddSubstrateComponentResult.Added(component),
-      editResult: ChangeSubstrateComponentResult = ChangeSubstrateComponentResult.ComponentMissing,
-      archiveResult: ChangeSubstrateComponentResult = ChangeSubstrateComponentResult.ComponentMissing,
-      mixReadResult: GetSubstrateMixesResult = GetSubstrateMixesResult.Read(Vector(mix)),
-      mixAddResult: AddSubstrateMixResult = AddSubstrateMixResult.Added(mix),
-      mixDeleteResult: DeleteSubstrateMixResult = DeleteSubstrateMixResult.Deleted
+      readResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.ReadFailed(RuntimeException("unexpected component read")),
+      addResult: AddSubstrateComponentResult = AddSubstrateComponentResult.AddFailed(RuntimeException("unexpected component add")),
+      editResult: ChangeSubstrateComponentResult = ChangeSubstrateComponentResult.UpdateFailed(RuntimeException("unexpected component edit")),
+      archiveResult: ChangeSubstrateComponentResult = ChangeSubstrateComponentResult.UpdateFailed(RuntimeException("unexpected component archive")),
+      mixReadResult: GetSubstrateMixesResult = GetSubstrateMixesResult.ReadFailed(RuntimeException("unexpected mix read")),
+      mixAddResult: AddSubstrateMixResult = AddSubstrateMixResult.AddFailed(RuntimeException("unexpected mix add")),
+      mixDeleteResult: DeleteSubstrateMixResult = DeleteSubstrateMixResult.DeleteFailed(RuntimeException("unexpected mix delete"))
   ) =
     val catalog = new SubstrateCatalog:
-      override def warmDisplayNames(): Unit                                                         = ()
-      override def getSubstrateComponents: GetSubstrateComponentsResult                             = readResult
+      override def getSubstrateComponents: GetSubstrateComponentsResult                                            = readResult
+      override def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult =
+        fail("substrate endpoints must not check component availability")
       override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
-        refs.addedComponents.updateAndGet(_ :+ data).pipe(_ => addResult)
+        refs.addComponentCalls.updateAndGet(_ :+ data).pipe(_ => addResult)
       override def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult =
-        refs.editedComponents.updateAndGet(_ :+ (id -> data)).pipe(_ => editResult)
+        refs.editComponentCalls.updateAndGet(_ :+ EditComponentCall(componentId = id, data = data)).pipe(_ => editResult)
       override def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult =
-        refs.archivedComponents.updateAndGet(_ :+ id).pipe(_ => archiveResult)
+        refs.archiveComponentCalls.updateAndGet(_ :+ id).pipe(_ => archiveResult)
       override def getSubstrateMixes: GetSubstrateMixesResult = mixReadResult
       override def addSubstrateMix(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate): AddSubstrateMixResult =
-        mixAddResult
+        refs.addMixCalls.updateAndGet(_ :+ AddMixCall(name = name, maybeNotes = maybeNotes, substrate = substrate)).pipe(_ => mixAddResult)
       override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
-        refs.deletedMixes.updateAndGet(_ :+ id).pipe(_ => mixDeleteResult)
-    TapirStubInterpreter(SttpBackendStub.synchronous)
-      .whenServerEndpointsRunLogic(SubstrateApi.serverEndpoints(using catalog))
-      .backend()
+        refs.deleteMixCalls.updateAndGet(_ :+ id).pipe(_ => mixDeleteResult)
+    TapirStubInterpreter(SttpBackendStub.synchronous).whenServerEndpointsRunLogic(SubstrateApi.serverEndpoints(using catalog)).backend()
 
   private type TestServer = SttpBackend[Identity, Any]
 
-  private def get(path: String, server: TestServer) =
+  private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  private def post(path: String, body: String, server: TestServer) =
+  private def sendPostRequest(path: String, body: String, server: TestServer) =
     basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  private def put(path: String, body: String, server: TestServer) =
+  private def sendPutRequest(path: String, body: String, server: TestServer) =
     basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  private def delete(path: String, server: TestServer) =
+  private def sendDeleteRequest(path: String, server: TestServer) =
     basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  private def jsonBody(response: Response[Either[String, String]]) = json(response.body.merge)
-  private def json(value: String)                                  = parse(value).fold(error => fail(error.message), identity)
+  private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
+  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)
   private def assertResponse(response: Response[Either[String, String]], status: StatusCode, body: String): Unit =
-    assertEquals(response.code -> jsonBody(response), status -> json(body))
+    assertEquals(response.code -> decodeJsonBody(response), status -> parseJson(body))

@@ -5,7 +5,7 @@ import type { PlantClient } from "../domain/Plant";
 import type { SubstrateClient } from "../domain/SubstrateCatalog";
 import { isAttentionProjectionValid } from "./AttentionProjection";
 
-export const openDormancyPeriod = (
+export const findOpenDormancyPeriod = (
   periods: readonly Journal.DormancyPeriod[],
 ): Journal.DormancyPeriod | undefined => periods.find((period) => period.endedAt === null);
 
@@ -23,8 +23,8 @@ export interface CemeteryHistory {
   readonly page: Journal.OperationPage;
 }
 
-export const recentOperationCount = Journal.positiveInt(3);
-const recentWindow = { offset: Journal.nonNegativeInt(0), size: recentOperationCount };
+export const recentOperationCount = Journal.parsePositiveInt(3);
+const recentWindow = { offset: Journal.parseNonNegativeInt(0), size: recentOperationCount };
 
 type LoadResult =
   | { kind: "garden"; histories: readonly GardenHistory[]; count: Journal.NonNegativeInt }
@@ -51,123 +51,135 @@ interface JournalUpdates {
 }
 
 export const createJournalLoader = (ports: JournalReads, updates: JournalUpdates) => {
-  let version = 0;
+  let loadVersion = 0;
   let activeIds: ReadonlySet<Journal.PlantId> | undefined;
-  const fail = () => {
+  const publishLoadFailure = () => {
     updates.publish({ kind: "failed" });
   };
-  const latest = async (load: (isCurrent: () => boolean) => Promise<void>) => {
-    const request = ++version;
-    const isCurrent = () => request === version;
+  const loadLatest = async (load: (isCurrent: () => boolean) => Promise<void>) => {
+    const requestVersion = ++loadVersion;
+    const isCurrent = () => requestVersion === loadVersion;
     try {
       await load(isCurrent);
     } catch {
-      if (isCurrent()) fail();
+      if (isCurrent()) publishLoadFailure();
     }
   };
 
   return {
     cancel: () => {
-      ++version;
+      ++loadVersion;
     },
     activeIds: () => activeIds,
     loadGarden: (display: (update: () => void) => Promise<void>) =>
-      latest(async (isCurrent) => {
-        const previous = new Map(
+      loadLatest(async (isCurrent) => {
+        const previousPeriodsByPlant = new Map(
           updates.histories().map(({ plant, periods }) => [plant.id, periods]),
         );
         const { plants, operations, substrates, pesticideCatalog } = ports;
-        const [garden, count, components, mixes, pesticides] = await Promise.all([
-          plants.getPlants(),
-          plants.getArchivedCount(),
-          substrates.getSubstrateComponents(),
-          substrates.getSubstrateMixes(),
-          pesticideCatalog.getPesticides(),
-        ]);
+        const [gardenResult, archivedCountResult, componentsResult, mixesResult, pesticidesResult] =
+          await Promise.all([
+            plants.getPlants(),
+            plants.getArchivedCount(),
+            substrates.getSubstrateComponents(),
+            substrates.getSubstrateMixes(),
+            pesticideCatalog.getPesticides(),
+          ]);
         if (!isCurrent()) return;
         if (
-          garden.kind !== "read" ||
-          count.kind !== "read" ||
-          components.kind !== "read" ||
-          mixes.kind !== "read" ||
-          pesticides.kind !== "read"
+          gardenResult.kind !== "read" ||
+          archivedCountResult.kind !== "read" ||
+          componentsResult.kind !== "read" ||
+          mixesResult.kind !== "read" ||
+          pesticidesResult.kind !== "read"
         ) {
-          fail();
+          publishLoadFailure();
           return;
         }
         updates.catalogs({
-          components: components.entries,
-          mixes: mixes.entries,
-          pesticides: pesticides.entries,
+          components: componentsResult.entries,
+          mixes: mixesResult.entries,
+          pesticides: pesticidesResult.entries,
         });
-        const ids = new Set(garden.plants.map((plant) => plant.id));
-        const attention = updates.attention();
+        const gardenPlantIds = new Set(gardenResult.plants.map((plant) => plant.id));
+        const maybeAttention = updates.attention();
         if (
-          attention !== undefined &&
-          !isAttentionProjectionValid(attention, ids, updates.recentlyArchived())
+          maybeAttention !== undefined &&
+          !isAttentionProjectionValid(maybeAttention, gardenPlantIds, updates.recentlyArchived())
         ) {
-          fail();
+          publishLoadFailure();
           return;
         }
-        activeIds = ids;
+        activeIds = gardenPlantIds;
 
-        const records = await Promise.all(
-          garden.plants.map(async (plant) => {
-            const [operationsResult, dormancy] = await Promise.all([
+        const gardenReads = await Promise.all(
+          gardenResult.plants.map(async (plant) => {
+            const [operationsResult, dormancyResult] = await Promise.all([
               operations.getOperations(plant.id, recentWindow),
               plants.getDormancy(plant.id),
             ]);
-            return { plant, operationsResult, dormancy };
+            return { plant, operationsResult, dormancyResult };
           }),
         );
         if (!isCurrent()) return;
         await display(() => {
           if (!isCurrent()) return;
-          const saved = new Map(
+          const savedPeriodsByPlant = new Map(
             updates
               .histories()
-              .filter(({ plant, periods }) => previous.get(plant.id) !== periods)
+              .filter(({ plant, periods }) => previousPeriodsByPlant.get(plant.id) !== periods)
               .map(({ plant, periods }) => [plant.id, periods]),
           );
           const histories: GardenHistory[] = [];
-          for (const { plant, operationsResult, dormancy } of records) {
-            const periods =
-              saved.get(plant.id) ?? (dormancy.kind === "read" ? dormancy.periods : undefined);
-            if (operationsResult.kind !== "read" || periods === undefined) {
-              fail();
+          for (const { plant, operationsResult, dormancyResult } of gardenReads) {
+            const maybePeriods =
+              savedPeriodsByPlant.get(plant.id) ??
+              (dormancyResult.kind === "read" ? dormancyResult.periods : undefined);
+            if (operationsResult.kind !== "read" || maybePeriods === undefined) {
+              publishLoadFailure();
               return;
             }
-            histories.push({ kind: "garden", plant, page: operationsResult.page, periods });
+            histories.push({
+              kind: "garden",
+              plant,
+              page: operationsResult.page,
+              periods: maybePeriods,
+            });
           }
-          updates.publish({ kind: "garden", histories, count: count.count });
+          updates.publish({ kind: "garden", histories, count: archivedCountResult.count });
         });
       }),
     loadCemetery: () =>
-      latest(async (isCurrent) => {
+      loadLatest(async (isCurrent) => {
         const { plants, operations } = ports;
-        const cemetery = await plants.getPlants("archived");
+        const cemeteryResult = await plants.getPlants("archived");
         if (!isCurrent()) return;
-        if (cemetery.kind !== "read") {
-          fail();
+        if (cemeteryResult.kind !== "read") {
+          publishLoadFailure();
           return;
         }
-        const records = await Promise.all(
-          cemetery.plants.map(async (plant) => {
-            const [dates, page] = await Promise.all([
+        const cemeteryReads = await Promise.all(
+          cemeteryResult.plants.map(async (plant) => {
+            const [datesResult, operationsResult] = await Promise.all([
               operations.getOperationDates(plant.id),
               operations.getOperations(plant.id, recentWindow),
             ]);
-            return { plant, dates, page };
+            return { plant, datesResult, operationsResult };
           }),
         );
         if (!isCurrent()) return;
         const histories: CemeteryHistory[] = [];
-        for (const { plant, dates, page } of records) {
-          if (dates.kind !== "read" || page.kind !== "read") {
-            fail();
+        for (const { plant, datesResult, operationsResult } of cemeteryReads) {
+          if (datesResult.kind !== "read" || operationsResult.kind !== "read") {
+            publishLoadFailure();
             return;
           }
-          histories.push({ kind: "cemetery", plant, dates: dates.dates, page: page.page });
+          histories.push({
+            kind: "cemetery",
+            plant,
+            dates: datesResult.dates,
+            page: operationsResult.page,
+          });
         }
         updates.publish({ kind: "cemetery", histories });
       }),

@@ -10,16 +10,16 @@ export const cardsBreakpoint = "(max-width: 62rem)";
 // Tracks whether the stacked cards layout is active, reactively across resizes.
 // jsdom has no matchMedia, so an absent implementation reads as the desktop view.
 export const useCardsView = (): Accessor<boolean> => {
-  const matches = () =>
+  const matchesCardsBreakpoint = () =>
     typeof window.matchMedia === "function" && window.matchMedia(cardsBreakpoint).matches;
-  const [cardsView, setCardsView] = createSignal(matches());
+  const [cardsView, setCardsView] = createSignal(matchesCardsBreakpoint());
   onMount(() => {
     if (typeof window.matchMedia !== "function") return;
     const query = window.matchMedia(cardsBreakpoint);
-    const sync = (event: MediaQueryListEvent) => setCardsView(event.matches);
-    query.addEventListener("change", sync);
+    const updateCardsView = (event: MediaQueryListEvent) => setCardsView(event.matches);
+    query.addEventListener("change", updateCardsView);
     onCleanup(() => {
-      query.removeEventListener("change", sync);
+      query.removeEventListener("change", updateCardsView);
     });
   });
   return cardsView;

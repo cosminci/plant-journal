@@ -2,16 +2,16 @@ package gardening.usecases
 
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult}
 import gardening.ports.OperationStore.{InvalidOperationReferences, EditOperationResult}
-import gardening.ports.PesticideStore.GetPesticidesResult
 import gardening.ports.PlantStore.GetPlantResult
-import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
+import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
+import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 import OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.ports.{OperationStore, PlantStore, SubstrateStore, PesticideStore, OperationLedgerMetricsApi}
+import gardening.ports.{OperationStore, PlantStore, OperationLedgerMetricsApi}
 import gardening.capabilities.{IdGenerator, ExclusiveLock, Logger}
 import gardening.domain.plants.*
 
@@ -45,21 +45,21 @@ object OperationLedger:
   def make(using
       store: OperationStore^,
       plantStore: PlantStore^,
-      substrateStore: SubstrateStore^,
-      pesticideStore: PesticideStore^,
+      substrateCatalog: SubstrateCatalog^,
+      pesticideCatalog: PesticideCatalog^,
       idGen: IdGenerator^,
       lock: ExclusiveLock^
   )(using
       log: Logger^,
       metrics: OperationLedgerMetricsApi^
-  ): OperationLedger^{store, plantStore, substrateStore, pesticideStore, idGen, lock, log, metrics} =
+  ): OperationLedger^{store, plantStore, substrateCatalog, pesticideCatalog, idGen, lock, log, metrics} =
     new LiveOperationLedger
 
   final private class LiveOperationLedger(using
       store: OperationStore^,
       plantStore: PlantStore^,
-      substrateStore: SubstrateStore^,
-      pesticideStore: PesticideStore^,
+      substrateCatalog: SubstrateCatalog^,
+      pesticideCatalog: PesticideCatalog^,
       idGen: IdGenerator^,
       lock: ExclusiveLock^
   )(using log: Logger^, metrics: OperationLedgerMetricsApi^) extends OperationLedger:
@@ -101,14 +101,14 @@ object OperationLedger:
       LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
 
     private def recordOperation(operation: Operation) =
-      substrateUpdate(operation, maybeLatest => maybeLatest.forall(previous => isAtLeastAsRecent(operation, previous)))
+      resolveSubstrateUpdate(operation, maybeLatest => maybeLatest.forall(previous => isAtLeastAsRecent(operation, previous)))
         .fold(AddOperationResult.LoggingFailed.apply, store.addOperation(operation, _))
 
     override def editOperation(operation: OperationId, details: OperationDetails): EditOperationResult = lock.exclusively:
       store.getOperation(operation) match
         case GetOperationResult.ReadFailed(reason) => EditOperationResult.EditFailed(reason).tap(_ => log.error("edit operation", reason))
         case GetOperationResult.RecordMissing      => EditOperationResult.OperationMissing
-        case GetOperationResult.Read(found) if !sameType(found.details, details) =>
+        case GetOperationResult.Read(found) if !hasSameOperationType(found.details, details) =>
           EditOperationResult.OperationTypeMismatch
         case GetOperationResult.Read(found) => validateAndAmend(found, details)
 
@@ -123,14 +123,14 @@ object OperationLedger:
             case _                                      => ()
 
     private def amendOperation(operation: Operation) =
-      substrateUpdate(operation, _.exists(_.id.value === operation.id.value))
+      resolveSubstrateUpdate(operation, _.exists(_.id.value === operation.id.value))
         .fold(EditOperationResult.EditFailed.apply, store.updateOperation(operation.id, operation.details, _))
 
-    private def substrateUpdate(operation: Operation, shouldSync: Option[Operation] => Boolean) =
+    private def resolveSubstrateUpdate(operation: Operation, shouldSync: Option[Operation] => Boolean) =
       operation.details match
         case _: OperationDetails.Care      => none[Substrate].asRight
         case repot: OperationDetails.Repot =>
-          latestRepot(operation.plantId).map(maybeLatest => Option.when(shouldSync(maybeLatest))(repot.substrate))
+          readLatestRepot(operation.plantId).map(maybeLatest => Option.when(shouldSync(maybeLatest))(repot.substrate))
 
     private def isAtLeastAsRecent(candidate: Operation, previous: Operation) =
       val dateOrder = candidate.date.compareTo(previous.date)
@@ -145,30 +145,30 @@ object OperationLedger:
         yield deleted.tap(_ => log.info(s"operation deleted ${found.id.value}"))
       deletionResult.merge
 
-    private def readOperation(operation: OperationId): Either[DeleteOperationResult, Operation] =
+    private def readOperation(operation: OperationId) =
       store.getOperation(operation) match
         case GetOperationResult.Read(found)        => found.asRight
         case GetOperationResult.RecordMissing      => DeleteOperationResult.OperationMissing.asLeft
         case GetOperationResult.ReadFailed(reason) =>
-          DeleteOperationResult.DeleteFailed(reason).asLeft.tap(_ => log.error("delete operation", reason))
+          DeleteOperationResult.DeleteFailed(reason).asLeft[Operation].tap(_ => log.error("delete operation", reason))
 
-    private def rejectLatestRepot(operation: Operation): Either[DeleteOperationResult, Unit] =
+    private def rejectLatestRepot(operation: Operation) =
       operation.details match
         case _: OperationDetails.Care  => ().asRight
         case _: OperationDetails.Repot =>
-          latestRepot(operation.plantId).map(_.exists(_.id.value === operation.id.value)) match
+          readLatestRepot(operation.plantId).map(_.exists(_.id.value === operation.id.value)) match
             case Right(true)  => DeleteOperationResult.CannotDeleteLatestRepot.asLeft
             case Right(false) => ().asRight
-            case Left(reason) => DeleteOperationResult.DeleteFailed(reason).asLeft.tap(_ => log.error("delete operation", reason))
+            case Left(reason) => DeleteOperationResult.DeleteFailed(reason).asLeft[Unit].tap(_ => log.error("delete operation", reason))
 
-    private def deleteFromStore(operation: OperationId): Either[DeleteOperationResult, DeleteOperationResult] =
+    private def deleteFromStore(operation: OperationId) =
       store.removeOperation(operation) match
         case RemoveOperationResult.Removed              => DeleteOperationResult.Deleted.asRight
         case RemoveOperationResult.OperationMissing     => DeleteOperationResult.OperationMissing.asLeft
         case RemoveOperationResult.RemoveFailed(reason) =>
-          DeleteOperationResult.DeleteFailed(reason).asLeft.tap(_ => log.error("delete operation", reason))
+          DeleteOperationResult.DeleteFailed(reason).asLeft[DeleteOperationResult].tap(_ => log.error("delete operation", reason))
 
-    private def recordOperationMetrics(plant: PlantId, details: OperationDetails): Unit =
+    private def recordOperationMetrics(plant: PlantId, details: OperationDetails) =
       details match
         case care: OperationDetails.Care =>
           care.actions.foreach(metrics.incrementAction)
@@ -182,7 +182,7 @@ object OperationLedger:
       case Unavailable(reason: InvalidOperationReferences)
       case ReadFailed(reason: Throwable)
 
-    private def validateOperationDetails(details: OperationDetails, maybePrevious: Option[OperationDetails]): Either[ReferenceValidation, Unit] =
+    private def validateOperationDetails(details: OperationDetails, maybePrevious: Option[OperationDetails]) =
       details match
         case op: OperationDetails.Care if
               (op.pesticides.nonEmpty && !op.actions.contains(ActionType.Pesticide)) ||
@@ -192,35 +192,36 @@ object OperationLedger:
           val retained = maybePrevious.collect { case care: OperationDetails.Care => care.pesticides }.getOrElse(Set.empty)
           validatePesticides(op.pesticides.diff(retained))
         case op: OperationDetails.Repot =>
-          val retained = maybePrevious.collect { case repot: OperationDetails.Repot => ActiveCatalogReferences.componentIds(repot.substrate) }
-            .getOrElse(Set.empty)
-          validateSubstrateComponents(ActiveCatalogReferences.componentIds(op.substrate).diff(retained))
+          val retained = maybePrevious.collect { case repot: OperationDetails.Repot => componentIds(repot.substrate) }.getOrElse(Set.empty)
+          validateSubstrateComponents(componentIds(op.substrate).diff(retained))
 
-    private def validatePesticides(selected: Set[PesticideId]): Either[ReferenceValidation, Unit] =
+    private def componentIds(substrate: Substrate) =
+      substrate.parts.iterator.map(_.componentId).toSet
+
+    private def validatePesticides(selected: Set[PesticideId]) =
       if selected.isEmpty then ().asRight
       else
-        pesticideStore.getPesticides match
-          case GetPesticidesResult.Read(pesticides) =>
-            val missing = ActiveCatalogReferences.missingPesticides(selected, pesticides)
-            Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(missing)))
-          case GetPesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
+        pesticideCatalog.findUnavailablePesticides(selected) match
+          case FindUnavailablePesticidesResult.Checked(unavailable) =>
+            Either.cond(unavailable.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(unavailable)))
+          case FindUnavailablePesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
-    private def validateSubstrateComponents(selected: Set[SubstrateComponentId]): Either[ReferenceValidation, Unit] =
+    private def validateSubstrateComponents(selected: Set[SubstrateComponentId]) =
       if selected.isEmpty then ().asRight
       else
-        substrateStore.getSubstrateComponents match
-          case GetSubstrateComponentsResult.Read(components) =>
-            val missing = ActiveCatalogReferences.missingComponents(selected, components)
-            Either.cond(missing.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(missing)))
-          case GetSubstrateComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
+        substrateCatalog.findUnavailableComponents(selected) match
+          case FindUnavailableComponentsResult.Checked(unavailable) =>
+            if unavailable.isEmpty then ().asRight
+            else ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(unavailable)).asLeft
+          case FindUnavailableComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
-    private def latestRepot(plant: PlantId) =
+    private def readLatestRepot(plant: PlantId) =
       store.getLatestRepot(plant) match
         case GetLatestRepotResult.Found(found)       => found.some.asRight
         case GetLatestRepotResult.NotRecorded        => None.asRight
         case GetLatestRepotResult.ReadFailed(reason) => reason.asLeft
 
-    private def sameType(first: OperationDetails, second: OperationDetails) =
+    private def hasSameOperationType(first: OperationDetails, second: OperationDetails) =
       (first, second) match
         case (_: OperationDetails.Care, _: OperationDetails.Care)   => true
         case (_: OperationDetails.Repot, _: OperationDetails.Repot) => true

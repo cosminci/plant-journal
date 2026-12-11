@@ -1,24 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { makeHttpSubstrateClient } from "../../../src/adapters/http/HttpSubstrateClient";
 import * as Journal from "../../../src/domain/Journal";
-import { jsonResponse, respondingWith } from "./HttpTestSupport";
+import { buildJsonResponse, stubHttpResponses } from "./HttpTestSupport";
 
-const perliteId = Journal.substrateComponentId("00000000-0000-4000-8000-000000000003");
+const perliteId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
 const perlite = {
   id: perliteId,
   data: {
-    name: Journal.substrateComponentName("Perlite"),
-    maybeInfo: Journal.substrateComponentInfo("Adds drainage"),
+    name: Journal.parseSubstrateComponentName("Perlite"),
+    maybeInfo: Journal.parseSubstrateComponentInfo("Adds drainage"),
   },
   status: "active" as const,
 };
 
-const mixId = Journal.substrateMixId("00000000-0000-4000-8000-000000000004");
-const mixSubstrate = Journal.substrate([{ component: perliteId, share: Journal.percentage(100) }]);
+const mixId = Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000004");
+const mixSubstrate = Journal.makeSubstrate([
+  { component: perliteId, share: Journal.parsePercentage(100) },
+]);
 const mix = {
   id: mixId,
-  name: Journal.substrateMixName("Standard mix"),
-  maybeNotes: Journal.substrateMixNotes("Works well for aroids"),
+  name: Journal.parseSubstrateMixName("Standard mix"),
+  maybeNotes: Journal.parseSubstrateMixNotes("Works well for aroids"),
   substrate: mixSubstrate,
 };
 
@@ -26,9 +28,9 @@ describe("HttpSubstrateClient", () => {
   it("should read substrate components at their resource path", async () => {
     const requests: Request[] = [];
     const client = makeHttpSubstrateClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse([
+          buildJsonResponse([
             {
               id: perliteId,
               data: { name: "Perlite", info: "Adds drainage" },
@@ -52,13 +54,13 @@ describe("HttpSubstrateClient", () => {
   it("should add and edit substrate components with the same wire representations", async () => {
     const requests: Request[] = [];
     const client = makeHttpSubstrateClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse(
+          buildJsonResponse(
             { id: perliteId, data: { name: "Perlite", info: "Adds drainage" }, status: "active" },
             201,
           ),
-          jsonResponse({
+          buildJsonResponse({
             id: perliteId,
             data: { name: "Fine perlite", info: null },
             status: "active",
@@ -67,7 +69,10 @@ describe("HttpSubstrateClient", () => {
         requests,
       ),
     );
-    const editedData = { name: Journal.substrateComponentName("Fine perlite"), maybeInfo: null };
+    const editedData = {
+      name: Journal.parseSubstrateComponentName("Fine perlite"),
+      maybeInfo: null,
+    };
 
     const added = await client.addSubstrateComponent(perlite.data);
     const edited = await client.editSubstrateComponent(perliteId, editedData);
@@ -94,15 +99,15 @@ describe("HttpSubstrateClient", () => {
   it("should archive a substrate component and distinguish an unknown or already-archived one", async () => {
     const requests: Request[] = [];
     const client = makeHttpSubstrateClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse({
+          buildJsonResponse({
             id: perliteId,
             data: { name: "Perlite", info: "Adds drainage" },
             status: "archived",
           }),
-          jsonResponse({ message: "substrate component not found" }, 404),
-          jsonResponse({ message: "substrate component is already archived" }, 409),
+          buildJsonResponse({ message: "substrate component not found" }, 404),
+          buildJsonResponse({ message: "substrate component is already archived" }, 409),
         ],
         requests,
       ),
@@ -127,13 +132,13 @@ describe("HttpSubstrateClient", () => {
 
   it("should distinguish missing or archived records from catalog failures", async () => {
     const client = makeHttpSubstrateClient(
-      respondingWith([
-        jsonResponse({ message: "substrate components could not be read" }, 500),
-        jsonResponse({ message: "substrate component could not be saved" }, 500),
-        jsonResponse({ message: "substrate component not found" }, 404),
-        jsonResponse({ message: "substrate component is archived" }, 409),
-        jsonResponse({ message: "substrate component could not be saved" }, 500),
-        jsonResponse({ message: "substrate component could not be archived" }, 500),
+      stubHttpResponses([
+        buildJsonResponse({ message: "substrate components could not be read" }, 500),
+        buildJsonResponse({ message: "substrate component could not be saved" }, 500),
+        buildJsonResponse({ message: "substrate component not found" }, 404),
+        buildJsonResponse({ message: "substrate component is archived" }, 409),
+        buildJsonResponse({ message: "substrate component could not be saved" }, 500),
+        buildJsonResponse({ message: "substrate component could not be archived" }, 500),
       ]),
     );
 
@@ -168,7 +173,7 @@ describe("HttpSubstrateClient", () => {
 
   it("should surface network failures without reporting a successful catalog edit", async () => {
     const reason = new Error("offline");
-    const client = makeHttpSubstrateClient(respondingWith(new Array<Error>(4).fill(reason)));
+    const client = makeHttpSubstrateClient(stubHttpResponses(new Array<Error>(4).fill(reason)));
 
     const read = await client.getSubstrateComponents();
     const added = await client.addSubstrateComponent(perlite.data);
@@ -183,17 +188,17 @@ describe("HttpSubstrateClient", () => {
 
   it("should read substrate mixes at their resource path", async () => {
     const requests: Request[] = [];
-    const noNotesMixId = Journal.substrateMixId("00000000-0000-4000-8000-000000000005");
+    const noNotesMixId = Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000005");
     const noNotesMix = {
       id: noNotesMixId,
-      name: Journal.substrateMixName("Bare mix"),
+      name: Journal.parseSubstrateMixName("Bare mix"),
       maybeNotes: null,
       substrate: mixSubstrate,
     };
     const client = makeHttpSubstrateClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse([
+          buildJsonResponse([
             {
               id: mixId,
               name: "Standard mix",
@@ -224,9 +229,9 @@ describe("HttpSubstrateClient", () => {
   it("should add a substrate mix with the wire componentId field", async () => {
     const requests: Request[] = [];
     const client = makeHttpSubstrateClient(
-      respondingWith(
+      stubHttpResponses(
         [
-          jsonResponse(
+          buildJsonResponse(
             {
               id: mixId,
               name: "Standard mix",
@@ -235,7 +240,10 @@ describe("HttpSubstrateClient", () => {
             },
             201,
           ),
-          jsonResponse({ message: "a substrate mix with these components already exists" }, 409),
+          buildJsonResponse(
+            { message: "a substrate mix with these components already exists" },
+            409,
+          ),
         ],
         requests,
       ),
@@ -261,10 +269,10 @@ describe("HttpSubstrateClient", () => {
 
   it("should retain storage failure outcomes for substrate mixes", async () => {
     const client = makeHttpSubstrateClient(
-      respondingWith([
-        jsonResponse({ message: "substrate mixes could not be read" }, 500),
-        jsonResponse({ message: "substrate mix could not be saved" }, 500),
-        jsonResponse({ message: "substrate mix could not be deleted" }, 500),
+      stubHttpResponses([
+        buildJsonResponse({ message: "substrate mixes could not be read" }, 500),
+        buildJsonResponse({ message: "substrate mix could not be saved" }, 500),
+        buildJsonResponse({ message: "substrate mix could not be deleted" }, 500),
       ]),
     );
 
@@ -289,7 +297,7 @@ describe("HttpSubstrateClient", () => {
   it("should delete a substrate mix at its resource path", async () => {
     const requests: Request[] = [];
     const client = makeHttpSubstrateClient(
-      respondingWith([new Response(null, { status: 204 })], requests),
+      stubHttpResponses([new Response(null, { status: 204 })], requests),
     );
 
     const result = await client.deleteSubstrateMix(mixId);
@@ -303,7 +311,7 @@ describe("HttpSubstrateClient", () => {
 
   it("should surface network failures for substrate mix operations", async () => {
     const reason = new Error("offline");
-    const client = makeHttpSubstrateClient(respondingWith(new Array<Error>(3).fill(reason)));
+    const client = makeHttpSubstrateClient(stubHttpResponses(new Array<Error>(3).fill(reason)));
 
     const read = await client.getSubstrateMixes();
     const added = await client.addSubstrateMix(mix.name, mix.maybeNotes, mixSubstrate);

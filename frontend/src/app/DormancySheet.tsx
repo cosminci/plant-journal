@@ -14,22 +14,22 @@ interface DormancySheetProps {
   readonly onClose: () => void;
 }
 
-const revisedDate = (value: string) => {
+const tryParseEditedDate = (value: string) => {
   try {
-    return Journal.calendarDate(value);
+    return Journal.parseCalendarDate(value);
   } catch {
     return undefined;
   }
 };
 
-const endTime = (period: Journal.DormancyPeriod) =>
+const getPeriodEndTime = (period: Journal.DormancyPeriod) =>
   period.endedAt === null ? Infinity : Date.parse(period.endedAt);
 
 export const DormancySheet: Component<DormancySheetProps> = (props) => {
   let panel!: HTMLElement;
   const dateEdits = new Map<Journal.DormancyPeriodId, { start?: string; end?: string }>();
   const periods = createMemo(() => {
-    const newest = [...props.periods].sort((a, b) => endTime(b) - endTime(a));
+    const newest = [...props.periods].sort((a, b) => getPeriodEndTime(b) - getPeriodEndTime(a));
     // Starting another period must not push an unsaved edit out of the list.
     const selected = [...newest]
       .sort((a, b) => Number(dateEdits.has(b.id)) - Number(dateEdits.has(a.id)))
@@ -38,7 +38,7 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
   });
   const nextTransition = () =>
     props.periods.some((period) => period.endedAt === null) ? "end" : "start";
-  const transitionLabel = (kind: "start" | "end") =>
+  const formatTransitionLabel = (kind: "start" | "end") =>
     kind === "start" ? "Start dormancy" : "End dormancy";
   const [confirming, setConfirming] = createSignal<"start" | "end">();
   const [error, setError] = createSignal<string>();
@@ -74,11 +74,12 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
     for (const period of periods()) {
       const dates = dateEdits.get(period.id);
       if (dates === undefined) continue;
-      const startedAt = dates.start === undefined ? period.startedAt : revisedDate(dates.start);
+      const startedAt =
+        dates.start === undefined ? period.startedAt : tryParseEditedDate(dates.start);
       const endedAt =
         period.endedAt === null || dates.end === undefined
           ? period.endedAt
-          : revisedDate(dates.end);
+          : tryParseEditedDate(dates.end);
       if (startedAt === undefined || endedAt === undefined) {
         setError("Enter a valid date.");
         return;
@@ -127,7 +128,7 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
               requestTransition(nextTransition());
             }}
           >
-            {transitionLabel(nextTransition())}
+            {formatTransitionLabel(nextTransition())}
           </button>
           <fieldset class="field-group" disabled={props.pending}>
             <Show when={periods().length > 0} fallback={<p>No dormancy periods yet.</p>}>
@@ -196,13 +197,13 @@ export const DormancySheet: Component<DormancySheetProps> = (props) => {
         {(kind) => (
           <Portal>
             <ConfirmationDialog
-              ariaLabel={transitionLabel(kind)}
+              ariaLabel={formatTransitionLabel(kind)}
               consequenceId="dormancy-consequence"
-              title={<>{transitionLabel(kind)}?</>}
+              title={<>{formatTransitionLabel(kind)}?</>}
               consequence={
                 <>This uses the current time. Date edits stay in the sheet until you save them.</>
               }
-              confirmLabel={transitionLabel(kind)}
+              confirmLabel={formatTransitionLabel(kind)}
               completed={false}
               returnFocus={{ kind: "restoreOnCancelOnly", returnFocusId: changeDormancyControlId }}
               onConfirm={() => confirmTransition(kind)}

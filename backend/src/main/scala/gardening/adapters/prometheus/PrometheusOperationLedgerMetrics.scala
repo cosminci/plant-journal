@@ -8,11 +8,7 @@ import io.prometheus.metrics.model.registry.PrometheusRegistry
 
 object PrometheusOperationLedgerMetrics:
 
-  /**
-   * `substrateComponentUsageTotal` is built and registered by [[PrometheusPlantManagerMetrics]] and passed in here, since a repot increments the same
-   * counter an initial mix does.
-   */
-  def make(registry: PrometheusRegistry, substrateComponentUsageTotal: Counter): OperationLedgerMetricsApi =
+  def make(registry: PrometheusRegistry, recordSubstrateComponent: SubstrateComponentId => Unit): OperationLedgerMetricsApi =
     val operationsTotal = Counter
       .builder()
       .name("gardening_journal_operations_total")
@@ -37,27 +33,27 @@ object PrometheusOperationLedgerMetrics:
       .help("Pesticide applications logged, by pesticide")
       .labelNames("pesticide")
       .register(registry)
-    LiveOperationsMetrics(operationsTotal, moistureReadingsTotal, repotsTotal, substrateComponentUsageTotal, pesticideApplicationsTotal)
+    LiveOperationsMetrics(operationsTotal, moistureReadingsTotal, repotsTotal, recordSubstrateComponent, pesticideApplicationsTotal)
 
-  private class LiveOperationsMetrics(
+  final private class LiveOperationsMetrics(
       operationsTotal: Counter,
       moistureReadingsTotal: Counter,
       repotsTotal: Counter,
-      substrateComponentUsageTotal: Counter,
+      recordSubstrateComponent: SubstrateComponentId => Unit,
       pesticideApplicationsTotal: Counter
   ) extends OperationLedgerMetricsApi:
 
-    override def incrementAction(kind: ActionType): Unit       = operationsTotal.labelValues(actionLabel(kind)).inc()
-    override def incrementMoisture(level: MoistureLevel): Unit = moistureReadingsTotal.labelValues(moistureLabel(level)).inc()
+    override def incrementAction(kind: ActionType): Unit       = operationsTotal.labelValues(encodeActionLabel(kind)).inc()
+    override def incrementMoisture(level: MoistureLevel): Unit = moistureReadingsTotal.labelValues(encodeMoistureLabel(level)).inc()
     override def incrementRepot(plant: PlantId): Unit          = repotsTotal.labelValues(plant.value).inc()
 
     override def incrementSubstrateComponent(component: SubstrateComponentId): Unit =
-      substrateComponentUsageTotal.labelValues(component.value.toString).inc()
+      recordSubstrateComponent(component)
 
     override def incrementPesticide(pesticide: PesticideId): Unit =
       pesticideApplicationsTotal.labelValues(pesticide.value.toString).inc()
 
-    private def actionLabel(kind: ActionType): String = kind match
+    private def encodeActionLabel(kind: ActionType) = kind match
       case ActionType.Watered    => "watered"
       case ActionType.Showered   => "showered"
       case ActionType.Fertilized => "fertilized"
@@ -65,7 +61,7 @@ object PrometheusOperationLedgerMetrics:
       case ActionType.Pruned     => "pruned"
       case ActionType.NoAction   => "noAction"
 
-    private def moistureLabel(level: MoistureLevel): String = level match
+    private def encodeMoistureLabel(level: MoistureLevel) = level match
       case MoistureLevel.Wet           => "wet"
       case MoistureLevel.ModeratePlus  => "moderatePlus"
       case MoistureLevel.ModerateMinus => "moderateMinus"

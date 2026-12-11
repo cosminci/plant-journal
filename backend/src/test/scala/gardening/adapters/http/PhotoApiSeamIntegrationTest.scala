@@ -1,5 +1,8 @@
 package gardening.adapters.http
 
+import cats.syntax.either.*
+import cats.syntax.option.*
+import gardening.TestIds.buildUuid
 import gardening.ports.PhotoContentStore.PhotoReadResult
 import gardening.ports.PhotoStore.GetPhotosResult
 import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
@@ -9,9 +12,8 @@ import gardening.usecases.PhotoManager
 import gardening.domain.plants.PhotoMediaType.*
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
-import ox.{discard, supervised}
+import ox.supervised
 import scodec.bits.ByteVector
-import squants.information.Information
 import squants.information.InformationConversions.*
 import sttp.client3.testing.SttpBackendStub
 import sttp.client3.{HttpClientSyncBackend, Response, SttpBackend, UriContext, basicRequest, multipart}
@@ -28,34 +30,42 @@ import scala.util.chaining.*
 
 class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
-  private val maxUploadSize: Information = 1.mebibytes
-
-  private val date          = Instant.parse("2026-01-01T00:00:00Z")
-  private val plantId       = PlantId("p1")
-  private val photoUuid     = UUID.fromString("00000000-0000-4000-8002-000000000001")
-  private val photoId       = PhotoId(photoUuid)
-  private val photo         = PlantPhoto(photoId, plantId, date)
-  private val jpegBytes     = Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)
-  private val pngBytes      = Array[Byte](0x89.toByte, 0x50, 0x4e, 0x47)
-  private val webpBytes     = Array[Byte](0x52, 0x49, 0x46, 0x46)
-  private val addedJson     = s"""{"id":"$photoUuid","capturedAt":"$date"}"""
-  private val photoItemJson = s"""{"id":"$photoUuid","capturedAt":"$date"}"""
-  private val pageJson      = s"""{"photos":[$photoItemJson],"hasNextPage":false}"""
-
   // Multipart bodies don't round-trip through TapirStubInterpreter/SttpBackendStub in this tapir
   // version (binary parts decode as corrupt), so upload tests run against a real Netty server. All
   // upload scenarios share a single live server: starting/stopping a real Netty server per test
   // (as this suite used to) is dominated by Netty's graceful-shutdown wait, and multiplying that by
   // one test per scenario made this suite the single largest cost in the whole build.
   test("should handle photo upload status codes and side effects over a live server"):
-    val observedContent   = AtomicReference[Option[PhotoContent]](None)
-    val observedIdemKey   = AtomicReference[Option[String]](None)
-    val addPhotoResultRef = AtomicReference[AddPhotoResult](AddPhotoResult.Added(photo))
-    val photos            = new PhotoManager:
+    val maxUploadSize                                           = 1.mebibytes
+    val date                                                    = Instant.parse("2026-01-01T00:00:00Z")
+    val plantId                                                 = PlantId("p1")
+    val photoUuid                                               = buildUuid(21)
+    val photo                                                   = PlantPhoto(PhotoId(photoUuid), plantId, date)
+    val jpegBytes                                               = Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)
+    val pngBytes                                                = Array[Byte](0x89.toByte, 0x50, 0x4e, 0x47)
+    val webpBytes                                               = Array[Byte](0x52, 0x49, 0x46, 0x46)
+    val jpegUploadCall                                          = UploadCall(PhotoContent(ByteVector(jpegBytes), Jpeg), "upload-1")
+    val pngUploadCall                                           = UploadCall(PhotoContent(ByteVector(pngBytes), Png), "png-upload")
+    val jpgAliasUploadCall                                      = UploadCall(PhotoContent(ByteVector(jpegBytes), Jpeg), "jpg-alias-upload")
+    val addedJson                                               = s"""{"id":"$photoUuid","capturedAt":"$date"}"""
+    val observedUploads                                         = AtomicReference(Vector.empty[UploadCall])
+    val plantMissingKey                                         = "plant-missing"
+    val storeFailureKey                                         = "store-failure"
+    val uploadInProgressKey                                     = "upload-in-progress"
+    val keyConflictKey                                          = "key-conflict"
+    val addResultsByIdempotencyKey: Map[String, AddPhotoResult] = Map(
+      "upload-1"          -> AddPhotoResult.Added(photo),
+      "png-upload"        -> AddPhotoResult.Added(photo),
+      "jpg-alias-upload"  -> AddPhotoResult.Added(photo),
+      plantMissingKey     -> AddPhotoResult.PlantMissing,
+      storeFailureKey     -> AddPhotoResult.AddFailed(RuntimeException("store down")),
+      uploadInProgressKey -> AddPhotoResult.UploadInProgress,
+      keyConflictKey      -> AddPhotoResult.KeyConflict
+    )
+    val photos = new PhotoManager:
       override def addPhoto(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult =
-        observedContent.set(Some(content))
-        observedIdemKey.set(Some(idempotencyKey))
-        addPhotoResultRef.get()
+        observedUploads.updateAndGet(_ :+ UploadCall(content, idempotencyKey))
+        addResultsByIdempotencyKey.getOrElse(idempotencyKey, sys.error(s"unexpected upload key: $idempotencyKey"))
       override def removePhoto(photo: PhotoId): RemovePhotoResult                          = sys.error("not exercised by upload scenarios")
       override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult         = sys.error("not exercised by upload scenarios")
       override def getPhotoContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
@@ -70,165 +80,225 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
           .addEndpoints(PhotoApi.serverEndpoints(maxUploadSize)(using photos))
           .start()
       try
-        val jpegResponse = uploadPhoto(plantId.value, jpegBytes, "image/jpeg", idempotencyKey = "upload-1")(binding.port)
-        assertEquals(jpegResponse.code -> jsonBody(jpegResponse), StatusCode.Created -> json(addedJson))
-        assertEquals(observedContent.get(), Some(PhotoContent(ByteVector(jpegBytes), Jpeg)))
-        assertEquals(observedIdemKey.get(), Some("upload-1"))
+        val jpegResponse = uploadPhoto(plantId.value, jpegBytes, contentType = "image/jpeg", idempotencyKey = "upload-1")(binding.port)
+        assertEquals(jpegResponse.code -> decodeJsonBody(jpegResponse), StatusCode.Created -> parseJson(addedJson))
+        assertEquals(observedUploads.get(), Vector(jpegUploadCall))
 
-        val pngResponse = uploadPhoto(plantId.value, pngBytes, "image/png")(binding.port)
-        assertEquals(pngResponse.code, StatusCode.Created)
+        val pngResponse             = uploadPhoto(plantId.value, pngBytes, contentType = "image/png", idempotencyKey = "png-upload")(binding.port)
+        assertEquals(pngResponse.code -> decodeJsonBody(pngResponse), StatusCode.Created -> parseJson(addedJson))
+        val expectedUploadsAfterPng = Vector(jpegUploadCall, pngUploadCall)
+        assertEquals(observedUploads.get(), expectedUploadsAfterPng)
 
-        val jpgAliasResponse = uploadPhoto(plantId.value, jpegBytes, "image/jpg")(binding.port)
-        assertEquals(jpgAliasResponse.code, StatusCode.Created)
+        val jpgAliasResponse = uploadPhoto(plantId.value, jpegBytes, contentType = "image/jpg", idempotencyKey = "jpg-alias-upload")(binding.port)
+        assertEquals(jpgAliasResponse.code -> decodeJsonBody(jpgAliasResponse), StatusCode.Created -> parseJson(addedJson))
+        val expectedUploadsAfterJpgAlias = Vector(jpegUploadCall, pngUploadCall, jpgAliasUploadCall)
+        assertEquals(observedUploads.get(), expectedUploadsAfterJpgAlias)
 
-        val webpResponse = uploadPhoto(plantId.value, webpBytes, "image/webp")(binding.port)
+        val webpResponse = uploadPhoto(plantId.value, webpBytes, contentType = "image/webp")(binding.port)
         assertEquals(webpResponse.code, StatusCode.UnsupportedMediaType)
 
-        val bmpResponse         = uploadPhoto(plantId.value, Array[Byte](1, 2), "image/bmp")(binding.port)
+        val bmpResponse         = uploadPhoto(plantId.value, bytes = Array[Byte](1, 2), contentType = "image/bmp")(binding.port)
         val expectedUnsupported =
-          StatusCode.UnsupportedMediaType -> json("""{"message":"unsupported media type: only image/jpeg and image/png are accepted"}""")
-        assertEquals(bmpResponse.code -> jsonBody(bmpResponse), expectedUnsupported)
+          StatusCode.UnsupportedMediaType -> parseJson("""{"message":"unsupported media type: only image/jpeg and image/png are accepted"}""")
+        assertEquals(bmpResponse.code -> decodeJsonBody(bmpResponse), expectedUnsupported)
 
-        val oversized         = Array.fill(maxUploadSize.toBytes.toInt + 1)(0.toByte)
-        val oversizedResponse = uploadPhoto(plantId.value, oversized, "image/jpeg")(binding.port)
-        val expectedOversized = StatusCode.PayloadTooLarge -> json("""{"message":"photo exceeds the maximum upload size"}""")
-        assertEquals(oversizedResponse.code -> jsonBody(oversizedResponse), expectedOversized)
+        val oversized                  = Array.fill(maxUploadSize.toBytes.toInt + 1)(0.toByte)
+        val uploadsBeforeOversizedFile = observedUploads.get()
+        val oversizedResponse          = uploadPhoto(plantId.value, oversized, contentType = "image/jpeg")(binding.port)
+        val expectedOversized          = StatusCode.PayloadTooLarge -> parseJson("""{"message":"photo exceeds the maximum upload size"}""")
+        assertEquals(oversizedResponse.code -> decodeJsonBody(oversizedResponse), expectedOversized)
+        assertEquals(observedUploads.get(), uploadsBeforeOversizedFile)
 
-        observedContent.set(None)
-        val oversizedKey  = "a" * (2 * maxUploadSize.toBytes.toInt)
-        val oversizedBody = uploadPhoto(plantId.value, jpegBytes, "image/jpeg", idempotencyKey = oversizedKey)(binding.port)
-        assertEquals(oversizedBody.code -> jsonBody(oversizedBody), expectedOversized)
-        assertEquals(observedContent.get(), None)
+        val uploadsBeforeOversizedKey = observedUploads.get()
+        val oversizedKey              = "a" * (2 * maxUploadSize.toBytes.toInt)
+        val oversizedBody             = uploadPhoto(plantId.value, jpegBytes, contentType = "image/jpeg", idempotencyKey = oversizedKey)(binding.port)
+        assertEquals(oversizedBody.code -> decodeJsonBody(oversizedBody), expectedOversized)
+        assertEquals(observedUploads.get(), uploadsBeforeOversizedKey)
 
         val malformed = basicRequest.post(uri"http://127.0.0.1:${binding.port}/plants/${plantId.value}/photos")
           .multipartBody(multipart("idempotencyKey", "missing-file")).send(HttpClientSyncBackend())
         assertEquals(malformed.code, StatusCode.BadRequest)
 
-        addPhotoResultRef.set(AddPhotoResult.PlantMissing)
-        val missingPlantResponse = uploadPhoto(plantId.value, jpegBytes, "image/jpeg")(binding.port)
-        val expectedMissingPlant = StatusCode.NotFound -> json("""{"message":"plant not found"}""")
-        assertEquals(missingPlantResponse.code -> jsonBody(missingPlantResponse), expectedMissingPlant)
+        val missingPlantResponse =
+          uploadPhoto(plantId.value, jpegBytes, contentType = "image/jpeg", idempotencyKey = plantMissingKey)(binding.port)
+        val expectedMissingPlant = StatusCode.NotFound -> parseJson("""{"message":"plant not found"}""")
+        assertEquals(missingPlantResponse.code -> decodeJsonBody(missingPlantResponse), expectedMissingPlant)
 
-        addPhotoResultRef.set(AddPhotoResult.AddFailed(RuntimeException("store down")))
-        val failedResponse  = uploadPhoto(plantId.value, jpegBytes, "image/jpeg")(binding.port)
-        val expectedFailure = StatusCode.InternalServerError -> json("""{"message":"photo could not be added"}""")
-        assertEquals(failedResponse.code -> jsonBody(failedResponse), expectedFailure)
+        val failedResponse =
+          uploadPhoto(plantId.value, jpegBytes, contentType = "image/jpeg", idempotencyKey = storeFailureKey)(binding.port)
+        val expectedFailure = StatusCode.InternalServerError -> parseJson("""{"message":"photo could not be added"}""")
+        assertEquals(failedResponse.code -> decodeJsonBody(failedResponse), expectedFailure)
 
         List(
-          AddPhotoResult.UploadInProgress -> """{"message":"photo upload already in progress"}""",
-          AddPhotoResult.KeyConflict      -> """{"message":"upload key already in use"}"""
-        ).foreach: (result, body) =>
-          addPhotoResultRef.set(result)
-          val response = uploadPhoto(plantId.value, jpegBytes, "image/jpeg")(binding.port)
-          assertEquals(response.code -> jsonBody(response), StatusCode.Conflict -> json(body))
+          uploadInProgressKey -> """{"message":"photo upload already in progress"}""",
+          keyConflictKey      -> """{"message":"upload key already in use"}"""
+        ).foreach: (idempotencyKey, body) =>
+          val response = uploadPhoto(plantId.value, jpegBytes, contentType = "image/jpeg", idempotencyKey = idempotencyKey)(binding.port)
+          assertEquals(response.code -> decodeJsonBody(response), StatusCode.Conflict -> parseJson(body))
       finally binding.stop()
 
-  test("should map a failed upload file read to the add failure"):
-    val missing = Path.of("target", s"missing-upload-${UUID.randomUUID()}").toFile
-    assertEquals(PhotoApi.readUpload(missing), Left(ApiError("photo could not be added")))
-
   test("should list photos for a plant"):
-    val server   = buildPhotoApi(getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
-    val response = get(s"/plants/${plantId.value}/photos", server)
-    assertEquals(response.code -> jsonBody(response), StatusCode.Ok -> json(pageJson))
+    val date      = Instant.parse("2026-01-01T00:00:00Z")
+    val plantId   = PlantId("p1")
+    val photoUuid = buildUuid(21)
+    val photo     = PlantPhoto(PhotoId(photoUuid), plantId, date)
+    val pageJson  = s"""{"photos":[{"id":"$photoUuid","capturedAt":"$date"}],"hasNextPage":false}"""
+    val server    = buildPhotoApi(getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
 
-  test("should pass offset and pageSize to plants"):
-    val refs   = Refs()
-    val server = buildPhotoApi(refs, getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
-    val _      = get(s"/plants/${plantId.value}/photos?offset=5&pageSize=10", server)
-    assertEquals(refs.requestedWindows.get(), Vector(PhotoWindow(offset = 5, size = 10)))
+    val response = sendGetRequest(path = s"/plants/${plantId.value}/photos", server)
 
-  test("should return 400 for invalid photo listing parameters"):
-    val server = buildPhotoApi()
-    assertEquals(get(s"/plants/${plantId.value}/photos?offset=-1", server).code, StatusCode.BadRequest)
-    assertEquals(get(s"/plants/${plantId.value}/photos?pageSize=0", server).code, StatusCode.BadRequest)
-    assertEquals(get(s"/plants/${plantId.value}/photos?pageSize=25", server).code, StatusCode.BadRequest)
-
-  test("should return 500 when listing photos fails"):
-    val server   = buildPhotoApi(getPhotosResult = GetPhotosResult.ReadFailed(RuntimeException("store down")))
-    val response = get(s"/plants/${plantId.value}/photos", server)
-    assertEquals(response.code -> jsonBody(response), StatusCode.InternalServerError -> json("""{"message":"photos could not be read"}"""))
-
-  test("should reject malformed photo identifiers before calling the photo manager"):
-    val refs   = Refs()
-    val server = buildPhotoApi(refs)
-    assertEquals(delete("/photos/not-a-uuid", server).code, StatusCode.BadRequest)
-    assertEquals(get("/photos/not-a-uuid/content", server).code, StatusCode.BadRequest)
-    assertEquals(refs.removedIds.get(), Vector.empty)
-    assertEquals(refs.requestedVariants.get(), Vector.empty)
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.Ok -> parseJson(pageJson))
 
   test("should delete a photo"):
-    val refs     = Refs()
-    val server   = buildPhotoApi(refs, removePhotoResult = RemovePhotoResult.Removed(photo))
-    val response = delete(s"/photos/${photoUuid}", server)
+    val photoUuid = buildUuid(21)
+    val photoId   = PhotoId(photoUuid)
+    val plantId   = PlantId("p1")
+    val date      = Instant.parse("2026-01-01T00:00:00Z")
+    val photo     = PlantPhoto(photoId, plantId, date)
+    val refs      = Refs()
+    val server    = buildPhotoApi(refs, removePhotoResult = RemovePhotoResult.Removed(photo))
+
+    val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
+
     assertEquals(response.code, StatusCode.NoContent)
     assertEquals(refs.removedIds.get(), Vector(photoId))
 
-  test("should return 404 when removing an unknown photo"):
-    val server   = buildPhotoApi(removePhotoResult = RemovePhotoResult.PhotoMissing)
-    val response = delete(s"/photos/${photoUuid}", server)
-    assertEquals(response.code -> jsonBody(response), StatusCode.NotFound -> json("""{"message":"photo not found"}"""))
-
-  test("should return 500 when photo removal fails"):
-    val server   = buildPhotoApi(removePhotoResult = RemovePhotoResult.RemoveFailed(RuntimeException("store down")))
-    val response = delete(s"/photos/${photoUuid}", server)
-    assertEquals(response.code -> jsonBody(response), StatusCode.InternalServerError -> json("""{"message":"photo could not be removed"}"""))
-
   test("should return photo content with the correct Content-Type header"):
+    val photoUuid   = buildUuid(21)
+    val jpegBytes   = Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)
+    val pngBytes    = Array[Byte](0x89.toByte, 0x50, 0x4e, 0x47)
     val jpegContent = PhotoContent(ByteVector(jpegBytes), Jpeg)
     val pngContent  = PhotoContent(ByteVector(pngBytes), Png)
 
     val jpegServer = buildPhotoApi(getContentResult = PhotoReadResult.Read(jpegContent))
     val pngServer  = buildPhotoApi(getContentResult = PhotoReadResult.Read(pngContent))
 
-    val jpegResponse = get(s"/photos/${photoUuid}/content", jpegServer)
-    val pngResponse  = get(s"/photos/${photoUuid}/content", pngServer)
+    val jpegResponse = sendGetRequest(path = s"/photos/${photoUuid}/content", jpegServer)
+    val pngResponse  = sendGetRequest(path = s"/photos/${photoUuid}/content", pngServer)
 
     assertEquals(jpegResponse.code, StatusCode.Ok)
-    assertEquals(jpegResponse.header(HeaderNames.ContentType), Some("image/jpeg"))
-    assertEquals(pngResponse.header(HeaderNames.ContentType), Some("image/png"))
+    assertEquals(jpegResponse.header(HeaderNames.ContentType), "image/jpeg".some)
+    assertEquals(pngResponse.header(HeaderNames.ContentType), "image/png".some)
 
   test("should default to the original variant and accept both variants requested explicitly"):
+    val photoUuid     = buildUuid(21)
+    val jpegBytes     = Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)
     val refs          = Refs()
     val defaultServer = buildPhotoApi(refs, getContentResult = PhotoReadResult.Read(PhotoContent(ByteVector(jpegBytes), Jpeg)))
-    val _             = get(s"/photos/${photoUuid}/content", defaultServer)
-    val _             = get(s"/photos/${photoUuid}/content?variant=original", defaultServer)
-    val _             = get(s"/photos/${photoUuid}/content?variant=thumbnail", defaultServer)
+
+    val _ = sendGetRequest(path = s"/photos/${photoUuid}/content", defaultServer)
+    val _ = sendGetRequest(path = s"/photos/${photoUuid}/content?variant=original", defaultServer)
+    val _ = sendGetRequest(path = s"/photos/${photoUuid}/content?variant=thumbnail", defaultServer)
+
     assertEquals(refs.requestedVariants.get(), Vector(PhotoVariant.Original, PhotoVariant.Original, PhotoVariant.Thumbnail))
 
+  test("should pass listing parameters to the photo manager"):
+    val plantId = PlantId("p1")
+    val refs    = Refs()
+    val server  = buildPhotoApi(refs, getPhotosResult = GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
+
+    val _ = sendGetRequest(path = s"/plants/${plantId.value}/photos?offset=5&pageSize=10", server)
+
+    assertEquals(refs.requestedWindows.get(), Vector(PhotoWindow(offset = 5, size = 10)))
+
+  test("should return 400 for invalid photo listing parameters"):
+    val plantId = PlantId("p1")
+    val server  = buildPhotoApi()
+
+    val invalidOffsetStatus     = sendGetRequest(path = s"/plants/${plantId.value}/photos?offset=-1", server).code
+    val zeroPageSizeStatus      = sendGetRequest(path = s"/plants/${plantId.value}/photos?pageSize=0", server).code
+    val excessivePageSizeStatus = sendGetRequest(path = s"/plants/${plantId.value}/photos?pageSize=25", server).code
+
+    assertEquals(invalidOffsetStatus, StatusCode.BadRequest)
+    assertEquals(zeroPageSizeStatus, StatusCode.BadRequest)
+    assertEquals(excessivePageSizeStatus, StatusCode.BadRequest)
+
+  test("should reject malformed photo identifiers before calling the photo manager"):
+    val refs   = Refs()
+    val server = buildPhotoApi(refs)
+
+    val deleteStatus  = sendDeleteRequest(path = "/photos/not-a-uuid", server).code
+    val contentStatus = sendGetRequest(path = "/photos/not-a-uuid/content", server).code
+
+    assertEquals(deleteStatus, StatusCode.BadRequest)
+    assertEquals(contentStatus, StatusCode.BadRequest)
+    assertEquals(refs.removedIds.get(), Vector.empty)
+    assertEquals(refs.requestedVariants.get(), Vector.empty)
+
   test("should return 400 for an unrecognized variant"):
-    val server = buildPhotoApi()
-    assertEquals(get(s"/photos/${photoUuid}/content?variant=huge", server).code, StatusCode.BadRequest)
+    val photoUuid = buildUuid(21)
+    val server    = buildPhotoApi()
+
+    val unrecognizedVariantStatus = sendGetRequest(path = s"/photos/${photoUuid}/content?variant=huge", server).code
+
+    assertEquals(unrecognizedVariantStatus, StatusCode.BadRequest)
+
+  test("should map a failed upload file read to the add failure"):
+    val missing = Path.of("target", s"missing-upload-${UUID.randomUUID()}").toFile
+
+    val readUploadResult = PhotoApi.readUpload(missing)
+
+    assertEquals(readUploadResult, ApiError("photo could not be added").asLeft)
+
+  test("should return 404 when removing an unknown photo"):
+    val photoUuid = buildUuid(21)
+    val server    = buildPhotoApi(removePhotoResult = RemovePhotoResult.PhotoMissing)
+
+    val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
+
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.NotFound -> parseJson("""{"message":"photo not found"}"""))
+
+  test("should return 500 when photo removal fails"):
+    val photoUuid         = buildUuid(21)
+    val server            = buildPhotoApi(removePhotoResult = RemovePhotoResult.RemoveFailed(RuntimeException("store down")))
+    val removeFailureBody = parseJson("""{"message":"photo could not be removed"}""")
+
+    val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
+
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> removeFailureBody)
+
+  test("should return 500 when listing photos fails"):
+    val plantId = PlantId("p1")
+    val server  = buildPhotoApi(getPhotosResult = GetPhotosResult.ReadFailed(RuntimeException("store down")))
+
+    val response = sendGetRequest(path = s"/plants/${plantId.value}/photos", server)
+
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> parseJson("""{"message":"photos could not be read"}"""))
 
   test("should return 404 when photo content is missing"):
-    val server   = buildPhotoApi(getContentResult = PhotoReadResult.ContentMissing)
-    val response = get(s"/photos/${photoUuid}/content", server)
-    assertEquals(response.code -> jsonBody(response), StatusCode.NotFound -> json("""{"message":"photo content not found"}"""))
+    val photoUuid = buildUuid(21)
+    val server    = buildPhotoApi(getContentResult = PhotoReadResult.ContentMissing)
+
+    val response = sendGetRequest(path = s"/photos/${photoUuid}/content", server)
+
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.NotFound -> parseJson("""{"message":"photo content not found"}"""))
 
   test("should return 500 when reading photo content fails"):
-    val server   = buildPhotoApi(getContentResult = PhotoReadResult.ReadFailed(RuntimeException("store down")))
-    val response = get(s"/photos/${photoUuid}/content", server)
-    assertEquals(response.code -> jsonBody(response), StatusCode.InternalServerError -> json("""{"message":"photo content could not be read"}"""))
+    val photoUuid       = buildUuid(21)
+    val server          = buildPhotoApi(getContentResult = PhotoReadResult.ReadFailed(RuntimeException("store down")))
+    val readFailureBody = parseJson("""{"message":"photo content could not be read"}""")
+
+    val response = sendGetRequest(path = s"/photos/${photoUuid}/content", server)
+
+    assertEquals(response.code -> decodeJsonBody(response), StatusCode.InternalServerError -> readFailureBody)
 
   private case class Refs(
-      addedContents: AtomicReference[Vector[PhotoContent]] = AtomicReference(Vector.empty),
-      addedIdempotencyKeys: AtomicReference[Vector[String]] = AtomicReference(Vector.empty),
       removedIds: AtomicReference[Vector[PhotoId]] = AtomicReference(Vector.empty),
       requestedWindows: AtomicReference[Vector[PhotoWindow]] = AtomicReference(Vector.empty),
       requestedVariants: AtomicReference[Vector[PhotoVariant]] = AtomicReference(Vector.empty)
   )
 
-  private def fakePhotos(
+  private case class UploadCall(content: PhotoContent, idempotencyKey: String)
+
+  private def buildPhotoManagerStub(
       refs: Refs,
-      addPhotoResult: AddPhotoResult,
       removePhotoResult: RemovePhotoResult,
       getPhotosResult: GetPhotosResult,
       getContentResult: PhotoReadResult
-  ): PhotoManager =
+  ) =
     new PhotoManager:
       override def addPhoto(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult =
-        refs.addedContents.updateAndGet(_ :+ content).discard
-        refs.addedIdempotencyKeys.updateAndGet(_ :+ idempotencyKey).pipe(_ => addPhotoResult)
+        sys.error("not exercised by stub scenarios")
       override def removePhoto(photo: PhotoId): RemovePhotoResult =
         refs.removedIds.updateAndGet(_ :+ photo).pipe(_ => removePhotoResult)
       override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
@@ -238,14 +308,13 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
   private def buildPhotoApi(
       refs: Refs = Refs(),
-      addPhotoResult: AddPhotoResult = AddPhotoResult.PlantMissing,
       removePhotoResult: RemovePhotoResult = RemovePhotoResult.PhotoMissing,
       getPhotosResult: GetPhotosResult = GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)),
       getContentResult: PhotoReadResult = PhotoReadResult.ContentMissing
   ) =
-    val photos = fakePhotos(refs, addPhotoResult, removePhotoResult, getPhotosResult, getContentResult)
+    val photos = buildPhotoManagerStub(refs, removePhotoResult, getPhotosResult, getContentResult)
     TapirStubInterpreter(SttpBackendStub.synchronous)
-      .whenServerEndpointsRunLogic(PhotoApi.serverEndpoints(maxUploadSize)(using photos))
+      .whenServerEndpointsRunLogic(PhotoApi.serverEndpoints(1.mebibytes)(using photos))
       .backend()
 
   private type TestServer = SttpBackend[Identity, Any]
@@ -256,11 +325,11 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
       .multipartBody(multipart("file", bytes).contentType(contentType), multipart("idempotencyKey", idempotencyKey))
       .send(HttpClientSyncBackend())
 
-  private def get(path: String, server: TestServer) =
+  private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  private def delete(path: String, server: TestServer) =
+  private def sendDeleteRequest(path: String, server: TestServer) =
     basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  private def jsonBody(response: Response[Either[String, String]]) = json(response.body.merge)
-  private def json(value: String)                                  = parse(value).fold(error => fail(error.message), identity)
+  private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
+  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)

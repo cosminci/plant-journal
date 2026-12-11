@@ -40,7 +40,7 @@ object OperationApi:
   private val invalidInput            = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
     case `invalidReferences` | `invalidCareActions` => true
 
-  private def validationError(reason: InvalidOperationReferences) = reason match
+  private def toValidationError(reason: InvalidOperationReferences) = reason match
     case InvalidOperationReferences.InvalidCareActions                                                              => invalidCareActions
     case _: InvalidOperationReferences.UnknownPesticides | _: InvalidOperationReferences.UnknownSubstrateComponents => invalidReferences
   private val plantReadErrors = oneOf[ApiError](
@@ -72,20 +72,23 @@ object OperationApi:
     case Recorded(first: Instant, last: Instant)
 
   private val operationEndpoint     = endpoint.errorOut(ApiError.generic)
+  private val operationPageBody     = jsonBody[OperationPage]
   private val getOperationsEndpoint =
     operationEndpoint.get.in("operations").in(query[String]("plantId").validate(Validator.minLength(1)))
       .in(query[OperationOffset]("offset").default(0))
       .in(query[OperationPageSize]("pageSize").default(3))
-      .out(jsonBody[OperationPage]).summary("List a bounded page of plant operations")
+      .out(operationPageBody).summary("List a bounded page of plant operations")
   private val getOperationDateRangeEndpoint =
     endpoint.get.in("operations" / "date-range").in(query[String]("plantId").validate(Validator.minLength(1))).errorOut(plantReadErrors)
       .out(jsonBody[OperationDateRangeBody]).summary("Read the first and last recorded operation dates")
   private val logOperationEndpoint =
     endpoint.post.in("operations").in(jsonBody[LogOperationRequest]).errorOut(logOperationErrors)
       .out(statusCode(StatusCode.Created)).out(jsonBody[LoggedOperation]).summary("Log a plant operation")
+  private val operationDetailsBody  = jsonBody[OperationDetails]
+  private val operationBody         = jsonBody[Operation]
   private val editOperationEndpoint =
-    endpoint.put.in("operations" / path[String]("operationId")).in(jsonBody[OperationDetails]).errorOut(editOperationErrors)
-      .out(jsonBody[Operation]).summary("Edit a plant operation")
+    endpoint.put.in("operations" / path[String]("operationId")).in(operationDetailsBody).errorOut(editOperationErrors)
+      .out(operationBody).summary("Edit a plant operation")
   private val deleteOperationEndpoint =
     endpoint.delete.in("operations" / path[String]("operationId")).errorOut(deleteOperationErrors)
       .out(statusCode(StatusCode.NoContent)).summary("Delete a plant operation")
@@ -111,14 +114,14 @@ object OperationApi:
           case LogOperationResult.Logged(id)                => LoggedOperation(id.value).asRight
           case LogOperationResult.PlantMissing              => plantMissing.asLeft
           case LogOperationResult.PlantArchived             => plantArchived.asLeft
-          case LogOperationResult.InvalidReferences(reason) => validationError(reason).asLeft
+          case LogOperationResult.InvalidReferences(reason) => toValidationError(reason).asLeft
           case _: LogOperationResult.LoggingFailed          => ApiError("operation could not be logged").asLeft,
       editOperationEndpoint.handle: (operationId, details) =>
         operations.editOperation(OperationId(operationId), details) match
           case EditOperationResult.Edited(edited)            => edited.asRight
           case EditOperationResult.OperationMissing          => operationMissing.asLeft
           case EditOperationResult.OperationTypeMismatch     => operationTypeMismatch.asLeft
-          case EditOperationResult.InvalidReferences(reason) => validationError(reason).asLeft
+          case EditOperationResult.InvalidReferences(reason) => toValidationError(reason).asLeft
           case _: EditOperationResult.EditFailed             => editFailed.asLeft,
       deleteOperationEndpoint.handle: operationId =>
         operations.deleteOperation(OperationId(operationId)) match

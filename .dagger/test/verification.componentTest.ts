@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { selectAffected } from "../src/selection";
 import { verifySelection } from "../src/verification";
 
-function recordGates() {
+function buildRecordingGates() {
   const calls: string[] = [];
-  function record(name: string) {
+  function buildGateSpy(name: string) {
     return vi.fn(() => {
       calls.push(name);
       return Promise.resolve("");
@@ -13,10 +13,10 @@ function recordGates() {
   return {
     calls,
     gates: {
-      backend: record("backend"),
-      contract: record("contract"),
-      frontend: record("frontend"),
-      pipeline: record("pipeline"),
+      backend: buildGateSpy("backend"),
+      contract: buildGateSpy("contract"),
+      frontend: buildGateSpy("frontend"),
+      pipeline: buildGateSpy("pipeline"),
     },
   };
 }
@@ -32,7 +32,7 @@ describe("verifySelection", () => {
       ["backend", "contract", "frontend", "pipeline"],
     ],
   ])("should run only the required gates for %j", async (paths, expected) => {
-    const { calls, gates } = recordGates();
+    const { calls, gates } = buildRecordingGates();
     const result = await verifySelection(selectAffected(paths), gates);
     expect(calls).toEqual(expected);
     expect(result).toBe(
@@ -41,7 +41,7 @@ describe("verifySelection", () => {
   });
 
   it("should stop at the first failing gate", async () => {
-    const { calls, gates } = recordGates();
+    const { calls, gates } = buildRecordingGates();
     gates.contract.mockRejectedValueOnce(new Error("drift"));
     await expect(verifySelection({ kind: "all" }, gates)).rejects.toThrow("drift");
     expect(calls).toEqual(["backend"]);

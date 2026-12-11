@@ -32,15 +32,15 @@ const makeFakeWsFactory = () => {
 };
 
 const sampleProjection: Journal.AttentionProjection = {
-  measuredAt: Journal.instant("2026-01-10T00:00:00Z"),
+  measuredAt: Journal.parseInstant("2026-01-10T00:00:00Z"),
   plants: [
     {
-      plant: Journal.plantId("p1"),
+      plant: Journal.parsePlantId("p1"),
       watering: {
         kind: "current",
-        sampleCount: Journal.nonNegativeInt(5),
-        averageInterval: Journal.milliseconds("86400000"),
-        elapsed: Journal.milliseconds("43200000"),
+        sampleCount: Journal.parseNonNegativeInt(5),
+        averageInterval: Journal.parseMilliseconds("86400000"),
+        elapsed: Journal.parseMilliseconds("43200000"),
       },
     },
   ],
@@ -335,22 +335,22 @@ describe("WsPlantAttentionFeed", () => {
     sockets[0]?.onmessage?.(new MessageEvent("message", { data: wireMsg }));
 
     const expected: Journal.AttentionProjection = {
-      measuredAt: Journal.instant("2026-01-10T00:00:00Z"),
+      measuredAt: Journal.parseInstant("2026-01-10T00:00:00Z"),
       plants: [
         {
-          plant: Journal.plantId("p1"),
+          plant: Journal.parsePlantId("p1"),
           watering: {
             kind: "unavailable",
-            sampleCount: Journal.nonNegativeInt(3),
+            sampleCount: Journal.parseNonNegativeInt(3),
             maybeElapsed: null,
           },
         },
         {
-          plant: Journal.plantId("p2"),
+          plant: Journal.parsePlantId("p2"),
           watering: {
             kind: "unavailable",
-            sampleCount: Journal.nonNegativeInt(4),
-            maybeElapsed: Journal.milliseconds("86400000"),
+            sampleCount: Journal.parseNonNegativeInt(4),
+            maybeElapsed: Journal.parseMilliseconds("86400000"),
           },
         },
       ],

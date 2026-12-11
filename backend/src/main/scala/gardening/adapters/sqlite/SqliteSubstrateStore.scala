@@ -18,12 +18,12 @@ object SqliteSubstrateStore:
 
   def make(transactor: Transactor): SubstrateStore = LiveSqliteSubstrateStore(transactor)
 
-  private class LiveSqliteSubstrateStore(transactor: Transactor) extends SubstrateStore:
+  final private class LiveSqliteSubstrateStore(transactor: Transactor) extends SubstrateStore:
 
     override def getSubstrateComponents: GetSubstrateComponentsResult =
       try
         val query      = sql"select id, name, info, status from substrate_component order by rowid"
-        val components = trust(connect(transactor)(query.query[ComponentRow].run()).traverse(toComponent))
+        val components = decodeOrThrowCorruption(connect(transactor)(query.query[ComponentRow].run()).traverse(toComponent))
         GetSubstrateComponentsResult.Read(components)
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetSubstrateComponentsResult.ReadFailed(error)
 
@@ -31,7 +31,7 @@ object SqliteSubstrateStore:
       try
         connect(transactor)(selectComponent(id.value.toString).query[ComponentRow].run().headOption) match
           case None      => GetSubstrateComponentResult.RecordMissing
-          case Some(row) => GetSubstrateComponentResult.Read(trust(toComponent(row)))
+          case Some(row) => GetSubstrateComponentResult.Read(decodeOrThrowCorruption(toComponent(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetSubstrateComponentResult.ReadFailed(error)
 
     override def addSubstrateComponent(component: SubstrateComponent): AddSubstrateComponentResult =
@@ -69,7 +69,7 @@ object SqliteSubstrateStore:
     override def getSubstrateMixes: GetSubstrateMixesResult =
       try
         val query = sql"select id, name, notes, substrate from substrate_mix order by rowid"
-        val mixes = trust(connect(transactor)(query.query[MixRow].run()).traverse(toMix))
+        val mixes = decodeOrThrowCorruption(connect(transactor)(query.query[MixRow].run()).traverse(toMix))
         GetSubstrateMixesResult.Read(mixes)
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetSubstrateMixesResult.ReadFailed(error)
 
@@ -90,10 +90,10 @@ object SqliteSubstrateStore:
     private def toMix(row: MixRow) =
       for
         id        <- Try(UUID.fromString(row.id)).toEither.leftMap(_ => RuntimeException(s"invalid substrate mix id: ${row.id}"))
-        substrate <- decode[Substrate](row.substrate).leftMap(invalidSubstrate)
+        substrate <- decode[Substrate](row.substrate).leftMap(buildInvalidSubstrateError)
       yield SubstrateMix(id, SubstrateMixName(row.name), row.maybeNotes.map(SubstrateMixNotes.apply), substrate)
 
-    private def invalidSubstrate(reason: io.circe.Error) =
+    private def buildInvalidSubstrateError(reason: io.circe.Error) =
       RuntimeException(s"invalid stored substrate mix substrate: ${reason.getMessage}", reason)
 
   private case class ComponentRow(id: String, name: String, maybeInfo: Option[String], status: String) derives DbCodec

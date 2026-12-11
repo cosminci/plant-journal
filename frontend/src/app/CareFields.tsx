@@ -4,7 +4,7 @@ import * as Journal from "../domain/Journal";
 import { ActionGlyph } from "./ActionIcons";
 import { InfoControl } from "./InfoControl";
 import { actionLabels, moistureLabels, pesticideTypeLabels } from "./JournalLabels";
-import { addPesticideControlId, editPesticideControlId } from "./ControlIds";
+import { addPesticideControlId, buildEditPesticideControlId } from "./ControlIds";
 import "./plant-history.css";
 
 interface CareFieldsProps {
@@ -107,7 +107,7 @@ export const CareFields: Component<CareFieldsProps> = (props) => (
                   notes={pesticide.data.maybeInfo}
                 />
                 <button
-                  id={editPesticideControlId(pesticide.id)}
+                  id={buildEditPesticideControlId(pesticide.id)}
                   class="inline-icon-action inline-icon-action--edit"
                   type="button"
                   aria-label={`Edit ${pesticide.data.name}`}

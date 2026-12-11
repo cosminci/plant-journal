@@ -51,21 +51,16 @@ object AttentionApi:
   private[http] def httpServerEndpoint(using attention: PlantAttentionMonitor): ServerEndpoint[Any, Identity] =
     getAttentionEndpoint.handleSuccess(_ => attention.current)
 
-  /**
-   * Neither tapir's `webSocketBody` nor Ox provide a broadcast/topic primitive, so each connection independently ticks and pushes the monitor's
-   * current projection (an in-memory read, kept fresh by the recompute loop), deduplicating unchanged values. Merging the drained incoming frames
-   * ends the feed as soon as the client disconnects.
-   */
   def serverEndpoints(using
       attention: PlantAttentionMonitor,
       heartbeats: ConnectionHeartbeats
   ): List[ServerEndpoint[OxStreams & WebSockets, Identity]] =
-    // tapir-sttp-stub-server can't run an OxStreams endpoint's logic, so this dispatch isn't seam-tested; `attentionFeed` is exercised directly.
+    // tapir-sttp-stub-server can't run an OxStreams endpoint's logic, so this dispatch isn't seam-tested; `buildAttentionFeed` is exercised directly.
     // $COVERAGE-OFF$
-    List(httpServerEndpoint, attentionFeedEndpoint.handleSuccess(_ => attentionFeed(attention, feedPollInterval, heartbeats)))
+    List(httpServerEndpoint, attentionFeedEndpoint.handleSuccess(_ => buildAttentionFeed(attention, feedPollInterval, heartbeats)))
     // $COVERAGE-ON$
 
-  private[http] def attentionFeed(
+  private[http] def buildAttentionFeed(
       monitor: PlantAttentionMonitor,
       pollInterval: FiniteDuration,
       heartbeats: ConnectionHeartbeats

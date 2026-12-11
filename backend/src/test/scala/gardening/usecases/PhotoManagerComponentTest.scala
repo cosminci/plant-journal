@@ -23,39 +23,97 @@ import scala.util.chaining.scalaUtilChainingOps
 
 class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
 
+  test("should record an add intent before storing content and metadata"):
+    val plant          = PlantId(buildUuid(1).toString)
+    val photoId        = PhotoId(buildUuid(21))
+    val captureInstant = Instant.parse("2026-01-01T00:00:05Z")
+    val original       = PhotoContent(ByteVector(Array[Byte](1, 2, 3)), Jpeg)
+    val thumbnail      = PhotoContent(ByteVector(Array[Byte](9, 9, 9)), Jpeg)
+    val idempotencyKey = "idem-1"
+    val expectedPhoto  = PlantPhoto(photoId, plant, captureInstant)
+    val refs           = Refs()
+    val manager        = buildPhotoManager(
+      refs,
+      addPhotoResult = InsertPhotoResult.Added(expectedPhoto),
+      thumbnailResult = ThumbnailDerivationResult.Derived(thumbnail),
+      generatedPhotoId = photoId.value,
+      captureTime = captureInstant
+    )
+
+    val result = manager.addPhoto(plant, original, idempotencyKey)
+
+    assertEquals(result, AddPhotoResult.Added(expectedPhoto))
+    assertEquals(refs.putPhotoContents.get(), Vector(ContentWrite(photo = photoId, original = original, thumbnail = thumbnail)))
+    assertEquals(refs.addedPhotos.get(), Vector(expectedPhoto))
+    assertEquals(refs.recordedAdds.get(), Vector(AddIntentCall(key = idempotencyKey, plant = plant, capturedAt = captureInstant, photo = photoId)))
+    assertEquals(refs.markedDoneKeys.get(), Vector(idempotencyKey))
+    assertEquals(refs.discardedKeys.get(), Vector.empty)
+    assertEquals(refs.writeSteps.get(), Vector(WriteStep.RecordAdd, WriteStep.PutContent, WriteStep.AddMetadata, WriteStep.MarkDone))
+
   private val date              = Instant.parse("2026-01-01T00:00:00Z")
-  private val plantId           = PlantId("p1")
-  private val photoUuid         = UUID.fromString("00000000-0000-4000-8002-000000000001")
+  private val plantId           = PlantId(buildUuid(1).toString)
+  private val photoUuid         = buildUuid(21)
   private val photo             = PlantPhoto(PhotoId(photoUuid), plantId, date)
   private val photoContent      = PhotoContent(ByteVector(Array[Byte](1, 2, 3)), Jpeg)
   private val expectedThumbnail = PhotoContent(ByteVector(Array[Byte](9, 9, 9)), Jpeg)
   private val firstPhotoPage    = PhotoWindow(offset = 0, size = 3)
   private val idempotencyKey    = "idem-1"
 
-  test("should store photo content then metadata and return the added photo with its server-assigned timestamp"):
-    val captureInstant = date.plusSeconds(5)
-    val expectedPhoto  = PlantPhoto(PhotoId(photoUuid), plantId, captureInstant)
-    val refs           = Refs()
+  test("should return the existing photo without repeating any writes when retried with a completed idempotency key"):
+    val doneIntent = PhotoWriteIntent.Add(idempotencyKey, PhotoWriteIntentStatus.Done, plantId, date, photo.id)
+    val refs       = Refs()
 
-    val result = buildManager(
-      refs,
-      addPhotoResult = InsertPhotoResult.Added(expectedPhoto),
-      captureTime = captureInstant
-    ).addPhoto(plantId, photoContent, idempotencyKey)
+    val result = buildPhotoManager(refs, findByKeyResult = PhotoJournalFindResult.Found(doneIntent)).addPhoto(plantId, photoContent, idempotencyKey)
 
-    assertEquals(result, AddPhotoResult.Added(expectedPhoto))
-    assertEquals(refs.putPhotoContents.get(), Vector((PhotoId(photoUuid), photoContent, expectedThumbnail)))
-    assertEquals(refs.addedPhotos.get(), Vector(expectedPhoto))
-    assertEquals(refs.recordedAdds.get(), Vector((idempotencyKey, plantId, captureInstant, PhotoId(photoUuid))))
-    assertEquals(refs.markedDoneKeys.get(), Vector(idempotencyKey))
-    assertEquals(refs.discardedKeys.get(), Vector.empty)
+    assertEquals(result, AddPhotoResult.Added(photo))
+    assertEquals(refs.putPhotoContents.get(), Vector.empty)
+    assertEquals(refs.addedPhotos.get(), Vector.empty)
+    assertEquals(refs.recordedAdds.get(), Vector.empty)
+
+  test("should record an in-flight remove before deleting metadata, and discard it after a successful removal"):
+    val refs = Refs()
+
+    val result = buildPhotoManager(refs).removePhoto(photo.id)
+
+    assertEquals(result, RemovePhotoResult.Removed(photo))
+    assertEquals(refs.removedPhotoIds.get(), Vector(photo.id))
+    assertEquals(refs.deletedPhotoContentIds.get(), Vector(photo.id))
+    assertEquals(refs.recordedRemoves.get(), Vector(photo.id))
+    assertEquals(refs.discardedKeys.get(), Vector(photo.id.value.toString))
+    assertEquals(refs.writeSteps.get(), Vector(WriteStep.RecordRemove, WriteStep.RemoveMetadata, WriteStep.DeleteContent, WriteStep.Discard))
+
+  test("should delegate photo listing to the store and return the page"):
+    val page = PhotoPage(Vector(photo), hasNextPage = false)
+    val refs = Refs()
+
+    val result = buildPhotoManager(refs, getPhotosResult = GetPhotosResult.Read(page)).getPhotos(plantId, firstPhotoPage)
+
+    assertEquals(result, GetPhotosResult.Read(page))
+    assertEquals(refs.requestedPhotoWindows.get(), Vector(plantId -> firstPhotoPage))
+
+  test("should return original photo content"):
+    val refs = Refs()
+
+    val result = buildPhotoManager(refs).getPhotoContent(photo.id, PhotoVariant.Original)
+
+    assertEquals(result, PhotoReadResult.Read(photoContent))
+    assertEquals(refs.requestedContentVariants.get(), Vector(PhotoVariant.Original))
+
+  test("should report a missing thumbnail"):
+    val refs    = Refs()
+    val manager = buildPhotoManager(refs, getContentResult = PhotoReadResult.ContentMissing)
+
+    val result = manager.getPhotoContent(photo.id, PhotoVariant.Thumbnail)
+
+    assertEquals(result, PhotoReadResult.ContentMissing)
+    assertEquals(refs.requestedContentVariants.get(), Vector(PhotoVariant.Thumbnail))
 
   test("should fail the upload without writing anything when a thumbnail cannot be derived"):
     val reason = RuntimeException("no image reader available for this content")
     val refs   = Refs()
 
     val result =
-      buildManager(refs, thumbnailResult = ThumbnailDerivationResult.DerivationFailed(reason)).addPhoto(plantId, photoContent, idempotencyKey)
+      buildPhotoManager(refs, thumbnailResult = ThumbnailDerivationResult.DerivationFailed(reason)).addPhoto(plantId, photoContent, idempotencyKey)
 
     assertEquals(result, AddPhotoResult.AddFailed(reason))
     assertEquals(refs.putPhotoContents.get(), Vector.empty)
@@ -66,7 +124,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val cause = RuntimeException("disk full")
     val refs  = Refs()
 
-    val result = buildManager(refs, putContentResult = PhotoWriteResult.WriteFailed(cause)).addPhoto(plantId, photoContent, idempotencyKey)
+    val result = buildPhotoManager(refs, putContentResult = PhotoWriteResult.WriteFailed(cause)).addPhoto(plantId, photoContent, idempotencyKey)
 
     assertEquals(result, AddPhotoResult.AddFailed(cause))
     assertEquals(refs.addedPhotos.get(), Vector.empty)
@@ -76,7 +134,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val cause = RuntimeException("metadata store down")
     val refs  = Refs()
 
-    val result = buildManager(refs, addPhotoResult = InsertPhotoResult.AddFailed(cause)).addPhoto(plantId, photoContent, idempotencyKey)
+    val result = buildPhotoManager(refs, addPhotoResult = InsertPhotoResult.AddFailed(cause)).addPhoto(plantId, photoContent, idempotencyKey)
 
     assertEquals(result, AddPhotoResult.AddFailed(cause))
     assertEquals(refs.deletedPhotoContentIds.get(), Vector(PhotoId(photoUuid)))
@@ -85,7 +143,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
   test("should compensate by deleting content and discarding the in-flight record when plant is missing during metadata write"):
     val refs = Refs()
 
-    val result = buildManager(refs, addPhotoResult = InsertPhotoResult.PlantMissing).addPhoto(plantId, photoContent, idempotencyKey)
+    val result = buildPhotoManager(refs, addPhotoResult = InsertPhotoResult.PlantMissing).addPhoto(plantId, photoContent, idempotencyKey)
 
     assertEquals(result, AddPhotoResult.PlantMissing)
     assertEquals(refs.deletedPhotoContentIds.get(), Vector(PhotoId(photoUuid)))
@@ -96,7 +154,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val compensation = RuntimeException("content delete failed too")
     val refs         = Refs()
 
-    buildManager(
+    buildPhotoManager(
       refs,
       addPhotoResult = InsertPhotoResult.AddFailed(primary),
       deleteContentResult = PhotoWriteResult.WriteFailed(compensation)
@@ -111,7 +169,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val compensation = RuntimeException("content delete failed too")
     val refs         = Refs()
 
-    buildManager(
+    buildPhotoManager(
       refs,
       addPhotoResult = InsertPhotoResult.PlantMissing,
       deleteContentResult = PhotoWriteResult.WriteFailed(compensation)
@@ -122,22 +180,12 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
         assertEquals(actualSuppressed, List(compensation))
       case other => fail(s"expected AddFailed, got $other")
 
-  test("should return the existing photo without repeating any writes when retried with a completed idempotency key"):
-    val doneIntent = PhotoWriteIntent.Add(idempotencyKey, PhotoWriteIntentStatus.Done, plantId, date, photo.id)
-    val refs       = Refs()
-
-    val result = buildManager(refs, findByKeyResult = PhotoJournalFindResult.Found(doneIntent)).addPhoto(plantId, photoContent, idempotencyKey)
-
-    assertEquals(result, AddPhotoResult.Added(photo))
-    assertEquals(refs.putPhotoContents.get(), Vector.empty)
-    assertEquals(refs.addedPhotos.get(), Vector.empty)
-    assertEquals(refs.recordedAdds.get(), Vector.empty)
-
   test("should fail the upload when a duplicate idempotency key is still in flight"):
     val pendingIntent = PhotoWriteIntent.Add(idempotencyKey, PhotoWriteIntentStatus.Pending, plantId, date, photo.id)
     val refs          = Refs()
 
-    val result = buildManager(refs, findByKeyResult = PhotoJournalFindResult.Found(pendingIntent)).addPhoto(plantId, photoContent, idempotencyKey)
+    val result =
+      buildPhotoManager(refs, findByKeyResult = PhotoJournalFindResult.Found(pendingIntent)).addPhoto(plantId, photoContent, idempotencyKey)
 
     assertEquals(result, AddPhotoResult.UploadInProgress)
     assertEquals(refs.putPhotoContents.get(), Vector.empty)
@@ -146,14 +194,14 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val removeIntent = PhotoWriteIntent.Remove(idempotencyKey, PhotoWriteIntentStatus.Pending, photo.id)
     val refs         = Refs()
 
-    val result = buildManager(refs, findByKeyResult = PhotoJournalFindResult.Found(removeIntent)).addPhoto(plantId, photoContent, idempotencyKey)
+    val result = buildPhotoManager(refs, findByKeyResult = PhotoJournalFindResult.Found(removeIntent)).addPhoto(plantId, photoContent, idempotencyKey)
 
     assertEquals(result, AddPhotoResult.KeyConflict)
     assertEquals(refs.putPhotoContents.get(), Vector.empty)
 
   test("should not return another plant's photo when an upload key is reused"):
     val other   = PhotoWriteIntent.Add(idempotencyKey, PhotoWriteIntentStatus.Done, PlantId("other"), date, photo.id)
-    val manager = buildManager(findByKeyResult = PhotoJournalFindResult.Found(other))
+    val manager = buildPhotoManager(findByKeyResult = PhotoJournalFindResult.Found(other))
 
     assertEquals(manager.addPhoto(plantId, photoContent, idempotencyKey), AddPhotoResult.KeyConflict)
 
@@ -161,17 +209,17 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val cause = RuntimeException("journal unavailable")
     val refs  = Refs()
 
-    val result = buildManager(refs, findByKeyResult = PhotoJournalFindResult.FindFailed(cause)).addPhoto(plantId, photoContent, idempotencyKey)
+    val result = buildPhotoManager(refs, findByKeyResult = PhotoJournalFindResult.FindFailed(cause)).addPhoto(plantId, photoContent, idempotencyKey)
 
     assertEquals(result, AddPhotoResult.AddFailed(cause))
     assertEquals(refs.putPhotoContents.get(), Vector.empty)
 
-  test("should fail the upload without deriving a thumbnail when recording the in-flight write fails"):
+  test("should fail the upload without writing content when recording the in-flight write fails"):
     val cause = RuntimeException("journal write failed")
     val refs  = Refs()
 
     val result =
-      buildManager(refs, recordAddResult = PhotoWriteJournal.RecordAddResult.RecordFailed(cause)).addPhoto(plantId, photoContent, idempotencyKey)
+      buildPhotoManager(refs, recordAddResult = PhotoWriteJournal.RecordAddResult.RecordFailed(cause)).addPhoto(plantId, photoContent, idempotencyKey)
 
     assertEquals(result, AddPhotoResult.AddFailed(cause))
     assertEquals(refs.putPhotoContents.get(), Vector.empty)
@@ -180,7 +228,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val refs = Refs()
 
     val result =
-      buildManager(refs, markDoneResult = PhotoJournalWriteResult.RecordFailed(RuntimeException("journal down"))).addPhoto(
+      buildPhotoManager(refs, markDoneResult = PhotoJournalWriteResult.RecordFailed(RuntimeException("journal down"))).addPhoto(
         plantId,
         photoContent,
         idempotencyKey
@@ -188,21 +236,18 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(result, AddPhotoResult.Added(photo))
 
-  test("should record an in-flight remove before deleting metadata, and discard it after a successful removal"):
+  test("should keep a completed removal successful when the write intent is missing"):
     val refs = Refs()
 
-    val result = buildManager(refs).removePhoto(photo.id)
+    val result = buildPhotoManager(refs, discardResult = PhotoJournalWriteResult.IntentMissing).removePhoto(photo.id)
 
     assertEquals(result, RemovePhotoResult.Removed(photo))
-    assertEquals(refs.removedPhotoIds.get(), Vector(photo.id))
-    assertEquals(refs.deletedPhotoContentIds.get(), Vector(photo.id))
-    assertEquals(refs.recordedRemoves.get(), Vector(photo.id))
     assertEquals(refs.discardedKeys.get(), Vector(photo.id.value.toString))
 
   test("should surface PhotoMissing, discard the in-flight record, and not touch the content store"):
     val refs = Refs()
 
-    val result = buildManager(refs, removePhotoResult = DeletePhotoResult.PhotoMissing).removePhoto(photo.id)
+    val result = buildPhotoManager(refs, removePhotoResult = DeletePhotoResult.PhotoMissing).removePhoto(photo.id)
 
     assertEquals(result, RemovePhotoResult.PhotoMissing)
     assertEquals(refs.deletedPhotoContentIds.get(), Vector.empty)
@@ -212,7 +257,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val cause = RuntimeException("store down")
     val refs  = Refs()
 
-    val result = buildManager(refs, removePhotoResult = DeletePhotoResult.RemoveFailed(cause)).removePhoto(photo.id)
+    val result = buildPhotoManager(refs, removePhotoResult = DeletePhotoResult.RemoveFailed(cause)).removePhoto(photo.id)
 
     assertEquals(result, RemovePhotoResult.RemoveFailed(cause))
     assertEquals(refs.deletedPhotoContentIds.get(), Vector.empty)
@@ -222,7 +267,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val cause = RuntimeException("journal write failed")
     val refs  = Refs()
 
-    val result = buildManager(refs, recordRemoveResult = PhotoWriteJournal.RecordRemoveResult.RecordFailed(cause)).removePhoto(photo.id)
+    val result = buildPhotoManager(refs, recordRemoveResult = PhotoWriteJournal.RecordRemoveResult.RecordFailed(cause)).removePhoto(photo.id)
 
     assertEquals(result, RemovePhotoResult.RemoveFailed(cause))
     assertEquals(refs.removedPhotoIds.get(), Vector.empty)
@@ -231,7 +276,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val contentDeleteCause = RuntimeException("content store down")
     val refs               = Refs()
 
-    val result = buildManager(refs, deleteContentResult = PhotoWriteResult.WriteFailed(contentDeleteCause)).removePhoto(photo.id)
+    val result = buildPhotoManager(refs, deleteContentResult = PhotoWriteResult.WriteFailed(contentDeleteCause)).removePhoto(photo.id)
 
     assertEquals(result, RemovePhotoResult.RemoveFailed(contentDeleteCause))
     assertEquals(refs.addedPhotos.get(), Vector(photo))
@@ -242,7 +287,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val compensationCause  = RuntimeException("metadata restore failed")
     val refs               = Refs()
 
-    buildManager(
+    buildPhotoManager(
       refs,
       deleteContentResult = PhotoWriteResult.WriteFailed(contentDeleteCause),
       addPhotoResult = InsertPhotoResult.AddFailed(compensationCause)
@@ -257,7 +302,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val contentDeleteCause = RuntimeException("content store down")
     val refs               = Refs()
 
-    buildManager(
+    buildPhotoManager(
       refs,
       deleteContentResult = PhotoWriteResult.WriteFailed(contentDeleteCause),
       addPhotoResult = InsertPhotoResult.PlantMissing
@@ -268,55 +313,43 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
         assert(actualSuppressedHead.contains("plant missing while restoring photo metadata"), actualSuppressedHead)
       case other => fail(s"expected RemoveFailed, got $other")
 
-  test("should delegate photo listing to the store and return the page"):
-    val page = PhotoPage(Vector(photo), hasNextPage = false)
-    val refs = Refs()
-
-    val result = buildManager(refs, getPhotosResult = GetPhotosResult.Read(page)).getPhotos(plantId, firstPhotoPage)
-
-    assertEquals(result, GetPhotosResult.Read(page))
-    assertEquals(refs.requestedPhotoWindows.get(), Vector(plantId -> firstPhotoPage))
-
   test("should surface a photo listing failure from the store"):
     val cause = RuntimeException("store unavailable")
 
-    val result = buildManager(getPhotosResult = GetPhotosResult.ReadFailed(cause)).getPhotos(plantId, firstPhotoPage)
+    val result = buildPhotoManager(getPhotosResult = GetPhotosResult.ReadFailed(cause)).getPhotos(plantId, firstPhotoPage)
 
     assertEquals(result, GetPhotosResult.ReadFailed(cause))
 
-  test("should pass photo content reads through to the content store, thumbnail variant included"):
-    val refs         = Refs()
-    val originalRead = buildManager(refs).getPhotoContent(photo.id, PhotoVariant.Original)
-    val missingRead  = buildManager(refs, getContentResult = PhotoReadResult.ContentMissing).getPhotoContent(photo.id, PhotoVariant.Thumbnail)
-
-    assertEquals(originalRead, PhotoReadResult.Read(photoContent))
-    assertEquals(missingRead, PhotoReadResult.ContentMissing)
-    assertEquals(refs.requestedContentVariants.get(), Vector(PhotoVariant.Original, PhotoVariant.Thumbnail))
-
-  final private case class Refs():
-    val addedPhotos: AtomicReference[Vector[PlantPhoto]]                                 = AtomicReference(Vector.empty)
-    val removedPhotoIds: AtomicReference[Vector[PhotoId]]                                = AtomicReference(Vector.empty)
-    val requestedPhotoWindows: AtomicReference[Vector[(PlantId, PhotoWindow)]]           = AtomicReference(Vector.empty)
-    val putPhotoContents: AtomicReference[Vector[(PhotoId, PhotoContent, PhotoContent)]] = AtomicReference(Vector.empty)
-    val deletedPhotoContentIds: AtomicReference[Vector[PhotoId]]                         = AtomicReference(Vector.empty)
-    val requestedContentVariants: AtomicReference[Vector[PhotoVariant]]                  = AtomicReference(Vector.empty)
-    val recordedAdds: AtomicReference[Vector[(String, PlantId, Instant, PhotoId)]]       = AtomicReference(Vector.empty)
-    val recordedRemoves: AtomicReference[Vector[PhotoId]]                                = AtomicReference(Vector.empty)
-    val markedDoneKeys: AtomicReference[Vector[String]]                                  = AtomicReference(Vector.empty)
-    val discardedKeys: AtomicReference[Vector[String]]                                   = AtomicReference(Vector.empty)
-
   test("should surface a photo content read failure"):
     val failure = PhotoReadResult.ReadFailed(RuntimeException("content unavailable"))
-    assertEquals(buildManager(getContentResult = failure).getPhotoContent(photo.id, PhotoVariant.Original), failure)
+    assertEquals(buildPhotoManager(getContentResult = failure).getPhotoContent(photo.id, PhotoVariant.Original), failure)
 
   test("should not write content if another upload claims the key first"):
     val refs    = Refs()
-    val manager = buildManager(refs, recordAddResult = PhotoWriteJournal.RecordAddResult.KeyExists)
+    val manager = buildPhotoManager(refs, recordAddResult = PhotoWriteJournal.RecordAddResult.KeyExists)
 
     assertEquals(manager.addPhoto(plantId, photoContent, idempotencyKey), AddPhotoResult.KeyConflict)
     assertEquals(refs.putPhotoContents.get(), Vector.empty)
 
-  private def buildManager(
+  private case class ContentWrite(photo: PhotoId, original: PhotoContent, thumbnail: PhotoContent)
+  private case class AddIntentCall(key: String, plant: PlantId, capturedAt: Instant, photo: PhotoId)
+  private enum WriteStep:
+    case RecordAdd, PutContent, AddMetadata, MarkDone, RecordRemove, RemoveMetadata, DeleteContent, Discard
+
+  final private case class Refs():
+    val addedPhotos: AtomicReference[Vector[PlantPhoto]]                       = AtomicReference(Vector.empty)
+    val removedPhotoIds: AtomicReference[Vector[PhotoId]]                      = AtomicReference(Vector.empty)
+    val requestedPhotoWindows: AtomicReference[Vector[(PlantId, PhotoWindow)]] = AtomicReference(Vector.empty)
+    val putPhotoContents: AtomicReference[Vector[ContentWrite]]                = AtomicReference(Vector.empty)
+    val deletedPhotoContentIds: AtomicReference[Vector[PhotoId]]               = AtomicReference(Vector.empty)
+    val requestedContentVariants: AtomicReference[Vector[PhotoVariant]]        = AtomicReference(Vector.empty)
+    val recordedAdds: AtomicReference[Vector[AddIntentCall]]                   = AtomicReference(Vector.empty)
+    val recordedRemoves: AtomicReference[Vector[PhotoId]]                      = AtomicReference(Vector.empty)
+    val markedDoneKeys: AtomicReference[Vector[String]]                        = AtomicReference(Vector.empty)
+    val discardedKeys: AtomicReference[Vector[String]]                         = AtomicReference(Vector.empty)
+    val writeSteps: AtomicReference[Vector[WriteStep]]                         = AtomicReference(Vector.empty)
+
+  private def buildPhotoManager(
       refs: Refs = Refs(),
       addPhotoResult: InsertPhotoResult = InsertPhotoResult.Added(photo),
       removePhotoResult: DeletePhotoResult = DeletePhotoResult.Removed(photo),
@@ -325,6 +358,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
       deleteContentResult: PhotoWriteResult = PhotoWriteResult.Written,
       getContentResult: PhotoReadResult = PhotoReadResult.Read(photoContent),
       thumbnailResult: ThumbnailDerivationResult = ThumbnailDerivationResult.Derived(expectedThumbnail),
+      generatedPhotoId: UUID = photoUuid,
       captureTime: Instant = date,
       findByKeyResult: PhotoJournalFindResult = PhotoJournalFindResult.NotFound,
       recordAddResult: PhotoWriteJournal.RecordAddResult = PhotoWriteJournal.RecordAddResult.Recorded,
@@ -334,29 +368,38 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
   ) =
     val store = new PhotoStore:
       override def addPhoto(photo: PlantPhoto): InsertPhotoResult =
+        val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.AddMetadata)
         refs.addedPhotos.updateAndGet(_ :+ photo).pipe(_ => addPhotoResult)
       override def removePhoto(photo: PhotoId): DeletePhotoResult =
+        val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.RemoveMetadata)
         refs.removedPhotoIds.updateAndGet(_ :+ photo).pipe(_ => removePhotoResult)
       override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
         refs.requestedPhotoWindows.updateAndGet(_ :+ (plant -> window)).pipe(_ => getPhotosResult)
     val contentStore = new PhotoContentStore:
       override def put(photo: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult =
-        refs.putPhotoContents.updateAndGet(_ :+ (photo, original, thumbnail)).pipe(_ => putContentResult)
+        val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.PutContent)
+        refs.putPhotoContents.updateAndGet(_ :+ ContentWrite(photo = photo, original = original, thumbnail = thumbnail)).pipe(_ => putContentResult)
       override def get(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
         refs.requestedContentVariants.updateAndGet(_ :+ variant).pipe(_ => getContentResult)
       override def delete(photo: PhotoId): PhotoWriteResult =
+        val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.DeleteContent)
         refs.deletedPhotoContentIds.updateAndGet(_ :+ photo).pipe(_ => deleteContentResult)
     val journal = new PhotoWriteJournal:
       override def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): PhotoWriteJournal.RecordAddResult =
-        refs.recordedAdds.updateAndGet(_ :+ (idempotencyKey, plant, capturedAt, photo)).pipe(_ => recordAddResult)
+        val _             = refs.writeSteps.updateAndGet(_ :+ WriteStep.RecordAdd)
+        val addIntentCall = AddIntentCall(key = idempotencyKey, plant = plant, capturedAt = capturedAt, photo = photo)
+        refs.recordedAdds.updateAndGet(_ :+ addIntentCall).pipe(_ => recordAddResult)
       override def recordRemove(photo: PhotoId): PhotoWriteJournal.RecordRemoveResult =
+        val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.RecordRemove)
         refs.recordedRemoves.updateAndGet(_ :+ photo).pipe(_ => recordRemoveResult)
       override def markDone(key: String): PhotoJournalWriteResult =
+        val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.MarkDone)
         refs.markedDoneKeys.updateAndGet(_ :+ key).pipe(_ => markDoneResult)
       override def discard(key: String): PhotoJournalWriteResult =
+        val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.Discard)
         refs.discardedKeys.updateAndGet(_ :+ key).pipe(_ => discardResult)
       override def findByKey(key: String): PhotoJournalFindResult = findByKeyResult
       override def list(): PhotoJournalListResult                 = PhotoJournalListResult.Listed(Vector.empty)
     val thumbnail = new PhotoThumbnailGenerator:
       override def derive(original: PhotoContent): ThumbnailDerivationResult = thumbnailResult
-    PhotoManager.make(using store, contentStore, journal, thumbnail, () => photoUuid, () => captureTime)
+    PhotoManager.make(using store, contentStore, journal, thumbnail, () => generatedPhotoId, () => captureTime)

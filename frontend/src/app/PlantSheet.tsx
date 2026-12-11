@@ -2,11 +2,11 @@ import { Show, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
-import { archiveAction, createConfirmation } from "./Confirmation";
+import { buildArchiveConfirmationAction, createConfirmation } from "./Confirmation";
 import { DormancySheet } from "./DormancySheet";
 import * as Labels from "./JournalLabels";
 import { LoadSubstrateMixSheet } from "./LoadSubstrateMixSheet";
-import { createSheetStack, NestedSheet } from "./NestedSheet";
+import { createSheetStack, NestedSheet, trapSheetTab } from "./NestedSheet";
 import * as Controls from "./ControlIds";
 import { SaveSubstrateMixSheet } from "./SaveSubstrateMixSheet";
 import { SleepIcon } from "./SleepIcon";
@@ -80,8 +80,6 @@ const secondarySheetLabels: Record<SecondarySheet["kind"], string> = {
 
 export const PlantSheet: Component<PlantSheetProps> = (props) => {
   let dialog!: HTMLElement;
-  let collapseButton!: HTMLButtonElement;
-  let saveButton!: HTMLButtonElement;
   const isEdit = untrack(() => props.target.kind === "edit");
   const initialDetails = untrack(() =>
     props.target.kind === "edit" ? props.target.plant.details : undefined,
@@ -128,22 +126,6 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
   );
   useBackgroundBarrier();
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    sheets.onEscape(event);
-    if (event.key !== "Tab" || sheets.editor() !== undefined || props.archiveConfirming === true)
-      return;
-    if (
-      event.shiftKey &&
-      (document.activeElement === collapseButton || document.activeElement === dialog)
-    ) {
-      event.preventDefault();
-      saveButton.focus();
-    } else if (!event.shiftKey && document.activeElement === saveButton) {
-      event.preventDefault();
-      collapseButton.focus();
-    }
-  };
-
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     const name = species().trim();
@@ -158,13 +140,13 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     setValidationError(error === undefined ? undefined : { field, message: error });
     if (error !== undefined) return;
     const details: Journal.NewPlantDetails = {
-      species: Journal.species(name),
-      maybeNickname: nickname().trim() === "" ? null : Journal.nickname(nickname().trim()),
-      location: Journal.location(place),
-      substrate: Journal.substrate(
+      species: Journal.parseSpecies(name),
+      maybeNickname: nickname().trim() === "" ? null : Journal.parseNickname(nickname().trim()),
+      location: Journal.parseLocation(place),
+      substrate: Journal.makeSubstrate(
         parts().map((part) => ({
           component: part.component,
-          share: Journal.percentage(part.share),
+          share: Journal.parsePercentage(part.share),
         })),
       ),
     };
@@ -196,7 +178,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
     } catch {
       return Labels.substrateComponentArchiveFailedMessage;
     }
-    const message = Labels.substrateComponentArchiveMessage(result);
+    const message = Labels.describeSubstrateComponentArchiveFailure(result);
     if (message !== undefined) return message;
     archive.complete();
     sheets.closeEditor();
@@ -204,20 +186,23 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
   };
 
   const currentSubstrate = () =>
-    Journal.substrate(
-      parts().map((part) => ({ component: part.component, share: Journal.percentage(part.share) })),
+    Journal.makeSubstrate(
+      parts().map((part) => ({
+        component: part.component,
+        share: Journal.parsePercentage(part.share),
+      })),
     );
 
   onMount(() => {
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", sheets.onEscape);
     dialog.focus();
   });
 
   onCleanup(() => {
-    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keydown", sheets.onEscape);
     const returnFocusId =
       props.target.kind === "edit"
-        ? Controls.editPlantControlId(props.target.plant.id)
+        ? Controls.buildEditPlantControlId(props.target.plant.id)
         : props.completed
           ? Controls.gardenToggleControlId
           : Controls.addPlantControlId;
@@ -232,9 +217,9 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
             component={current.component}
             onAdd={addComponent}
             onEdit={editComponent}
-            onArchive={archiveAction(
+            onArchive={buildArchiveConfirmationAction(
               current.component,
-              Controls.archiveSubstrateComponentControlId,
+              Controls.buildArchiveSubstrateComponentControlId,
               archive,
             )}
             onClose={sheets.closeEditor}
@@ -299,6 +284,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
         inert={
           sheets.editor() !== undefined || sheets.rootClosing() || props.archiveConfirming === true
         }
+        onKeyDown={trapSheetTab}
       >
         <form
           class="operation-form"
@@ -309,9 +295,6 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
           <header class="operation-form__header">
             <h2>{isEdit ? "Edit plant" : "Add plant"}</h2>
             <button
-              ref={(element) => {
-                collapseButton = element;
-              }}
               class="icon-action sheet-collapse"
               type="button"
               aria-label="Collapse plant editor"
@@ -430,14 +413,7 @@ export const PlantSheet: Component<PlantSheetProps> = (props) => {
                   <SleepIcon class="plant-editor__sleep-icon" />
                 </button>
               </Show>
-              <button
-                ref={(element) => {
-                  saveButton = element;
-                }}
-                class="primary-action"
-                type="submit"
-                disabled={submitting()}
-              >
+              <button class="primary-action" type="submit" disabled={submitting()}>
                 {submitting() ? "Saving…" : isEdit ? "Save" : "Save plant"}
               </button>
             </footer>

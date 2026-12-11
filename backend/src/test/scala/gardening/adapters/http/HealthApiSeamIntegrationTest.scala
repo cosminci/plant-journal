@@ -6,7 +6,7 @@ import sttp.client3.{UriContext, basicRequest}
 import sttp.model.StatusCode
 import sttp.tapir.server.stub.TapirStubInterpreter
 
-class HealthApiComponentTest extends munit.FunSuite:
+class HealthApiSeamIntegrationTest extends munit.FunSuite:
   test("should report ok"):
     val backend =
       TapirStubInterpreter(SttpBackendStub.synchronous)

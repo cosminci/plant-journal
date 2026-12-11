@@ -2,21 +2,21 @@ import { For, Match, Show, Switch, createSignal, onCleanup, onMount } from "soli
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
 import type { PlantPhotoClient } from "../domain/PlantPhoto";
-import { portOutcome } from "../usecases/PortOutcome";
+import { runPortRequest } from "../usecases/PortOutcome";
 import { useBackgroundBarrier } from "./BackgroundBarrier";
 import { createConfirmation } from "./Confirmation";
-import { formatLocalDateTime, plantDisplayName } from "./JournalLabels";
+import { formatLocalDateTime, resolvePlantDisplayName } from "./JournalLabels";
 import { PhotoRemoveConfirmation } from "./PhotoRemoveConfirmation";
 import {
-  plantPhotosControlId,
+  buildPlantPhotosControlId,
   photosSheetCloseControlId,
-  removePhotoControlId,
+  buildRemovePhotoControlId,
 } from "./ControlIds";
 import { waitForSheetTransition } from "./SheetTransition";
 import "./sheet.css";
 import "./plant-photos-sheet.css";
 
-const photosPageSize = Journal.positiveInt(6);
+const photosPageSize = Journal.parsePositiveInt(6);
 const acceptedMimeTypes = ["image/jpeg", "image/png"] as const;
 
 interface PlantPhotosSheetProps {
@@ -61,10 +61,10 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
     requestedPage = page;
     setState({ kind: "loading" });
     const { photos, plant } = props;
-    const result = await portOutcome(
+    const result = await runPortRequest(
       () =>
         photos.getPhotos(plant.id, {
-          offset: Journal.nonNegativeInt((page - 1) * photosPageSize),
+          offset: Journal.parseNonNegativeInt((page - 1) * photosPageSize),
           size: photosPageSize,
         }),
       "readFailed",
@@ -95,7 +95,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
 
     setUploading(true);
     const { photos, plant } = props;
-    const result = await portOutcome(() => photos.addPhoto(plant.id, file), "addFailed");
+    const result = await runPortRequest(() => photos.addPhoto(plant.id, file), "addFailed");
     setUploading(false);
     input.value = "";
 
@@ -114,7 +114,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
 
   const confirmRemove = async (photo: Journal.PlantPhoto): Promise<string | undefined> => {
     const { photos } = props;
-    const result = await portOutcome(() => photos.removePhoto(photo.id), "removeFailed");
+    const result = await runPortRequest(() => photos.removePhoto(photo.id), "removeFailed");
     if (result.kind === "removed") {
       remove.complete();
       const current = pageNumber();
@@ -154,7 +154,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
 
   onCleanup(() => {
     window.removeEventListener("keydown", onKeyDown);
-    document.getElementById(plantPhotosControlId(props.plant.id))?.focus();
+    document.getElementById(buildPlantPhotosControlId(props.plant.id))?.focus();
   });
 
   const loadedPage = () => {
@@ -172,7 +172,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
         class="sheet sheet--photos sheet--entering"
         classList={{ "sheet--closing": closing() }}
         role="dialog"
-        aria-label={`Photos for ${plantDisplayName(props.plant)}`}
+        aria-label={`Photos for ${resolvePlantDisplayName(props.plant)}`}
         aria-modal={
           fullsizePhoto() === undefined && remove.target() === undefined ? "true" : undefined
         }
@@ -195,7 +195,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
             id={photosSheetCloseControlId}
             class="icon-action sheet-collapse"
             type="button"
-            aria-label={`Close photos for ${plantDisplayName(props.plant)}`}
+            aria-label={`Close photos for ${resolvePlantDisplayName(props.plant)}`}
             disabled={uploading()}
             onClick={() => void closeSheet()}
           >
@@ -264,7 +264,7 @@ export const PlantPhotosSheet: Component<PlantPhotosSheetProps> = (props) => {
                                 />
                               </button>
                               <button
-                                id={removePhotoControlId(photo.id)}
+                                id={buildRemovePhotoControlId(photo.id)}
                                 class="photo-thumb__remove"
                                 type="button"
                                 aria-label={`Remove photo from ${formatLocalDateTime(photo.capturedAt)}`}

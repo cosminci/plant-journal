@@ -1,5 +1,6 @@
 package gardening.adapters.sqlite
 
+import gardening.TestIds.buildUuid
 import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
 import cats.syntax.option.*
 import com.augustnagro.magnum.Transactor
@@ -14,12 +15,12 @@ import scala.util.Using
 
 class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
 
-  private val pesticideId   = PesticideId(UUID.fromString("10000000-0000-4000-8000-000000000002"))
+  private val pesticideId   = PesticideId(buildUuid(32))
   private val pesticideData = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("apply weekly").some)
   private val pesticide     = Pesticide(pesticideId, pesticideData, PesticideStatus.Active)
 
   test("should persist additions, edits, and archiving"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val store   = resource.store
       val missing = store.getPesticide(pesticideId)
       val empty   = store.getPesticides
@@ -42,7 +43,7 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
       assertEquals(afterArchive, GetPesticideResult.Read(archived))
 
   test("should report an update failure for an unknown pesticide"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val result = resource.store.updatePesticide(pesticide)
 
       result match
@@ -50,7 +51,7 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
         case other                                 => fail(s"expected UpdateFailed, got $other")
 
   test("should reject invalid stored pesticide values"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val _ = resource.store.addPesticide(pesticide)
       execute(resource.dataSource, "update pesticide set id = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' where name = 'Sulfur'")
 
@@ -59,7 +60,7 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
           assertEquals(reason.getMessage, "invalid pesticide id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
         case other => fail(s"expected corrupt pesticide list, got $other")
 
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val _ = resource.store.addPesticide(pesticide)
       Using.resource(resource.dataSource.getConnection()): connection =>
         Using.resource(connection.createStatement()): statement =>
@@ -69,7 +70,7 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
         case GetPesticideResult.ReadFailed(_: DatabaseCorruption) => ()
         case other                                                => fail(s"expected corrupt pesticide, got $other")
 
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val _                 = resource.store.addPesticide(pesticide)
       val invalidTypeUpdate = "update pesticide set type = 'Unknown' where name = 'Sulfur'"
       val rejected          = intercept[java.sql.SQLException](execute(resource.dataSource, invalidTypeUpdate))
@@ -77,7 +78,7 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
       assert(rejected.getMessage.contains("CHECK constraint failed"))
 
   test("should report read and write failures when the database is read-only"):
-    Using.resource(storeResource): resource =>
+    Using.resource(openStoreResource): resource =>
       val readOnlyStore = SqlitePesticideStore.make(Transactor(resource.dataSource, connectionConfig = makeReadOnly))
 
       val addResult    = readOnlyStore.addPesticide(pesticide)
@@ -111,7 +112,7 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
   ) extends AutoCloseable:
     override def close(): Unit = connection.close()
 
-  private def storeResource =
+  private def openStoreResource =
     val connection = Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, buildStore(connection))

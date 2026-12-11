@@ -2,7 +2,7 @@ import { For, Match, Show, Switch, untrack } from "solid-js";
 import type { Component } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import * as Labels from "./JournalLabels";
-import { editOperationControlId } from "./ControlIds";
+import { buildEditOperationControlId } from "./ControlIds";
 import { MoistureGauge } from "./MoistureGauge";
 import { ActionGlyph, ActionIcons } from "./ActionIcons";
 import { InfoControl } from "./InfoControl";
@@ -21,19 +21,19 @@ interface OperationCellProps {
 }
 
 export const OperationCell: Component<OperationCellProps> = (props) => {
-  const date = () => Labels.formatRecentDate(props.operation.date);
-  const shortDate = () => Labels.formatShortDate(props.operation.date);
-  const careDetails = untrack(() =>
+  const formatRecentDate = () => Labels.formatRecentDate(props.operation.date);
+  const formatShortDate = () => Labels.formatShortDate(props.operation.date);
+  const maybeCareDetails = untrack(() =>
     props.operation.details.kind === "care" ? props.operation.details : undefined,
   );
-  const moisture = careDetails?.moisture;
-  const actions = careDetails?.actions;
-  const editControlId = () =>
-    (props.ownsEditControlId ?? true) ? editOperationControlId(props.operation.id) : undefined;
-  const pesticideNames = () =>
-    careDetails && careDetails.pesticides.size > 0
-      ? [...careDetails.pesticides]
-          .map((id) => Labels.pesticideLabel(id, props.pesticides))
+  const maybeMoisture = maybeCareDetails?.moisture;
+  const maybeActions = maybeCareDetails?.actions;
+  const resolveEditControlId = () =>
+    (props.ownsEditControlId ?? true) ? buildEditOperationControlId(props.operation.id) : undefined;
+  const formatPesticideNames = () =>
+    maybeCareDetails && maybeCareDetails.pesticides.size > 0
+      ? [...maybeCareDetails.pesticides]
+          .map((id) => Labels.resolvePesticideLabel(id, props.pesticides))
           .join(", ")
       : null;
 
@@ -44,23 +44,27 @@ export const OperationCell: Component<OperationCellProps> = (props) => {
     >
       <div class="operation__header">
         <time dateTime={props.operation.date}>
-          <span class="operation__date-long">{date()}</span>
-          <span class="operation__date-short">{shortDate()}</span>
+          <span class="operation__date-long">{formatRecentDate()}</span>
+          <span class="operation__date-short">{formatShortDate()}</span>
         </time>
         <button
-          id={editControlId()}
+          id={resolveEditControlId()}
           class="inline-icon-action inline-icon-action--edit"
           type="button"
-          aria-label={Labels.operationEditLabel(props.operation, props.position, props.section)}
+          aria-label={Labels.formatOperationEditLabel(
+            props.operation,
+            props.position,
+            props.section,
+          )}
           onClick={() => {
             props.onEdit();
           }}
         />
-        <span class="operation__kind">{Labels.operationKindLabel(props.operation.details)}</span>
+        <span class="operation__kind">{Labels.formatOperationKind(props.operation.details)}</span>
       </div>
       <dl class="operation__details">
         <For
-          each={Labels.operationDetailRows(
+          each={Labels.buildOperationDetailRows(
             props.operation.details,
             props.substrateComponents,
             props.pesticides,
@@ -75,7 +79,7 @@ export const OperationCell: Component<OperationCellProps> = (props) => {
                 </>
               }
             >
-              <Match when={detail.kind === "moisture" && moisture}>
+              <Match when={detail.kind === "moisture" && maybeMoisture}>
                 {(level) => (
                   <>
                     <dt class="operation__detail-label--compact">{detail.label}</dt>
@@ -86,7 +90,7 @@ export const OperationCell: Component<OperationCellProps> = (props) => {
                   </>
                 )}
               </Match>
-              <Match when={detail.kind === "actions" && actions}>
+              <Match when={detail.kind === "actions" && maybeActions}>
                 {(actionSet) => (
                   <>
                     <dt class="operation__detail-label--compact">{detail.label}</dt>
@@ -101,7 +105,7 @@ export const OperationCell: Component<OperationCellProps> = (props) => {
                           <InfoControl
                             id={`pesticides-info-${props.operation.id}`}
                             label="Pesticides applied"
-                            notes={pesticideNames()}
+                            notes={formatPesticideNames()}
                             trigger={
                               <svg
                                 class="action-icon action-icon--pesticide"

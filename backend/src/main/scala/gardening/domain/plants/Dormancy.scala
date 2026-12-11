@@ -11,8 +11,8 @@ object DormancyPeriodId:
 final case class DormancyPeriod(id: DormancyPeriodId, startedAt: LocalDate, maybeEndedAt: Option[LocalDate])
 
 object DormancyDay:
-  def fromInstant(instant: Instant): LocalDate = LocalDate.ofInstant(instant, ZoneOffset.UTC)
-  def midnight(day: LocalDate): Instant        = day.atStartOfDay().toInstant(ZoneOffset.UTC)
+  def fromInstant(instant: Instant): LocalDate   = LocalDate.ofInstant(instant, ZoneOffset.UTC)
+  def toMidnightInstant(day: LocalDate): Instant = day.atStartOfDay().toInstant(ZoneOffset.UTC)
 
 enum DormancyEdit:
   case Start, End

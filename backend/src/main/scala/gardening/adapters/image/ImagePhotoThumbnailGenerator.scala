@@ -14,23 +14,24 @@ import scala.util.Try
 
 object ImagePhotoThumbnailGenerator:
 
-  def make(maxThumbnailSize: Information): PhotoThumbnailGenerator = LivePhotoThumbnailGenerator(maxThumbnailSize)
+  def make(maxThumbnailSize: Information): PhotoThumbnailGenerator = LiveImagePhotoThumbnailGenerator(maxThumbnailSize)
 
   final private case class Encoding(maxDimension: Int, quality: Float)
 
-  private val ladder =
+  private val preferredEncodings =
     Vector(Encoding(1024, 0.8f), Encoding(800, 0.8f), Encoding(800, 0.6f), Encoding(600, 0.6f), Encoding(600, 0.4f), Encoding(400, 0.4f))
 
-  final private class LivePhotoThumbnailGenerator(maxThumbnailSize: Information) extends PhotoThumbnailGenerator:
+  final private class LiveImagePhotoThumbnailGenerator(maxThumbnailSize: Information) extends PhotoThumbnailGenerator:
 
     override def derive(original: PhotoContent): ThumbnailDerivationResult =
       Try:
-        val upright  = Thumbnails.of(ByteArrayInputStream(original.bytes.toArray)).scale(1.0).useExifOrientation(true).asBufferedImage()
-        val attempts = ladder.map(encodeJpeg(upright, _))
-        val smallest =
-          attempts.foldLeft(Array.emptyByteArray)((best, attempt) => if best.isEmpty || attempt.length < best.length then attempt else best)
-        val chosen = attempts.find(_.length <= maxThumbnailSize.toBytes).getOrElse(smallest)
-        PhotoContent(ByteVector(chosen), PhotoMediaType.Jpeg)
+        val orientedImage = Thumbnails.of(ByteArrayInputStream(original.bytes.toArray)).scale(1.0).useExifOrientation(true).asBufferedImage()
+        val encodedImages = preferredEncodings.map(encodeJpeg(orientedImage, _))
+        val smallestImage =
+          encodedImages.foldLeft(Array.emptyByteArray): (smallest, encodedImage) =>
+            if smallest.isEmpty || encodedImage.length < smallest.length then encodedImage else smallest
+        val thumbnailBytes = encodedImages.find(_.length <= maxThumbnailSize.toBytes).getOrElse(smallestImage)
+        PhotoContent(ByteVector(thumbnailBytes), PhotoMediaType.Jpeg)
       .fold(ThumbnailDerivationResult.DerivationFailed.apply, ThumbnailDerivationResult.Derived.apply)
 
     // $COVERAGE-OFF$

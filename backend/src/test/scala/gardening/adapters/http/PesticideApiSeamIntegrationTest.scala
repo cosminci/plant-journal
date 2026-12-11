@@ -56,8 +56,8 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     val pesticidePath     = s"/pesticides/${pesticideId.value}"
     val refs              = Refs()
     val server            = buildPesticideApi(refs, editResult = ChangePesticideResult.Updated(pesticide))
-    val missingServer     = buildPesticideApi(editResult = ChangePesticideResult.PesticideMissing)
-    val archivedServer    = buildPesticideApi(editResult = ChangePesticideResult.PesticideArchived)
+    val missingServer     = buildPesticideApi(refs, editResult = ChangePesticideResult.PesticideMissing)
+    val archivedServer    = buildPesticideApi(refs, editResult = ChangePesticideResult.PesticideArchived)
 
     val editResponse     = sendPutRequest(pesticidePath, pesticideDataJson, server)
     val invalidResponse  = sendPutRequest(path = "/pesticides/not-a-uuid", pesticideDataJson, server)
@@ -68,7 +68,7 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     assertResponse(invalidResponse, StatusCode.BadRequest, body = """{"message":"invalid pesticide id"}""")
     assertResponse(missingResponse, StatusCode.NotFound, body = """{"message":"pesticide not found"}""")
     assertResponse(archivedResponse, StatusCode.Conflict, body = """{"message":"pesticide is archived"}""")
-    assertEquals(refs.editCalls.get(), Vector(expectedCall))
+    assertEquals(refs.editCalls.get(), Vector(expectedCall, expectedCall, expectedCall))
 
   test("should archive a pesticide and reject invalid identifiers, missing pesticides, and already-archived pesticides"):
     val pesticideId           = PesticideId(buildUuid(32))
@@ -79,8 +79,8 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     val archivePath           = s"/pesticides/${pesticideId.value}/archive"
     val refs                  = Refs()
     val server                = buildPesticideApi(refs, archiveResult = ChangePesticideResult.Updated(archivedPesticide))
-    val missingServer         = buildPesticideApi(archiveResult = ChangePesticideResult.PesticideMissing)
-    val alreadyArchivedServer = buildPesticideApi(archiveResult = ChangePesticideResult.PesticideArchived)
+    val missingServer         = buildPesticideApi(refs, archiveResult = ChangePesticideResult.PesticideMissing)
+    val alreadyArchivedServer = buildPesticideApi(refs, archiveResult = ChangePesticideResult.PesticideArchived)
 
     val archiveResponse         = sendPostRequest(archivePath, body = "", server)
     val invalidResponse         = sendPostRequest(path = "/pesticides/not-a-uuid/archive", body = "", server)
@@ -91,7 +91,7 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     assertResponse(invalidResponse, StatusCode.BadRequest, body = """{"message":"invalid pesticide id"}""")
     assertResponse(missingResponse, StatusCode.NotFound, body = """{"message":"pesticide not found"}""")
     assertResponse(alreadyArchivedResponse, StatusCode.Conflict, body = """{"message":"pesticide is already archived"}""")
-    assertEquals(refs.archiveCalls.get(), Vector(pesticideId))
+    assertEquals(refs.archiveCalls.get(), Vector(pesticideId, pesticideId, pesticideId))
 
   test("should reject malformed pesticide data without adding it"):
     val refs   = Refs()
@@ -106,11 +106,14 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should report pesticide storage failures without exposing their details"):
     val pesticideId       = PesticideId(buildUuid(32))
+    val pesticideData     = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
     val pesticideDataJson = """{"name":"Sulfur","type":"fungicide","info":"2g/L"}"""
     val pesticidePath     = s"/pesticides/${pesticideId.value}"
     val archivePath       = s"$pesticidePath/archive"
     val failure           = RuntimeException("private details")
+    val refs              = Refs()
     val server            = buildPesticideApi(
+      refs,
       readResult = GetPesticidesResult.ReadFailed(failure),
       addResult = AddPesticideResult.AddFailed(failure),
       editResult = ChangePesticideResult.UpdateFailed(failure),
@@ -129,17 +132,20 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     assertResponse(addResponse, StatusCode.InternalServerError, writeErrorBody)
     assertResponse(editResponse, StatusCode.InternalServerError, writeErrorBody)
     assertResponse(archiveResponse, StatusCode.InternalServerError, archiveErrorBody)
+    assertEquals(refs.addCalls.get(), Vector(pesticideData))
+    assertEquals(refs.editCalls.get(), Vector(EditPesticideCall(pesticideId, pesticideData)))
+    assertEquals(refs.archiveCalls.get(), Vector(pesticideId))
 
   private case class EditPesticideCall(pesticideId: PesticideId, data: PesticideData)
 
-  private case class Refs(
+  final private case class Refs(
       addCalls: AtomicReference[Vector[PesticideData]] = AtomicReference(Vector.empty),
       editCalls: AtomicReference[Vector[EditPesticideCall]] = AtomicReference(Vector.empty),
       archiveCalls: AtomicReference[Vector[PesticideId]] = AtomicReference(Vector.empty)
   )
 
   private def buildPesticideApi(
-      refs: Refs = Refs(),
+      refs: Refs,
       readResult: GetPesticidesResult = GetPesticidesResult.ReadFailed(RuntimeException("unexpected pesticide read")),
       addResult: AddPesticideResult = AddPesticideResult.AddFailed(RuntimeException("unexpected pesticide add")),
       editResult: ChangePesticideResult = ChangePesticideResult.UpdateFailed(RuntimeException("unexpected pesticide edit")),

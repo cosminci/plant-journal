@@ -32,11 +32,11 @@ object PesticideCatalog:
 
   def make(using
       store: PesticideStore^,
-      idGen: IdGenerator^
-  )(using log: Logger^, metrics: PesticideCatalogMetricsApi^): PesticideCatalog^{store, idGen, log, metrics} =
+      ids: IdGenerator^
+  )(using log: Logger^, metrics: PesticideCatalogMetricsApi^): PesticideCatalog^{store, ids, log, metrics} =
     new LivePesticideCatalog
 
-  final private class LivePesticideCatalog(using store: PesticideStore^, idGen: IdGenerator^)(using
+  final private class LivePesticideCatalog(using store: PesticideStore^, ids: IdGenerator^)(using
       log: Logger^,
       metrics: PesticideCatalogMetricsApi^
   ) extends PesticideCatalog:
@@ -55,7 +55,7 @@ object PesticideCatalog:
           FindUnavailablePesticidesResult.Checked(selected.diff(active))
 
     override def addPesticide(data: PesticideData): AddPesticideResult =
-      store.addPesticide(Pesticide(PesticideId(idGen.nextId()), data, PesticideStatus.Active)).tap:
+      store.addPesticide(Pesticide(PesticideId(ids.nextId()), data, PesticideStatus.Active)).tap:
         case AddPesticideResult.Added(entry)      => log.info(s"pesticide added $entry")
         case AddPesticideResult.AddFailed(reason) => log.error("add pesticide", reason)
 

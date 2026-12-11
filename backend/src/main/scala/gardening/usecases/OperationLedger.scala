@@ -47,12 +47,12 @@ object OperationLedger:
       plantStore: PlantStore^,
       substrateCatalog: SubstrateCatalog^,
       pesticideCatalog: PesticideCatalog^,
-      idGen: IdGenerator^,
+      ids: IdGenerator^,
       lock: ExclusiveLock^
   )(using
       log: Logger^,
       metrics: OperationLedgerMetricsApi^
-  ): OperationLedger^{store, plantStore, substrateCatalog, pesticideCatalog, idGen, lock, log, metrics} =
+  ): OperationLedger^{store, plantStore, substrateCatalog, pesticideCatalog, ids, lock, log, metrics} =
     new LiveOperationLedger
 
   final private class LiveOperationLedger(using
@@ -60,7 +60,7 @@ object OperationLedger:
       plantStore: PlantStore^,
       substrateCatalog: SubstrateCatalog^,
       pesticideCatalog: PesticideCatalog^,
-      idGen: IdGenerator^,
+      ids: IdGenerator^,
       lock: ExclusiveLock^
   )(using log: Logger^, metrics: OperationLedgerMetricsApi^) extends OperationLedger:
 
@@ -81,7 +81,7 @@ object OperationLedger:
           LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
         case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => LogOperationResult.PlantArchived
         case _: GetPlantResult.Read                                                      =>
-          logAfterValidatingDetails(Operation(OperationId(idGen.nextId().toString), plant, date, details))
+          logAfterValidatingDetails(Operation(OperationId(ids.nextId().toString), plant, date, details))
 
     private def logAfterValidatingDetails(operation: Operation) =
       validateOperationDetails(operation.details, maybePrevious = None) match

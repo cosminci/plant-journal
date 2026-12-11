@@ -4,8 +4,8 @@ import PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
 import gardening.domain.plants.*
 
 trait PhotoContentStore:
-  def put(photo: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult
-  def get(photo: PhotoId, variant: PhotoVariant): PhotoReadResult
+  def store(photo: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult
+  def read(photo: PhotoId, variant: PhotoVariant): PhotoReadResult
   def delete(photo: PhotoId): PhotoWriteResult
 
 object PhotoContentStore:

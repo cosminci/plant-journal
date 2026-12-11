@@ -1,6 +1,6 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PhotoStore.GetPhotosResult
+import gardening.ports.PhotoStore.ListPhotosResult
 import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
 import cats.syntax.traverse.*
 import cats.syntax.eq.*
@@ -20,7 +20,7 @@ object SqlitePhotoStore:
 
   final private class LiveSqlitePhotoStore(transactor: Transactor) extends PhotoStore:
 
-    override def addPhoto(photo: PlantPhoto): InsertPhotoResult =
+    override def add(photo: PlantPhoto): InsertPhotoResult =
       try
         transact(transactor):
           sql"""insert into plant_photo (id, plant_id, captured_at)
@@ -33,7 +33,7 @@ object SqlitePhotoStore:
               InsertPhotoResult.PlantMissing
             case _ => InsertPhotoResult.AddFailed(error)
 
-    override def removePhoto(photo: PhotoId): DeletePhotoResult =
+    override def remove(photo: PhotoId): DeletePhotoResult =
       try
         transact(transactor):
           val query = sql"delete from plant_photo where id = ${photo.value.toString} returning id, plant_id, captured_at"
@@ -44,7 +44,7 @@ object SqlitePhotoStore:
         case error: SqlException       => DeletePhotoResult.RemoveFailed(error)
         case error: DatabaseCorruption => DeletePhotoResult.RemoveFailed(error)
 
-    override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
+    override def list(plant: PlantId, window: PhotoWindow): ListPhotosResult =
       try
         val readSize    = window.size + 1
         val offset: Int = window.offset
@@ -54,10 +54,10 @@ object SqlitePhotoStore:
                 order by captured_at desc, id desc
                 limit $readSize offset $offset""".query[PlantPhotoRow].run()
         val photos = decodeOrThrowCorruption(rows.traverse(toPhoto))
-        GetPhotosResult.Read(PhotoPage(photos.take(window.size), photos.size > window.size))
+        ListPhotosResult.Read(PhotoPage(photos.take(window.size), photos.size > window.size))
       catch
-        case error: SqlException       => GetPhotosResult.ReadFailed(error)
-        case error: DatabaseCorruption => GetPhotosResult.ReadFailed(error)
+        case error: SqlException       => ListPhotosResult.ReadFailed(error)
+        case error: DatabaseCorruption => ListPhotosResult.ReadFailed(error)
 
     private def toPhoto(row: PlantPhotoRow) =
       for

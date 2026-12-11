@@ -63,21 +63,21 @@ object PlantManager:
       store: PlantStore^,
       dormancy: DormancyStore^,
       substrateCatalog: SubstrateCatalog^,
-      idGen: IdGenerator^,
+      ids: IdGenerator^,
       clock: Clock^,
       lock: ExclusiveLock^,
       refreshAttention: () => Unit
   )(using
       log: Logger^,
       metrics: PlantManagerMetricsApi^
-  ): PlantManager^{store, dormancy, substrateCatalog, idGen, clock, lock, refreshAttention, log, metrics} =
+  ): PlantManager^{store, dormancy, substrateCatalog, ids, clock, lock, refreshAttention, log, metrics} =
     new LivePlantManager
 
   final private class LivePlantManager(using
       store: PlantStore^,
       dormancy: DormancyStore^,
       substrateCatalog: SubstrateCatalog^,
-      idGen: IdGenerator^,
+      ids: IdGenerator^,
       clock: Clock^,
       lock: ExclusiveLock^,
       refreshAttention: () => Unit
@@ -95,7 +95,7 @@ object PlantManager:
       substrateCatalog.findUnavailableComponents(substrate.parts.iterator.map(_.componentId).toSet)
 
     private def persistNewPlant(details: PlantDetails) =
-      val plant = Plant(PlantId(idGen.nextId().toString), details, clock.now())
+      val plant = Plant(PlantId(ids.nextId().toString), details, clock.now())
       store.addPlant(plant) match
         case AddPlantResult.Added =>
           log.info(s"plant created ${plant.id.value}")
@@ -155,7 +155,7 @@ object PlantManager:
         case DormancyEdit.Start =>
           val maybeEarliest = periods.lastOption.fold(registered.some)(_.maybeEndedAt)
           if maybeEarliest.exists(from => !today.isBefore(from)) then
-            val period = DormancyPeriod(DormancyPeriodId(idGen.nextId().toString), today, maybeEndedAt = None)
+            val period = DormancyPeriod(DormancyPeriodId(ids.nextId().toString), today, maybeEndedAt = None)
             toDormancyEditResult(dormancy.insertPeriod(plant.id, period), periods :+ period)
           else EditDormancyResult.InvalidDates
         case DormancyEdit.End =>

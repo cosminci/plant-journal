@@ -3,7 +3,7 @@ package gardening.usecases
 import cats.syntax.eq.*
 
 import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
-import gardening.ports.PhotoStore.{DeletePhotoResult, GetPhotosResult, InsertPhotoResult}
+import gardening.ports.PhotoStore.{DeletePhotoResult, ListPhotosResult, InsertPhotoResult}
 import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult}
 import PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import gardening.ports.PhotoThumbnailGenerator
@@ -21,7 +21,7 @@ import scala.util.chaining.scalaUtilChainingOps
 trait PhotoManager:
   def addPhoto(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult
   def removePhoto(photo: PhotoId): RemovePhotoResult
-  def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult
+  def getPhotos(plant: PlantId, window: PhotoWindow): ListPhotosResult
   def getPhotoContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult
 
 object PhotoManager:
@@ -38,21 +38,21 @@ object PhotoManager:
     case RemoveFailed(reason: Throwable)
 
   def make(using
-      store: PhotoStore^,
-      contentStore: PhotoContentStore^,
+      photos: PhotoStore^,
+      photoFiles: PhotoContentStore^,
       journal: PhotoWriteJournal^,
-      thumbnail: PhotoThumbnailGenerator^,
-      idGen: IdGenerator^,
+      thumbnails: PhotoThumbnailGenerator^,
+      ids: IdGenerator^,
       clock: Clock^
-  )(using log: Logger^): PhotoManager^{store, contentStore, journal, thumbnail, idGen, clock, log} =
+  )(using log: Logger^): PhotoManager^{photos, photoFiles, journal, thumbnails, ids, clock, log} =
     new LivePhotoManager
 
   final private class LivePhotoManager(using
-      store: PhotoStore^,
-      contentStore: PhotoContentStore^,
+      photos: PhotoStore^,
+      photoFiles: PhotoContentStore^,
       journal: PhotoWriteJournal^,
-      thumbnail: PhotoThumbnailGenerator^,
-      idGen: IdGenerator^,
+      thumbnails: PhotoThumbnailGenerator^,
+      ids: IdGenerator^,
       clock: Clock^
   )(using log: Logger^) extends PhotoManager:
 
@@ -66,7 +66,7 @@ object PhotoManager:
       addResult.merge
 
     private def persistNewPhoto(plant: PlantId, content: PhotoContent, derived: PhotoContent, key: String) =
-      val photo = PlantPhoto(PhotoId(idGen.nextId()), plant, clock.now())
+      val photo = PlantPhoto(PhotoId(ids.nextId()), plant, clock.now())
       for
         _      <- recordIntent(key, photo)
         _      <- writeContent(photo, content, derived, key)
@@ -77,10 +77,10 @@ object PhotoManager:
       journal.findByKey(key) match
         case PhotoJournalFindResult.FindFailed(reason) =>
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
-        case PhotoJournalFindResult.Found(op: PhotoWriteIntent.Add) if op.plantId.value === plant.value =>
-          op.status match
+        case PhotoJournalFindResult.Found(intent: PhotoWriteIntent.Add) if intent.plantId.value === plant.value =>
+          intent.status match
             case PhotoWriteIntentStatus.Done =>
-              val added = PlantPhoto(op.photoId, op.plantId, op.capturedAt)
+              val added = PlantPhoto(intent.photoId, intent.plantId, intent.capturedAt)
               AddPhotoResult.Added(added).tap(_ => log.info(s"photo add retried idempotencyKey=$key")).asLeft
             case PhotoWriteIntentStatus.Pending =>
               AddPhotoResult.UploadInProgress.asLeft
@@ -88,7 +88,7 @@ object PhotoManager:
         case PhotoJournalFindResult.NotFound => ().asRight
 
     private def deriveThumbnail(content: PhotoContent) =
-      thumbnail.derive(content) match
+      thumbnails.derive(content) match
         case ThumbnailDerivationResult.DerivationFailed(reason) =>
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
         case ThumbnailDerivationResult.Derived(derivedThumbnail) => derivedThumbnail.asRight
@@ -101,14 +101,14 @@ object PhotoManager:
         case PhotoWriteJournal.RecordAddResult.Recorded  => ().asRight
 
     private def writeContent(photo: PlantPhoto, content: PhotoContent, derived: PhotoContent, key: String) =
-      contentStore.put(photo.id, content, derived) match
+      photoFiles.store(photo.id, content, derived) match
         case PhotoWriteResult.WriteFailed(reason) =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
         case PhotoWriteResult.Written => ().asRight
 
     private def persistMetadata(photo: PlantPhoto, key: String) =
-      store.addPhoto(photo) match
+      photos.add(photo) match
         case InsertPhotoResult.Added(added) =>
           logJournalFailure("mark photo write intent done")(journal.markDone(key))
           log.info(s"photo added ${added.id.value}")
@@ -136,7 +136,7 @@ object PhotoManager:
         case PhotoWriteJournal.RecordRemoveResult.Recorded(key) => key.asRight
 
     private def removeMetadata(photo: PhotoId, key: String) =
-      store.removePhoto(photo) match
+      photos.remove(photo) match
         case DeletePhotoResult.PhotoMissing =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
           RemovePhotoResult.PhotoMissing.asLeft
@@ -146,7 +146,7 @@ object PhotoManager:
         case DeletePhotoResult.Removed(removed) => removed.asRight
 
     private def deleteContent(removed: PlantPhoto, key: String) =
-      contentStore.delete(removed.id) match
+      photoFiles.delete(removed.id) match
         case PhotoWriteResult.Written =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
           log.info(s"photo removed ${removed.id.value}")
@@ -155,13 +155,13 @@ object PhotoManager:
           logJournalFailure("discard photo write intent")(journal.discard(key))
           compensateMetadataRestore(removed, reason).asLeft
 
-    override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
-      store.getPhotos(plant, window).tap:
-        case GetPhotosResult.ReadFailed(reason) => log.error("get photos", reason)
-        case _                                  => ()
+    override def getPhotos(plant: PlantId, window: PhotoWindow): ListPhotosResult =
+      photos.list(plant, window).tap:
+        case ListPhotosResult.ReadFailed(reason) => log.error("get photos", reason)
+        case _                                   => ()
 
     override def getPhotoContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
-      contentStore.get(photo, variant).tap:
+      photoFiles.read(photo, variant).tap:
         case PhotoReadResult.ReadFailed(reason) => log.error("get photo content", reason)
         case _                                  => ()
 
@@ -171,13 +171,13 @@ object PhotoManager:
       case PhotoJournalWriteResult.Recorded             => ()
 
     private def compensateContentDeleteAfterMissingPlant(photoId: PhotoId) =
-      contentStore.delete(photoId) match
+      photoFiles.delete(photoId) match
         case PhotoWriteResult.Written                         => AddPhotoResult.PlantMissing
         case PhotoWriteResult.WriteFailed(compensationReason) =>
           reportAddCompensationFailure(RuntimeException("plant missing while adding photo"), compensationReason)
 
     private def compensateContentDeleteAfterAddFailed(photoId: PhotoId, reason: Throwable) =
-      contentStore.delete(photoId) match
+      photoFiles.delete(photoId) match
         case PhotoWriteResult.Written =>
           AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason))
         case PhotoWriteResult.WriteFailed(compensationReason) =>
@@ -189,7 +189,7 @@ object PhotoManager:
       AddPhotoResult.AddFailed(compensationFailure).tap(_ => log.error("add photo", compensationFailure))
 
     private def compensateMetadataRestore(photo: PlantPhoto, contentDeleteReason: Throwable) =
-      store.addPhoto(photo) match
+      photos.add(photo) match
         case _: InsertPhotoResult.Added =>
           RemovePhotoResult.RemoveFailed(contentDeleteReason).tap(_ => log.error("remove photo", contentDeleteReason))
         case InsertPhotoResult.PlantMissing =>

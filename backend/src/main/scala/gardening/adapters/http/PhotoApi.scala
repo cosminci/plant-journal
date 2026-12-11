@@ -1,7 +1,7 @@
 package gardening.adapters.http
 
 import gardening.ports.PhotoContentStore.PhotoReadResult
-import gardening.ports.PhotoStore.GetPhotosResult
+import gardening.ports.PhotoStore.ListPhotosResult
 import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
@@ -123,9 +123,9 @@ object PhotoApi:
       finally upload.file.body.delete(): Unit,
     getPhotosEndpoint.handle: (plantId, offset, pageSize) =>
       photos.getPhotos(PlantId(plantId), PhotoWindow(offset, pageSize)) match
-        case GetPhotosResult.Read(page) =>
+        case ListPhotosResult.Read(page) =>
           PhotoPageResponse(page.photos.map(p => PhotoItem(p.id.value.toString, p.capturedAt)), page.hasNextPage).asRight
-        case _: GetPhotosResult.ReadFailed => ApiError("photos could not be read").asLeft,
+        case _: ListPhotosResult.ReadFailed => ApiError("photos could not be read").asLeft,
     removePhotoEndpoint.handle: photoId =>
       photos.removePhoto(PhotoId(photoId)) match
         case _: RemovePhotoResult.Removed      => ().asRight

@@ -17,7 +17,7 @@ object FilePhotoContentStore:
 
   final private class LiveFilePhotoContentStore(directory: Path) extends PhotoContentStore:
 
-    override def put(id: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult =
+    override def store(id: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult =
       try
         Files.createDirectories(directory)
         publish(buildOriginalFilename(id, original.mediaType), original)
@@ -33,7 +33,7 @@ object FilePhotoContentStore:
       finally
         val _ = Files.deleteIfExists(staged)
 
-    override def get(id: PhotoId, variant: PhotoVariant): PhotoReadResult =
+    override def read(id: PhotoId, variant: PhotoVariant): PhotoReadResult =
       try
         variant match
           case PhotoVariant.Thumbnail =>

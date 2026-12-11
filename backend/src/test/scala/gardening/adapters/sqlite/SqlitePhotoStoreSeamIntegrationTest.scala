@@ -4,7 +4,7 @@ import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.PlantId
 import gardening.domain.plants.*
-import gardening.ports.PhotoStore.{DeletePhotoResult, GetPhotosResult, InsertPhotoResult}
+import gardening.ports.PhotoStore.{DeletePhotoResult, ListPhotosResult, InsertPhotoResult}
 import com.augustnagro.magnum.Transactor
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
@@ -25,13 +25,13 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
       seedPlant(database.dataSource, plant)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
+      val photos = SqlitePhotoStore.make(database.transactor)
 
-      val addResult = photoStore.addPhoto(photo)
-      val page      = photoStore.getPhotos(plant, window)
+      val addResult = photos.add(photo)
+      val page      = photos.list(plant, window)
 
       assertEquals(addResult, InsertPhotoResult.Added(photo))
-      assertEquals(page, GetPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
+      assertEquals(page, ListPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
 
   test("should page photos by capture time descending and break ties by descending ID"):
     val plant               = PlantId(buildUuid(1).toString)
@@ -46,17 +46,17 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
       seedPlant(database.dataSource, plant)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
+      val photos = SqlitePhotoStore.make(database.transactor)
       photosInInsertOrder.foreach: photo =>
-        assertEquals(photoStore.addPhoto(photo), InsertPhotoResult.Added(photo))
+        assertEquals(photos.add(photo), InsertPhotoResult.Added(photo))
 
-      val firstPage  = photoStore.getPhotos(plant, PhotoWindow(offset = 0, size = 3))
-      val secondPage = photoStore.getPhotos(plant, PhotoWindow(offset = 3, size = 3))
+      val firstPage  = photos.list(plant, PhotoWindow(offset = 0, size = 3))
+      val secondPage = photos.list(plant, PhotoWindow(offset = 3, size = 3))
 
       val expectedFirst  = PhotoPage(Vector(latest, higherTiedId, lowerTiedId), hasNextPage = true)
       val expectedSecond = PhotoPage(Vector(earliest), hasNextPage = false)
-      assertEquals(firstPage, GetPhotosResult.Read(expectedFirst))
-      assertEquals(secondPage, GetPhotosResult.Read(expectedSecond))
+      assertEquals(firstPage, ListPhotosResult.Read(expectedFirst))
+      assertEquals(secondPage, ListPhotosResult.Read(expectedSecond))
 
   test("should remove a photo and return the removed record"):
     val plant  = PlantId(buildUuid(1).toString)
@@ -66,14 +66,14 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
       seedPlant(database.dataSource, plant)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
-      assertEquals(photoStore.addPhoto(photo), InsertPhotoResult.Added(photo))
+      val photos = SqlitePhotoStore.make(database.transactor)
+      assertEquals(photos.add(photo), InsertPhotoResult.Added(photo))
 
-      val removeResult = photoStore.removePhoto(photo.id)
-      val page         = photoStore.getPhotos(plant, window)
+      val removeResult = photos.remove(photo.id)
+      val page         = photos.list(plant, window)
 
       assertEquals(removeResult, DeletePhotoResult.Removed(photo))
-      assertEquals(page, GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
+      assertEquals(page, ListPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
 
   test("should return PlantMissing when adding a photo for an unknown plant"):
     val plant = PlantId(buildUuid(1).toString)
@@ -81,9 +81,9 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
 
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
+      val photos = SqlitePhotoStore.make(database.transactor)
 
-      val addResult = photoStore.addPhoto(photo)
+      val addResult = photos.add(photo)
 
       assertEquals(addResult, InsertPhotoResult.PlantMissing)
 
@@ -92,9 +92,9 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
 
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
+      val photos = SqlitePhotoStore.make(database.transactor)
 
-      val removeResult = photoStore.removePhoto(photoId)
+      val removeResult = photos.remove(photoId)
 
       assertEquals(removeResult, DeletePhotoResult.PhotoMissing)
 
@@ -104,11 +104,11 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
 
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
+      val photos = SqlitePhotoStore.make(database.transactor)
 
-      val page = photoStore.getPhotos(plant, window)
+      val page = photos.list(plant, window)
 
-      assertEquals(page, GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
+      assertEquals(page, ListPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
 
   test("should report a corrupt capture time when listing or removing a photo"):
     val plant           = PlantId(buildUuid(1).toString)
@@ -121,15 +121,15 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val source = database.dataSource
       migrate(source)
       seedPlant(source, plant)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
-      assertEquals(photoStore.addPhoto(photo), InsertPhotoResult.Added(photo))
+      val photos = SqlitePhotoStore.make(database.transactor)
+      assertEquals(photos.add(photo), InsertPhotoResult.Added(photo))
       execute(source, "update plant_photo set captured_at = ? where id = ?", invalidTime, photo.id.value.toString)
 
-      val page         = photoStore.getPhotos(plant, window)
-      val removeResult = photoStore.removePhoto(photo.id)
+      val page         = photos.list(plant, window)
+      val removeResult = photos.remove(photo.id)
 
       page match
-        case GetPhotosResult.ReadFailed(DatabaseCorruption(reason)) =>
+        case ListPhotosResult.ReadFailed(DatabaseCorruption(reason)) =>
           assertEquals(reason.getMessage, expectedMessage)
         case other => fail(s"expected ReadFailed(DatabaseCorruption), got $other")
       removeResult match
@@ -147,13 +147,13 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val source = database.dataSource
       migrate(source)
       seedPlant(source, plant)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
+      val photos = SqlitePhotoStore.make(database.transactor)
       execute(source, "insert into plant_photo (id, plant_id, captured_at) values (?, ?, ?)", invalidId, plant.value, capturedAt)
 
-      val page = photoStore.getPhotos(plant, window)
+      val page = photos.list(plant, window)
 
       page match
-        case GetPhotosResult.ReadFailed(DatabaseCorruption(reason)) =>
+        case ListPhotosResult.ReadFailed(DatabaseCorruption(reason)) =>
           assertEquals(reason.getMessage, s"invalid stored photo id: $invalidId")
         case other => fail(s"expected ReadFailed(DatabaseCorruption), got $other")
 
@@ -166,12 +166,12 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
       val source = database.dataSource
       migrate(source)
       seedPlant(source, plant)
-      val photoStore = SqlitePhotoStore.make(database.transactor)
-      assertEquals(photoStore.addPhoto(existing), InsertPhotoResult.Added(existing))
-      val readOnlyStore = SqlitePhotoStore.make(Transactor(source, connectionConfig = makeReadOnly))
+      val photos = SqlitePhotoStore.make(database.transactor)
+      assertEquals(photos.add(existing), InsertPhotoResult.Added(existing))
+      val readOnlyPhotos = SqlitePhotoStore.make(Transactor(source, connectionConfig = makeReadOnly))
 
-      val addResult    = readOnlyStore.addPhoto(newPhoto)
-      val removeResult = readOnlyStore.removePhoto(existing.id)
+      val addResult    = readOnlyPhotos.add(newPhoto)
+      val removeResult = readOnlyPhotos.remove(existing.id)
 
       addResult match
         case InsertPhotoResult.AddFailed(_) => ()
@@ -185,13 +185,13 @@ class SqlitePhotoStoreSeamIntegrationTest extends FunSuite:
     val window = PhotoWindow(offset = 0, size = 10)
 
     Using.resource(openDatabase): database =>
-      val photoStore = SqlitePhotoStore.make(database.transactor)
+      val photos = SqlitePhotoStore.make(database.transactor)
 
-      val page = photoStore.getPhotos(plant, window)
+      val page = photos.list(plant, window)
 
       page match
-        case GetPhotosResult.ReadFailed(_) => ()
-        case other                         => fail(s"expected ReadFailed, got $other")
+        case ListPhotosResult.ReadFailed(_) => ()
+        case other                          => fail(s"expected ReadFailed, got $other")
 
   private def openDatabase =
     Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))

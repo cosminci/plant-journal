@@ -1,7 +1,7 @@
 package gardening.usecases
 
 import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
-import gardening.ports.PhotoStore.GetPhotosResult
+import gardening.ports.PhotoStore.ListPhotosResult
 import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
 import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
 import gardening.domain.*
@@ -34,8 +34,8 @@ class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicit
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
       addPhotoResult = InsertPhotoResult.Added(photo),
-      getOriginalResult = PhotoReadResult.Read(original),
-      getThumbnailResult = PhotoReadResult.Read(thumbnail)
+      readOriginalResult = PhotoReadResult.Read(original),
+      readThumbnailResult = PhotoReadResult.Read(thumbnail)
     )
 
     val result = recovery.reconcile()
@@ -140,7 +140,7 @@ class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicit
     val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
-      getOriginalResult = PhotoReadResult.ContentMissing
+      readOriginalResult = PhotoReadResult.ContentMissing
     ).reconcile()
 
     assertEquals(result, ReconcileResult.Listed(Vector(IntentOutcome.Reconciled(key))))
@@ -156,7 +156,7 @@ class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicit
     val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
-      getOriginalResult = PhotoReadResult.ContentMissing,
+      readOriginalResult = PhotoReadResult.ContentMissing,
       deleteContentResult = PhotoWriteResult.WriteFailed(failure)
     ).reconcile()
 
@@ -170,7 +170,7 @@ class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicit
     val result = buildPhotoWriteReconciler(
       refs,
       listResult = PhotoJournalListResult.Listed(Vector(pendingAdd)),
-      getThumbnailResult = PhotoReadResult.ContentMissing
+      readThumbnailResult = PhotoReadResult.ContentMissing
     ).reconcile()
 
     assertEquals(result, ReconcileResult.Listed(Vector(IntentOutcome.Reconciled(key))))
@@ -274,26 +274,26 @@ class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicit
       listResult: PhotoJournalListResult,
       addPhotoResult: InsertPhotoResult = InsertPhotoResult.Added(photo),
       removePhotoResult: DeletePhotoResult = DeletePhotoResult.Removed(photo),
-      getOriginalResult: PhotoReadResult = PhotoReadResult.Read(photoContent),
-      getThumbnailResult: PhotoReadResult = PhotoReadResult.Read(expectedThumbnail),
+      readOriginalResult: PhotoReadResult = PhotoReadResult.Read(photoContent),
+      readThumbnailResult: PhotoReadResult = PhotoReadResult.Read(expectedThumbnail),
       deleteContentResult: PhotoWriteResult = PhotoWriteResult.Written,
       markDoneResult: PhotoJournalWriteResult = PhotoJournalWriteResult.Recorded,
       discardResult: PhotoJournalWriteResult = PhotoJournalWriteResult.Recorded
   ) =
-    val store = new PhotoStore:
-      override def addPhoto(photo: PlantPhoto): InsertPhotoResult =
+    val photos = new PhotoStore:
+      override def add(photo: PlantPhoto): InsertPhotoResult =
         val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.AddMetadata)
         refs.addedPhotos.updateAndGet(_ :+ photo).pipe(_ => addPhotoResult)
-      override def removePhoto(photo: PhotoId): DeletePhotoResult =
+      override def remove(photo: PhotoId): DeletePhotoResult =
         val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.RemoveMetadata)
         refs.removedPhotoIds.updateAndGet(_ :+ photo).pipe(_ => removePhotoResult)
-      override def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult =
-        GetPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false))
-    val contentStore = new PhotoContentStore:
-      override def put(photo: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult = PhotoWriteResult.Written
-      override def get(photo: PhotoId, variant: PhotoVariant): PhotoReadResult                            = variant match
-        case PhotoVariant.Original  => getOriginalResult
-        case PhotoVariant.Thumbnail => getThumbnailResult
+      override def list(plant: PlantId, window: PhotoWindow): ListPhotosResult =
+        ListPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false))
+    val photoFiles = new PhotoContentStore:
+      override def store(photo: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult = PhotoWriteResult.Written
+      override def read(photo: PhotoId, variant: PhotoVariant): PhotoReadResult                             = variant match
+        case PhotoVariant.Original  => readOriginalResult
+        case PhotoVariant.Thumbnail => readThumbnailResult
       override def delete(photo: PhotoId): PhotoWriteResult =
         val _ = refs.writeSteps.updateAndGet(_ :+ WriteStep.DeleteContent)
         refs.deletedContentIds.updateAndGet(_ :+ photo).pipe(_ => deleteContentResult)
@@ -310,4 +310,4 @@ class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicit
         refs.discardedKeys.updateAndGet(_ :+ key).pipe(_ => discardResult)
       override def findByKey(key: String): PhotoJournalFindResult = PhotoJournalFindResult.NotFound
       override def list(): PhotoJournalListResult                 = listResult
-    PhotoWriteReconciler.make(using store, contentStore, journal)
+    PhotoWriteReconciler.make(using photos, photoFiles, journal)

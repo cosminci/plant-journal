@@ -1,17 +1,17 @@
 package gardening.ports
 
-import PhotoStore.{DeletePhotoResult, GetPhotosResult, InsertPhotoResult}
+import PhotoStore.{DeletePhotoResult, ListPhotosResult, InsertPhotoResult}
 import gardening.domain.*
 import gardening.domain.plants.*
 
 trait PhotoStore:
-  def addPhoto(photo: PlantPhoto): InsertPhotoResult
-  def removePhoto(photo: PhotoId): DeletePhotoResult
-  def getPhotos(plant: PlantId, window: PhotoWindow): GetPhotosResult
+  def add(photo: PlantPhoto): InsertPhotoResult
+  def remove(photo: PhotoId): DeletePhotoResult
+  def list(plant: PlantId, window: PhotoWindow): ListPhotosResult
 
 object PhotoStore:
 
-  enum GetPhotosResult:
+  enum ListPhotosResult:
     case Read(page: PhotoPage)
     case ReadFailed(reason: Throwable)
 

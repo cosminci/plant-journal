@@ -38,18 +38,18 @@ final case class Programs(
 object Programs:
 
   def make(resources: AppResources, config: AppConfig, registry: PrometheusRegistry)(using Ox)(using log: Logger): Programs =
-    val plantStore         = SqlitePlantStore.make(resources.transactor)
-    val dormancyStore      = SqliteDormancyStore.make(resources.transactor)
-    val photoStore         = SqlitePhotoStore.make(resources.transactor)
-    val photoWriteJournal  = SqlitePhotoWriteJournal.make(resources.transactor)
-    val operationStore     = SqliteOperationStore.make(resources.transactor)
-    val contentStore       = FilePhotoContentStore.make(config.storage.photosDir)
-    val substrateStore     = SqliteSubstrateStore.make(resources.transactor)
-    val pesticideStore     = SqlitePesticideStore.make(resources.transactor)
-    val plantLock          = ExclusiveLock.make()
-    val thumbnailGenerator = ImagePhotoThumbnailGenerator.make(config.photo.maxThumbnailSize)
+    val plantStore     = SqlitePlantStore.make(resources.transactor)
+    val dormancyStore  = SqliteDormancyStore.make(resources.transactor)
+    val photos         = SqlitePhotoStore.make(resources.transactor)
+    val journal        = SqlitePhotoWriteJournal.make(resources.transactor)
+    val operationStore = SqliteOperationStore.make(resources.transactor)
+    val photoFiles     = FilePhotoContentStore.make(config.storage.photosDir)
+    val substrateStore = SqliteSubstrateStore.make(resources.transactor)
+    val pesticideStore = SqlitePesticideStore.make(resources.transactor)
+    val plantLock      = ExclusiveLock.make()
+    val thumbnails     = ImagePhotoThumbnailGenerator.make(config.photo.maxThumbnailSize)
 
-    PhotoWriteReconciler.make(using photoStore, contentStore, photoWriteJournal).reconcile().discard
+    PhotoWriteReconciler.make(using photos, photoFiles, journal).reconcile().discard
 
     given plantsMetrics: PlantManagerMetricsApi = PrometheusPlantManagerMetrics.make(registry)
     given OperationLedgerMetricsApi             = PrometheusOperationLedgerMetrics.make(registry, plantsMetrics.incrementSubstrateComponent)
@@ -81,7 +81,7 @@ object Programs:
     plants.getPlants(PlantStatus.Archived).discard
     Programs(
       plants,
-      PhotoManager.make(using photoStore, contentStore, photoWriteJournal, thumbnailGenerator, UuidIdGenerator, SystemClock),
+      PhotoManager.make(using photos, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock),
       OperationLedger.make(using operationStore, plantStore, substrateCatalog, pesticideCatalog, UuidIdGenerator, plantLock),
       attention,
       substrateCatalog.tap(_.getSubstrateComponents.discard),

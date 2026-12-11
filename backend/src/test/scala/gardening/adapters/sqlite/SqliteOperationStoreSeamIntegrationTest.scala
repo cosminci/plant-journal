@@ -45,13 +45,13 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
 
       val addResult   = store.addOperation(operation, maybePlantSubstrate = None)
       val storedKind  = readStoredKind(database.dataSource, operation.id)
-      val page        = store.getOperations(plantId, window)
-      val storedPlant = plantStore.getPlant(plantId)
+      val pageResult  = store.getOperations(plantId, window)
+      val plantResult = plantStore.getPlant(plantId)
 
       assertEquals(addResult, AddOperationResult.Logged(operation.id))
       assertEquals(storedKind, "Care")
-      assertEquals(page, GetOperationsResult.Read(OperationPage(Vector(operation), hasNextPage = false)))
-      assertEquals(storedPlant, GetPlantResult.Read(plant))
+      assertEquals(pageResult, GetOperationsResult.Read(OperationPage(Vector(operation), hasNextPage = false)))
+      assertEquals(plantResult, GetPlantResult.Read(plant))
 
   test("should persist a repot without changing the plant when no substrate is supplied"):
     val plantId      = PlantId("fern")
@@ -71,12 +71,12 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val addResult   = store.addOperation(operation, maybePlantSubstrate = None)
       val storedKind  = readStoredKind(database.dataSource, operation.id)
       val readResult  = store.getOperation(operation.id)
-      val storedPlant = plantStore.getPlant(plantId)
+      val plantResult = plantStore.getPlant(plantId)
 
       assertEquals(addResult, AddOperationResult.Logged(operation.id))
       assertEquals(storedKind, "Repot")
       assertEquals(readResult, GetOperationResult.Read(operation))
-      assertEquals(storedPlant, GetPlantResult.Read(plant))
+      assertEquals(plantResult, GetPlantResult.Read(plant))
 
   test("should write an operation and the supplied plant substrate"):
     val plantId       = PlantId("fern")
@@ -93,13 +93,13 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val store      = SqliteOperationStore.make(database.transactor)
       val plantStore = SqlitePlantStore.make(database.transactor)
 
-      val addResult  = store.addOperation(operation, maybePlantSubstrate = substrate.some)
-      val readResult = store.getOperation(operation.id)
-      val plant      = plantStore.getPlant(plantId)
+      val addResult   = store.addOperation(operation, maybePlantSubstrate = substrate.some)
+      val readResult  = store.getOperation(operation.id)
+      val plantResult = plantStore.getPlant(plantId)
 
       assertEquals(addResult, AddOperationResult.Logged(operation.id))
       assertEquals(readResult, GetOperationResult.Read(operation))
-      assertEquals(plant, GetPlantResult.Read(expectedPlant))
+      assertEquals(plantResult, GetPlantResult.Read(expectedPlant))
 
   test("should page operations by timestamp descending with an identifier tie-breaker"):
     val plantId    = PlantId("fern")
@@ -117,17 +117,17 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val store      = SqliteOperationStore.make(database.transactor)
       val addResults = operations.map(operation => store.addOperation(operation, maybePlantSubstrate = None))
 
-      val firstPage  = store.getOperations(plantId, OperationWindow(offset = 0, size = 3))
-      val secondPage = store.getOperations(plantId, OperationWindow(offset = 3, size = 3))
-      val finalPage  = store.getOperations(plantId, OperationWindow(offset = 4, size = 3))
+      val firstPageResult  = store.getOperations(plantId, OperationWindow(offset = 0, size = 3))
+      val secondPageResult = store.getOperations(plantId, OperationWindow(offset = 3, size = 3))
+      val finalPageResult  = store.getOperations(plantId, OperationWindow(offset = 4, size = 3))
 
       val expectedFirst  = GetOperationsResult.Read(OperationPage(Vector(fourth, third, second), hasNextPage = true))
       val expectedSecond = GetOperationsResult.Read(OperationPage(Vector(first), hasNextPage = false))
       val expectedFinal  = GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false))
       assertEquals(addResults, operations.map(operation => AddOperationResult.Logged(operation.id)))
-      assertEquals(firstPage, expectedFirst)
-      assertEquals(secondPage, expectedSecond)
-      assertEquals(finalPage, expectedFinal)
+      assertEquals(firstPageResult, expectedFirst)
+      assertEquals(secondPageResult, expectedSecond)
+      assertEquals(finalPageResult, expectedFinal)
 
   test("should report the latest repot ignoring care history, with an identifier tie-breaker"):
     val plantId       = PlantId("fern")
@@ -173,8 +173,8 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       moisture = MoistureLevel.Wet,
       maybeNote = Note("a little dry").some
     )
-    val operation = Operation(OperationId("care"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
-    val amended   = care.copy(moisture = MoistureLevel.Dry, maybeNote = None)
+    val operation      = Operation(OperationId("care"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), care)
+    val revisedDetails = care.copy(moisture = MoistureLevel.Dry, maybeNote = None)
 
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
@@ -183,11 +183,11 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val plantStore = SqlitePlantStore.make(database.transactor)
       assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
 
-      val editResult  = store.updateOperation(operation.id, amended, maybePlantSubstrate = None)
-      val storedPlant = plantStore.getPlant(plantId)
+      val editResult  = store.updateOperation(operation.id, revisedDetails, maybePlantSubstrate = None)
+      val plantResult = plantStore.getPlant(plantId)
 
-      assertEquals(editResult, EditOperationResult.Edited(operation.copy(details = amended)))
-      assertEquals(storedPlant, GetPlantResult.Read(plant))
+      assertEquals(editResult, EditOperationResult.Edited(operation.copy(details = revisedDetails)))
+      assertEquals(plantResult, GetPlantResult.Read(plant))
 
   test("should amend a repot without changing the plant when no substrate is supplied"):
     val plantId        = PlantId("fern")
@@ -199,7 +199,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
     val newSubstrate   = buildSubstrate(SubstrateComponentId(buildUuid(7)))
     val repot          = OperationDetails.Repot(oldSubstrate, maybeNote = None)
     val operation      = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
-    val amended        = OperationDetails.Repot(newSubstrate, maybeNote = None)
+    val revisedDetails = OperationDetails.Repot(newSubstrate, maybeNote = None)
 
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
@@ -208,22 +208,22 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val plantStore = SqlitePlantStore.make(database.transactor)
       assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
 
-      val editResult  = store.updateOperation(operation.id, amended, maybePlantSubstrate = None)
-      val storedPlant = plantStore.getPlant(plantId)
+      val editResult  = store.updateOperation(operation.id, revisedDetails, maybePlantSubstrate = None)
+      val plantResult = plantStore.getPlant(plantId)
 
-      assertEquals(editResult, EditOperationResult.Edited(operation.copy(details = amended)))
-      assertEquals(storedPlant, GetPlantResult.Read(plant))
+      assertEquals(editResult, EditOperationResult.Edited(operation.copy(details = revisedDetails)))
+      assertEquals(plantResult, GetPlantResult.Read(plant))
 
   test("should update an operation and the supplied plant substrate"):
-    val plantId       = PlantId("fern")
-    val oldComponent  = SubstrateComponentId(buildUuid(3))
-    val oldSubstrate  = buildSubstrate(SubstrateComponentId(buildUuid(5)))
-    val newSubstrate  = buildSubstrate(SubstrateComponentId(buildUuid(7)))
-    val repot         = OperationDetails.Repot(oldSubstrate, maybeNote = None)
-    val original      = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
-    val amended       = OperationDetails.Repot(newSubstrate, maybeNote = None)
-    val plantDetails  = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), newSubstrate, PlantStatus.Active)
-    val expectedPlant = Plant(plantId, plantDetails, registeredAt = Instant.EPOCH)
+    val plantId        = PlantId("fern")
+    val oldComponent   = SubstrateComponentId(buildUuid(3))
+    val oldSubstrate   = buildSubstrate(SubstrateComponentId(buildUuid(5)))
+    val newSubstrate   = buildSubstrate(SubstrateComponentId(buildUuid(7)))
+    val repot          = OperationDetails.Repot(oldSubstrate, maybeNote = None)
+    val original       = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
+    val revisedDetails = OperationDetails.Repot(newSubstrate, maybeNote = None)
+    val plantDetails   = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), newSubstrate, PlantStatus.Active)
+    val expectedPlant  = Plant(plantId, plantDetails, registeredAt = Instant.EPOCH)
 
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
@@ -232,14 +232,14 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val plantStore = SqlitePlantStore.make(database.transactor)
       assertEquals(store.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
 
-      val editResult = store.updateOperation(original.id, amended, maybePlantSubstrate = newSubstrate.some)
-      val readResult = store.getOperation(original.id)
-      val plant      = plantStore.getPlant(plantId)
+      val editResult  = store.updateOperation(original.id, revisedDetails, maybePlantSubstrate = newSubstrate.some)
+      val readResult  = store.getOperation(original.id)
+      val plantResult = plantStore.getPlant(plantId)
 
-      val expected = original.copy(details = amended)
+      val expected = original.copy(details = revisedDetails)
       assertEquals(editResult, EditOperationResult.Edited(expected))
       assertEquals(readResult, GetOperationResult.Read(expected))
-      assertEquals(plant, GetPlantResult.Read(expectedPlant))
+      assertEquals(plantResult, GetPlantResult.Read(expectedPlant))
 
   test("should distinguish a removed operation from one that was already absent"):
     val plantId   = PlantId("fern")
@@ -252,13 +252,13 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val store = SqliteOperationStore.make(database.transactor)
       assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
 
-      val firstRemove  = store.removeOperation(operation.id)
-      val afterRemove  = store.getOperation(operation.id)
-      val secondRemove = store.removeOperation(operation.id)
+      val initialRemoveResult  = store.removeOperation(operation.id)
+      val readResult           = store.getOperation(operation.id)
+      val repeatedRemoveResult = store.removeOperation(operation.id)
 
-      assertEquals(firstRemove, RemoveOperationResult.Removed)
-      assertEquals(afterRemove, GetOperationResult.RecordMissing)
-      assertEquals(secondRemove, RemoveOperationResult.OperationMissing)
+      assertEquals(initialRemoveResult, RemoveOperationResult.Removed)
+      assertEquals(readResult, GetOperationResult.RecordMissing)
+      assertEquals(repeatedRemoveResult, RemoveOperationResult.OperationMissing)
 
   test("should round-trip a care observation without actions"):
     val plantId     = PlantId("fern")
@@ -270,11 +270,11 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(database.dataSource, plantId)
       val store = SqliteOperationStore.make(database.transactor)
 
-      val addResult = store.addOperation(observation, maybePlantSubstrate = None)
-      val page      = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
+      val addResult  = store.addOperation(observation, maybePlantSubstrate = None)
+      val pageResult = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
 
       assertEquals(addResult, AddOperationResult.Logged(observation.id))
-      assertEquals(page, GetOperationsResult.Read(OperationPage(Vector(observation), hasNextPage = false)))
+      assertEquals(pageResult, GetOperationsResult.Read(OperationPage(Vector(observation), hasNextPage = false)))
 
   test("should read earliest and latest dates across all archived operations without decoding history"):
     val plantId        = PlantId("archived")
@@ -301,13 +301,13 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val archiveResult       = archivePlant(plantStore, plantId)
       execute(source, "update operation set payload = '{\"malformed\":true}' where id = ?", "a-5")
 
-      val range              = store.getOperationDateRange(plantId)
+      val rangeResult        = store.getOperationDateRange(plantId)
       val unknownPlantResult = store.getOperationDateRange(PlantId("missing"))
 
       assertEquals(addResults, operations.map(operation => AddOperationResult.Logged(operation.id)))
       assertEquals(otherPlantAddResult, AddOperationResult.Logged(otherOperation.id))
       assertEquals(archiveResult, UpdatePlantResult.Updated)
-      assertRecordedRange(range, first = earliest, last = latest)
+      assertRecordedRange(rangeResult, first = earliest, last = latest)
       assertEquals(unknownPlantResult, GetOperationDateRangeResult.PlantMissing)
 
   test("should show the same first and last date for one recorded operation"):
@@ -324,11 +324,11 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val addResult     = store.addOperation(operation, maybePlantSubstrate = None)
       val archiveResult = archivePlant(plantStore, plantId)
 
-      val range = store.getOperationDateRange(plantId)
+      val rangeResult = store.getOperationDateRange(plantId)
 
       assertEquals(addResult, AddOperationResult.Logged(operation.id))
       assertEquals(archiveResult, UpdatePlantResult.Updated)
-      assertRecordedRange(range, first = date, last = date)
+      assertRecordedRange(rangeResult, first = date, last = date)
 
   test("should order archived care dates by instant across timestamp precisions"):
     val plantId  = PlantId("archived")
@@ -342,20 +342,20 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val source = database.dataSource
       migrate(source)
       seedPlant(source, plantId)
-      val store         = SqliteOperationStore.make(database.transactor)
-      val plantStore    = SqlitePlantStore.make(database.transactor)
-      val firstLog      = store.addOperation(first, maybePlantSubstrate = None)
-      val lastLog       = store.addOperation(last, maybePlantSubstrate = None)
-      val archiveResult = archivePlant(plantStore, plantId)
+      val store          = SqliteOperationStore.make(database.transactor)
+      val plantStore     = SqlitePlantStore.make(database.transactor)
+      val firstAddResult = store.addOperation(first, maybePlantSubstrate = None)
+      val lastAddResult  = store.addOperation(last, maybePlantSubstrate = None)
+      val archiveResult  = archivePlant(plantStore, plantId)
       execute(source, "update operation set date = '2026-01-01T00:00:00Z' where id = ?", first.id.value)
       execute(source, "update operation set date = '2026-01-01T00:00:00.001Z' where id = ?", last.id.value)
 
-      val range = store.getOperationDateRange(plantId)
+      val rangeResult = store.getOperationDateRange(plantId)
 
-      assertEquals(firstLog, AddOperationResult.Logged(first.id))
-      assertEquals(lastLog, AddOperationResult.Logged(last.id))
+      assertEquals(firstAddResult, AddOperationResult.Logged(first.id))
+      assertEquals(lastAddResult, AddOperationResult.Logged(last.id))
       assertEquals(archiveResult, UpdatePlantResult.Updated)
-      assertRecordedRange(range, first = earliest, last = latest)
+      assertRecordedRange(rangeResult, first = earliest, last = latest)
 
   test("should return an empty date range for a plant without operations"):
     val plantId = PlantId("archived")
@@ -365,9 +365,9 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(database.dataSource, plantId, status = PlantStatus.Archived)
       val store = SqliteOperationStore.make(database.transactor)
 
-      val range = store.getOperationDateRange(plantId)
+      val rangeResult = store.getOperationDateRange(plantId)
 
-      assertEquals(range, GetOperationDateRangeResult.Read(OperationDateRange.Empty))
+      assertEquals(rangeResult, GetOperationDateRangeResult.Read(OperationDateRange.Empty))
 
   test("should return no operation for an unknown id"):
     Using.resource(openDatabase): database =>
@@ -375,10 +375,10 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val store = SqliteOperationStore.make(database.transactor)
 
       val readResult = store.getOperation(OperationId("missing"))
-      val page       = store.getOperations(PlantId("missing"), OperationWindow(offset = 0, size = 10))
+      val pageResult = store.getOperations(PlantId("missing"), OperationWindow(offset = 0, size = 10))
 
       assertEquals(readResult, GetOperationResult.RecordMissing)
-      assertEquals(page, GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)))
+      assertEquals(pageResult, GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)))
 
   test("should report a missing operation when editing an unknown id"):
     val care = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
@@ -432,12 +432,12 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       assertEquals(readResult, GetOperationResult.RecordMissing)
 
   test("should roll back an operation edit when the substrate update fails"):
-    val plantId      = PlantId("fern")
-    val oldSubstrate = buildSubstrate(SubstrateComponentId(buildUuid(5)))
-    val newSubstrate = buildSubstrate(SubstrateComponentId(buildUuid(7)))
-    val repot        = OperationDetails.Repot(oldSubstrate, maybeNote = None)
-    val original     = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
-    val amended      = OperationDetails.Repot(newSubstrate, maybeNote = None)
+    val plantId        = PlantId("fern")
+    val oldSubstrate   = buildSubstrate(SubstrateComponentId(buildUuid(5)))
+    val newSubstrate   = buildSubstrate(SubstrateComponentId(buildUuid(7)))
+    val repot          = OperationDetails.Repot(oldSubstrate, maybeNote = None)
+    val original       = Operation(OperationId("repot"), plantId, date = Instant.parse("2026-01-01T00:00:00Z"), repot)
+    val revisedDetails = OperationDetails.Repot(newSubstrate, maybeNote = None)
 
     Using.resource(openDatabase): database =>
       val source = database.dataSource
@@ -447,7 +447,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       assertEquals(store.addOperation(original, maybePlantSubstrate = None), AddOperationResult.Logged(original.id))
       rejectSubstrateUpdates(source)
 
-      val editResult = store.updateOperation(original.id, amended, maybePlantSubstrate = newSubstrate.some)
+      val editResult = store.updateOperation(original.id, revisedDetails, maybePlantSubstrate = newSubstrate.some)
       val readResult = store.getOperation(original.id)
 
       editResult match
@@ -477,13 +477,13 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
     Using.resource(openDatabase): database =>
       migrate(database.dataSource)
       seedPlant(database.dataSource, plantId)
-      val store      = SqliteOperationStore.make(database.transactor)
-      val firstWrite = store.addOperation(operation, maybePlantSubstrate = None)
+      val store            = SqliteOperationStore.make(database.transactor)
+      val initialAddResult = store.addOperation(operation, maybePlantSubstrate = None)
 
-      val duplicateWrite = store.addOperation(operation, maybePlantSubstrate = None)
+      val duplicateAddResult = store.addOperation(operation, maybePlantSubstrate = None)
 
-      assertEquals(firstWrite, AddOperationResult.Logged(operation.id))
-      duplicateWrite match
+      assertEquals(initialAddResult, AddOperationResult.Logged(operation.id))
+      duplicateAddResult match
         case AddOperationResult.LoggingFailed(_) => ()
         case other                               => fail(s"expected LoggingFailed, got $other")
 
@@ -539,21 +539,21 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       execute(source, "update operation set payload = ? where id = ?", repotPayload, repot.id.value)
       execute(source, "update operation set payload = ? where id = ?", carePayload, careOperation.id.value)
 
-      val page        = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
-      val storedRepot = store.getOperation(repot.id)
-      val latestRepot = store.getLatestRepot(plantId)
-      val storedCare  = store.getOperation(careOperation.id)
+      val pageResult        = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
+      val repotResult       = store.getOperation(repot.id)
+      val latestRepotResult = store.getLatestRepot(plantId)
+      val careResult        = store.getOperation(careOperation.id)
 
-      page match
+      pageResult match
         case GetOperationsResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
         case other                                                      => fail(s"expected corrupt operation page, got $other")
-      storedRepot match
+      repotResult match
         case GetOperationResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
         case other                                                     => fail(s"expected corrupt operation, got $other")
-      latestRepot match
+      latestRepotResult match
         case GetLatestRepotResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidRepot)
         case other                                                       => fail(s"expected corrupt latest repot, got $other")
-      storedCare match
+      careResult match
         case GetOperationResult.ReadFailed(DatabaseCorruption(reason)) => assertEquals(reason.getMessage, invalidCare)
         case other                                                     => fail(s"expected corrupt care operation, got $other")
 
@@ -594,10 +594,10 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val addResults = operations.map(operation => store.addOperation(operation, maybePlantSubstrate = None))
       execute(source, "update operation set date = ? where id = ?", malformed, middle.id.value)
 
-      val range = store.getOperationDateRange(plantId)
+      val rangeResult = store.getOperationDateRange(plantId)
 
       assertEquals(addResults, operations.map(operation => AddOperationResult.Logged(operation.id)))
-      range match
+      rangeResult match
         case GetOperationDateRangeResult.ReadFailed(reason) =>
           assertEquals(reason.getMessage, s"invalid stored operation date: $malformed")
         case other => fail(s"expected ReadFailed, got $other")
@@ -635,21 +635,21 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
     Using.resource(openDatabase): database =>
       val store = SqliteOperationStore.make(database.transactor)
 
-      val page        = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
-      val operation   = store.getOperation(OperationId("care"))
-      val latestRepot = store.getLatestRepot(plantId)
-      val range       = store.getOperationDateRange(plantId)
+      val pageResult        = store.getOperations(plantId, OperationWindow(offset = 0, size = 10))
+      val operationResult   = store.getOperation(OperationId("care"))
+      val latestRepotResult = store.getLatestRepot(plantId)
+      val rangeResult       = store.getOperationDateRange(plantId)
 
-      page match
+      pageResult match
         case GetOperationsResult.ReadFailed(_) => ()
         case other                             => fail(s"expected ReadFailed, got $other")
-      operation match
+      operationResult match
         case GetOperationResult.ReadFailed(_) => ()
         case other                            => fail(s"expected ReadFailed, got $other")
-      latestRepot match
+      latestRepotResult match
         case GetLatestRepotResult.ReadFailed(_) => ()
         case other                              => fail(s"expected ReadFailed, got $other")
-      range match
+      rangeResult match
         case GetOperationDateRangeResult.ReadFailed(_) => ()
         case other                                     => fail(s"expected ReadFailed, got $other")
 

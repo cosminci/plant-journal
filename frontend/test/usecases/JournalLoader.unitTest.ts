@@ -201,9 +201,9 @@ describe("JournalLoader", () => {
     "should ignore a superseded $scenario result",
     async ({ view, read, catalogsPublished }) => {
       const refs: Refs = { updates: [], reads: [], histories: [] };
-      const failure = { kind: "readFailed", reason: new Error("offline") } as const;
-      let finishRead!: (value: typeof failure) => void;
-      const pendingRead = new Promise<typeof failure>((resolve) => {
+      const readResult = { kind: "readFailed", reason: new Error("offline") } as const;
+      let finishRead!: (value: typeof readResult) => void;
+      const pendingRead = new Promise<typeof readResult>((resolve) => {
         finishRead = resolve;
       });
       const loader = buildJournalLoader(refs, {
@@ -225,7 +225,7 @@ describe("JournalLoader", () => {
       });
 
       loader.cancel();
-      finishRead(failure);
+      finishRead(readResult);
       await load;
 
       expect(refs.updates).toEqual(

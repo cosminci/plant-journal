@@ -292,7 +292,7 @@ describe("HttpOperationClient", () => {
       offset: Journal.parseNonNegativeInt(0),
       size: Journal.parsePositiveInt(3),
     });
-    const logBadRequestResult = await httpFailures.logOperation(
+    const invalidLogResult = await httpFailures.logOperation(
       Journal.parsePlantId("p1"),
       Journal.parseInstant("2026-01-01T00:00:00Z"),
       details,
@@ -323,7 +323,7 @@ describe("HttpOperationClient", () => {
       kind: "readFailed",
       reason: Object.assign(new Error("journal could not be read"), { status: 500 }),
     });
-    expect(logBadRequestResult).toEqual({
+    expect(invalidLogResult).toEqual({
       kind: "loggingFailed",
       reason: Object.assign(new Error("invalid body"), { status: 400 }),
     });

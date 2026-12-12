@@ -4,7 +4,7 @@ set -euo pipefail
 fingerprint=$(git ls-tree -r HEAD -- \
   .mise.toml dagger.lock dagger.toml .dagger/dagger-module.toml \
   .dagger/src/buildEnv.ts .dagger/src/hooks/cache.ts \
-  backend/build.sbt backend/.jvmopts backend/.sbtopts backend/project \
+  backend/build.sbt backend/.jvmopts backend/.sbtopts backend/project backend/src/main/resources \
   frontend/package-lock.json contract/package-lock.json |
   git hash-object --stdin)
 echo "prefix=plant-build-v2-$RUNNER_OS-$RUNNER_ARCH-$(date -u +%Y-%m)-$fingerprint-" >> "$GITHUB_OUTPUT"

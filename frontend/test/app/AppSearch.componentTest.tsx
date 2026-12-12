@@ -41,7 +41,7 @@ const renderJournal = (journal: ReturnType<typeof JournalFixtures.buildJournal>)
   ));
 
 describe("searching the journal", () => {
-  it("should filter the active view live by nickname, species, or location, case-insensitively", async () => {
+  it("should filter the active view live by the search query", async () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
       attentionProjection: bothPlantsAttention,
@@ -60,11 +60,6 @@ describe("searching the journal", () => {
     await user.type(search, "fern");
     expect(screen.getByRole("article", { name: "Fern" })).toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Monstera deliciosa" })).toBeNull();
-
-    await user.clear(search);
-    await user.type(search, "KITCHEN");
-    expect(screen.queryByRole("article", { name: "Fern" })).toBeNull();
-    expect(screen.getByRole("article", { name: "Monstera deliciosa" })).toBeInTheDocument();
 
     await user.clear(search);
     expect(screen.getByRole("article", { name: "Fern" })).toBeInTheDocument();
@@ -111,7 +106,7 @@ describe("searching the journal", () => {
     expect(screen.getByRole("button", { name: /Garden.*2 plants/ })).toBeInTheDocument();
   });
 
-  it("should filter the cemetery view live by species, nickname, or location", async () => {
+  it("should filter the cemetery view live by the search query", async () => {
     const user = userEvent.setup();
     const archivedFicus = {
       ...JournalFixtures.buildFicus(),

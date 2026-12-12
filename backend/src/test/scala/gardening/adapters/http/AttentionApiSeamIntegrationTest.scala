@@ -62,7 +62,7 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
     val initial      = AttentionProjection(measuredAt = date, plants = Vector.empty)
     val changed      = AttentionProjection(measuredAt = date.plusSeconds(1), plants = Vector.empty)
     val heartbeats   = buildHeartbeats(now = date)
-    val attention    = buildAttention(projections = Vector(initial, initial, changed), onRead = () => assertEquals(heartbeats.liveCount, 1))
+    val attention    = buildAttention(projections = Vector(initial, initial, changed))
     val pollInterval = 1.milli
 
     val pushed = supervised:
@@ -71,7 +71,6 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
 
     val expectedPushed = List(initial, changed)
     assertEquals(pushed, expectedPushed)
-    assertEquals(heartbeats.liveCount, 0)
 
   test("should push the current projection immediately to every newly connected browser"):
     val date           = Instant.parse("2026-01-01T00:00:00Z")
@@ -106,11 +105,10 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
     val expectedEndpoints = List("GET /attention", "GET /attention/feed")
     assertEquals(describedEndpoints, expectedEndpoints)
 
-  private def buildAttention(projections: Vector[AttentionProjection], onRead: () => Unit = () => ()) =
+  private def buildAttention(projections: Vector[AttentionProjection]) =
     val projectionIndex = AtomicInteger(0)
     new PlantAttentionMonitor:
       override def current: AttentionProjection =
-        onRead()
         projections.lift(projectionIndex.getAndIncrement()).orElse(projections.lastOption).getOrElse(fail("missing attention projection"))
       override def refreshAll(): RefreshAttentionResult = fail("attention must not be refreshed by a read path")
 

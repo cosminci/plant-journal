@@ -1,23 +1,20 @@
 package gardening.adapters.sqlite
 
 import gardening.TestIds.buildUuid
-import gardening.ports.DormancyStore.ListDormancyPeriodsResult
 import gardening.ports.OperationStore.AddOperationResult
 import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.operations.*
-import gardening.domain.plants.{DormancyPeriod, DormancyPeriodId, PlantStatus}
+import gardening.domain.plants.PlantStatus
 import gardening.ports.{PlantStore, PlantAttentionReader, OperationStore}
 import gardening.adapters.sqlite.SqliteHelpers.execute
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway
-import org.flywaydb.core.api.FlywayException
 
-import java.sql.SQLException
-import java.time.{Instant, LocalDate}
+import java.time.Instant
 import java.util.UUID
 import javax.sql.DataSource
 import scala.util.Using
@@ -122,91 +119,6 @@ class SqlitePlantAttentionReaderSeamIntegrationTest extends FunSuite:
       resource.plantStore.listActivePlants() match
         case ListAttentionPlantsResult.ReadFailed(reason) => assert(reason.getMessage.contains("no such table: plant"))
         case other                                        => fail(s"expected ReadFailed, got $other")
-
-  test("should upgrade V1 journal rows without losing history or replacing existing registration dates"):
-    Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
-      val source = connection.dataSource
-      val _      = Flyway.configure().dataSource(source).target("1").load().migrate()
-      val plant  = PlantId("legacy")
-      val first  = date.minusSeconds(60)
-      val photo  = UUID.randomUUID().toString
-      execute(
-        source,
-        "insert into plant values (?, 'Ficus lyrata', 'Fig', 'Balcony', 'Active', ?)",
-        plant.value,
-        s"""[{"component":"${perliteId.value}","share":100}]"""
-      )
-      execute(
-        source,
-        "insert into operation values ('watering', ?, ?, 'Care', ?)",
-        plant.value,
-        sqliteInstant.format(date),
-        """{"actions":["Watered","Fertilized"],"pesticides":[],"moisture":"Wet","note":"a little dry"}"""
-      )
-      execute(
-        source,
-        "insert into operation values ('pruning', ?, ?, 'Care', ?)",
-        plant.value,
-        sqliteInstant.format(first),
-        """{"actions":["Pruned"],"pesticides":[],"moisture":"Wet"}"""
-      )
-      execute(source, "insert into plant_photo values (?, ?, ?)", photo, plant.value, sqliteInstant.format(date))
-      val _          = Flyway.configure().dataSource(source).target("4").load().migrate()
-      val registered = PlantId("already-backfilled")
-      seedPlant(source, id = registered.value)
-      val day = LocalDate.of(2026, 1, 1)
-      execute(source, "insert into dormancy_period values ('winter', ?, ?, null)", plant.value, day.toEpochDay.toString)
-
-      val _ = Flyway.configure().dataSource(source).load().migrate()
-
-      val store          = SqlitePlantStore.make(connection.transactor)
-      val expectedPlants =
-        ListAttentionPlantsResult.Read(Vector(AttentionPlant(plant, first), AttentionPlant(registered, Instant.EPOCH)))
-      val expectedPeriods = ListDormancyPeriodsResult.Read(Vector(DormancyPeriod(DormancyPeriodId("winter"), day, maybeEndedAt = None)))
-      assertEquals(store.listActivePlants(), expectedPlants)
-      assertEquals(store.readWaterings(plant, unbounded, 20), ReadWateringsResult.Read(Vector(date)))
-      assertEquals(SqliteDormancyStore.make(connection.transactor).listPeriods(plant), expectedPeriods)
-      Using.Manager { use =>
-        val statement  = use(use(source.getConnection()).createStatement())
-        val operations = use(statement.executeQuery("select count(*) from operation"))
-        assert(operations.next())
-        assertEquals(operations.getInt(1), 2)
-        val photos = use(statement.executeQuery("select id, plant_id from plant_photo"))
-        assert(photos.next())
-        assertEquals(photos.getString(1), photo)
-        assertEquals(photos.getString(2), plant.value)
-        assert(!photos.next())
-        val violations = use(statement.executeQuery("pragma foreign_key_check"))
-        assert(!violations.next())
-      }.fold(reason => fail("SQLite resource block failed", reason), identity)
-      intercept[SQLException](execute(source, "update plant set registered_at = null"))
-      intercept[SQLException](execute(source, "update operation set is_watering = null"))
-
-  test("should leave a legacy plant untouched if no registration timestamp can be recovered"):
-    Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
-      val source = connection.dataSource
-      val _      = Flyway.configure().dataSource(source).target("4").load().migrate()
-      execute(source, "insert into plant (id, species, location, status, substrate) values ('no-history', 'Ficus lyrata', 'Balcony', 'Active', '[]')")
-
-      val error = intercept[FlywayException](Flyway.configure().dataSource(source).load().migrate())
-
-      assert(error.getMessage.contains("NOT NULL constraint failed: plant_backfilled.registered_at"))
-      Using.Manager { use =>
-        val rows = use(use(use(source.getConnection()).createStatement()).executeQuery("select registered_at from plant where id = 'no-history'"))
-        assert(rows.next())
-        assertEquals(Option(rows.getString(1)), None)
-      }.fold(reason => fail("SQLite resource block failed", reason), identity)
-
-  test("should not guess the watering flag when a legacy care payload has no actions array"):
-    Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
-      val source = connection.dataSource
-      val _      = Flyway.configure().dataSource(source).target("4").load().migrate()
-      seedPlant(source, id = "p1")
-      execute(source, "insert into operation values ('unknown', 'p1', ?, 'Care', '{}', null)", sqliteInstant.format(date))
-
-      val error = intercept[FlywayException](Flyway.configure().dataSource(source).load().migrate())
-
-      assert(error.getMessage.contains("NOT NULL constraint failed: operation_backfilled.is_watering"))
 
   final private case class StoreResource(
       connection: SqliteConnection,

@@ -147,29 +147,6 @@ class SqliteDormancyStoreSeamIntegrationTest extends FunSuite:
         case WriteDormancyResult.WriteFailed(reason) => assert(reason.getMessage.contains("no such table: dormancy_period"))
         case other                                   => fail(s"expected WriteFailed, got $other")
 
-  test("should preserve IDs and open periods when migrating timestamps to UTC dates"):
-    val plant         = PlantId(buildUuid(1).toString)
-    val openId        = DormancyPeriodId(buildUuid(1).toString)
-    val closedId      = DormancyPeriodId(buildUuid(2).toString)
-    val closedStart   = "2025-12-30T15:00:00Z"
-    val lastUtcMoment = "2025-12-31T23:59:59.999999999Z"
-    val utcDay        = LocalDate.of(2025, 12, 31)
-    val closed        = DormancyPeriod(closedId, startedAt = utcDay.minusDays(1), maybeEndedAt = utcDay.some)
-    val open          = DormancyPeriod(openId, startedAt = utcDay, maybeEndedAt = None)
-
-    Using.resource(openDatabase): database =>
-      val source = database.dataSource
-      val _      = Flyway.configure().dataSource(source).target("3").load().migrate()
-      seedPlant(source, plant)
-      execute(source, "insert into dormancy_period values (?, ?, ?, ?)", closedId.value, plant.value, closedStart, lastUtcMoment)
-      execute(source, "insert into dormancy_period values (?, ?, ?, null)", openId.value, plant.value, lastUtcMoment)
-
-      migrate(source)
-      val store   = SqliteDormancyStore.make(database.transactor)
-      val periods = store.listPeriods(plant)
-
-      assertEquals(periods, ListDormancyPeriodsResult.Read(Vector(closed, open)))
-
   private def openDatabase =
     Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))
 

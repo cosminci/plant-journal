@@ -34,7 +34,9 @@ class SqliteSeamIntegrationTest extends FunSuite:
         val writeStatement  = use(use(writeConnection.dataSource.getConnection()).createStatement())
         val _               = writeStatement.executeUpdate("create table note (value text not null)")
         val _               = writeStatement.executeUpdate("insert into note (value) values ('repotted')")
+      }.fold(reason => fail("SQLite resource block failed", reason), identity)
 
+      Using.Manager { use =>
         val readConnection = use(sqlite.connect(SqliteLocation.File(databasePath.toString)))
         val readStatement  = use(use(readConnection.dataSource.getConnection()).createStatement())
         val result         = use(readStatement.executeQuery("select value from note"))

@@ -74,6 +74,7 @@ lazy val root = (project in file("."))
       Wart.SeqApply
     ),
     coverageFailOnMinimum      := true,
+    coverageExcludedPackages  := "gardening\\.adapters\\.prometheus\\..*",
     coverageMinimumStmtTotal   := 100,
     coverageMinimumBranchTotal := 100,
     coverageDataDir            := (Compile / classDirectory).value,

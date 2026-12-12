@@ -5,7 +5,7 @@ import cats.syntax.option.*
 import gardening.capabilities.{ExclusiveLock, TestImplicits}
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
+import gardening.ports.{DormancyStore, PlantStore}
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import gardening.ports.PlantStore.{AddPlantResult, ArchivedCountResult, GetPlantResult, GetPlantsResult, UpdatePlantResult}
 import gardening.ports.SubstrateStore.{AddSubstrateComponentResult, DeleteSubstrateMixResult, GetSubstrateComponentsResult, GetSubstrateMixesResult}
@@ -74,18 +74,14 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.updatedPlants.get(), Vector(archived))
     assertEquals(refs.plantUpdatesAtRefresh.get(), Vector(Vector(archived)))
 
-  test("should list active and archived plants and publish their display names"):
+  test("should list active and archived plants"):
     val unnamed        = plant.copy(id = PlantId(buildUuid(2).toString), details = plant.details.copy(maybeNickname = None))
     val archived       = unnamed.copy(id = PlantId(buildUuid(9).toString), details = unnamed.details.copy(status = PlantStatus.Archived))
     val activePlants   = Vector(plant, unnamed)
     val archivedPlants = Vector(archived)
     val reads          = Map(PlantStatus.Active -> GetPlantsResult.Read(activePlants), PlantStatus.Archived -> GetPlantsResult.Read(archivedPlants))
-    val expectedNames  = Vector(
-      PlantStatus.Active   -> Vector(plant.id -> "Fern", unnamed.id -> "Ficus lyrata"),
-      PlantStatus.Archived -> Vector(archived.id -> "Ficus lyrata")
-    )
-    val refs    = Refs()
-    val manager = buildPlantManager(refs, plantListReads = reads)
+    val refs           = Refs()
+    val manager        = buildPlantManager(refs, plantListReads = reads)
 
     val activeResult   = manager.getPlants(PlantStatus.Active)
     val archivedResult = manager.getPlants(PlantStatus.Archived)
@@ -93,9 +89,8 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(activeResult, GetPlantsResult.Read(activePlants))
     assertEquals(archivedResult, GetPlantsResult.Read(archivedPlants))
     assertEquals(refs.requestedStatuses.get(), Vector(PlantStatus.Active, PlantStatus.Archived))
-    assertEquals(refs.displayNameWrites.get(), expectedNames)
 
-  test("should report a failed archived plant read without publishing archived display names"):
+  test("should report a failed archived plant read"):
     val failure = RuntimeException("archived read failed")
     val reads   = Map(PlantStatus.Active -> GetPlantsResult.Read(Vector(plant)), PlantStatus.Archived -> GetPlantsResult.ReadFailed(failure))
     val refs    = Refs()
@@ -106,7 +101,6 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(result, GetPlantsResult.ReadFailed(failure))
     assertEquals(refs.requestedStatuses.get(), Vector(PlantStatus.Active, PlantStatus.Archived))
-    assertEquals(refs.displayNameWrites.get(), Vector(PlantStatus.Active -> Vector(plant.id -> "Fern")))
 
   private val countFailure = RuntimeException("count unavailable")
   List(ArchivedCountResult.Counted(4L), ArchivedCountResult.ReadFailed(countFailure)).foreach: expected =>
@@ -447,7 +441,6 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val periodInserts         = AtomicReference(Vector.empty[(PlantId, DormancyPeriod)])
     val periodUpdates         = AtomicReference(Vector.empty[(PlantId, NonEmptyList[DormancyPeriod])])
     val plantUpdatesAtRefresh = AtomicReference(Vector.empty[Vector[Plant]])
-    val displayNameWrites     = AtomicReference(Vector.empty[(PlantStatus, Vector[(PlantId, String)])])
 
   private def buildPlantManager(
       refs: Refs,
@@ -494,9 +487,4 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
         refs.periodUpdates.updateAndGet(_ :+ (plant -> updates)).pipe(_ => periodUpdateResult)
     val refreshAttention = () =>
       val _ = refs.plantUpdatesAtRefresh.updateAndGet(_ :+ refs.updatedPlants.get())
-    val metrics = new PlantManagerMetricsApi:
-      def setPlantsCount(status: PlantStatus, count: Long): Unit                              = ()
-      def incrementSubstrateComponent(component: SubstrateComponentId): Unit                  = ()
-      def setPlantsDisplayNames(status: PlantStatus, plants: Vector[(PlantId, String)]): Unit =
-        refs.displayNameWrites.updateAndGet(_ :+ (status -> plants)): Unit
-    PlantManager.make(using store, dormancy, substrateCatalog, () => nextId, () => now, lock, refreshAttention)(using log, metrics)
+    PlantManager.make(using store, dormancy, substrateCatalog, () => nextId, () => now, lock, refreshAttention)

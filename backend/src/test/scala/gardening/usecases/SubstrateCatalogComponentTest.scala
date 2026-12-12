@@ -5,7 +5,7 @@ import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddS
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
 import gardening.domain.*
-import gardening.ports.{SubstrateStore, SubstrateCatalogMetricsApi}
+import gardening.ports.SubstrateStore
 import gardening.capabilities.{IdGenerator, TestImplicits}
 
 import java.util.UUID
@@ -24,14 +24,13 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.addedComponents.get(), Vector(component))
     assertEquals(refs.updatedComponents.get(), Vector.empty)
 
-  test("should list substrate components and publish their display names"):
+  test("should list substrate components"):
     val data      = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
     val component = SubstrateComponent(SubstrateComponentId(buildUuid(31)), data, SubstrateComponentStatus.Active)
     val refs      = Refs()
     val catalog   = buildSubstrateCatalog(refs, readResult = GetSubstrateComponentsResult.Read(Vector(component)))
 
     assertEquals(catalog.getSubstrateComponents, GetSubstrateComponentsResult.Read(Vector(component)))
-    assertEquals(refs.displayNameWrites.get(), Vector(Vector(component.id -> "Pumice")))
     assertEquals(refs.updatedComponents.get(), Vector.empty)
 
   test("should edit an active substrate component's data while preserving its status"):
@@ -187,15 +186,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(addResult, AddSubstrateMixResult.AddFailed(failure))
     assertEquals(refs.addedMixes.get(), Vector(mix))
 
-  test("should leave display names untouched when the startup read fails"):
-    val refs    = Refs()
-    val catalog = buildSubstrateCatalog(refs, readResult = GetSubstrateComponentsResult.ReadFailed(RuntimeException("read failed")))
-
-    val _ = catalog.getSubstrateComponents
-
-    assertEquals(refs.displayNameWrites.get(), Vector.empty)
-
-  test("should report unknown and archived selected components as unavailable without publishing display names"):
+  test("should report unknown and archived selected components as unavailable"):
     val data      = SubstrateComponentData(SubstrateComponentName("Pumice"), none)
     val component = SubstrateComponent(SubstrateComponentId(buildUuid(31)), data, SubstrateComponentStatus.Active)
     val archived  = SubstrateComponent(SubstrateComponentId(buildUuid(32)), data, SubstrateComponentStatus.Archived)
@@ -206,7 +197,6 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val result = catalog.findUnavailableComponents(Set(component.id, archived.id, unknownId))
 
     assertEquals(result, FindUnavailableComponentsResult.Checked(Set(archived.id, unknownId)))
-    assertEquals(refs.displayNameWrites.get(), Vector.empty)
 
   test("should preserve a catalog read failure when finding unavailable components"):
     val failure = RuntimeException("storage unavailable")
@@ -215,14 +205,12 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val catalog = buildSubstrateCatalog(refs, readResult = GetSubstrateComponentsResult.ReadFailed(failure))
 
     assertEquals(catalog.findUnavailableComponents(Set(id)), FindUnavailableComponentsResult.ReadFailed(failure))
-    assertEquals(refs.displayNameWrites.get(), Vector.empty)
 
   final private case class Refs(
       addedComponents: AtomicReference[Vector[SubstrateComponent]] = AtomicReference(Vector.empty),
       updatedComponents: AtomicReference[Vector[SubstrateComponent]] = AtomicReference(Vector.empty),
       addedMixes: AtomicReference[Vector[SubstrateMix]] = AtomicReference(Vector.empty),
-      deletedMixes: AtomicReference[Vector[UUID]] = AtomicReference(Vector.empty),
-      displayNameWrites: AtomicReference[Vector[Vector[(SubstrateComponentId, String)]]] = AtomicReference(Vector.empty)
+      deletedMixes: AtomicReference[Vector[UUID]] = AtomicReference(Vector.empty)
   )
 
   private def buildSubstrateCatalog(
@@ -236,9 +224,6 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
       mixDeleteResult: DeleteSubstrateMixResult = DeleteSubstrateMixResult.Deleted,
       nextId: () => UUID = () => buildUuid(31)
   ) =
-    val metrics = new SubstrateCatalogMetricsApi:
-      def setComponentDisplayNames(components: Vector[(SubstrateComponentId, String)]): Unit =
-        refs.displayNameWrites.updateAndGet(_ :+ components): Unit
     val store = new SubstrateStore:
       override def getSubstrateComponents: GetSubstrateComponentsResult                          = readResult
       override def getSubstrateComponent(id: SubstrateComponentId): GetSubstrateComponentResult  = getResult
@@ -251,4 +236,4 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
         refs.addedMixes.updateAndGet(_ :+ value).pipe(_ => mixAddResult)
       override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
         refs.deletedMixes.updateAndGet(_ :+ id).pipe(_ => mixDeleteResult)
-    SubstrateCatalog.make(using store, () => nextId())(using log, metrics)
+    SubstrateCatalog.make(using store, () => nextId())

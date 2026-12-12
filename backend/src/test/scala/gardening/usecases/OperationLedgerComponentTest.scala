@@ -14,7 +14,7 @@ import gardening.domain.operations.OperationDetails.{Care, Repot}
 import gardening.domain.operations.ActionType.{Watered, Pesticide, NoAction}
 import gardening.domain.operations.MoistureLevel.Wet
 import gardening.domain.plants.*
-import gardening.ports.{OperationStore, PlantStore, OperationLedgerMetricsApi}
+import gardening.ports.{OperationStore, PlantStore}
 import gardening.capabilities.{ExclusiveLock, TestImplicits}
 import io.github.iltotore.iron.autoRefine
 
@@ -473,12 +473,6 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       unavailablePesticidesResult: FindUnavailablePesticidesResult = FindUnavailablePesticidesResult.Checked(Set.empty),
       nextId: () => UUID = () => buildUuid(1)
   ) =
-    given metrics: OperationLedgerMetricsApi = new OperationLedgerMetricsApi:
-      def incrementAction(kind: ActionType): Unit                            = ()
-      def incrementRepot(plant: PlantId): Unit                               = ()
-      def incrementMoisture(level: MoistureLevel): Unit                      = ()
-      def incrementSubstrateComponent(component: SubstrateComponentId): Unit = ()
-      def incrementPesticide(pesticide: PesticideId): Unit                   = ()
     val plantStore = new PlantStore:
       override def addPlant(plant: Plant): AddPlantResult          = fail("operations must not add plants")
       override def getPlants(status: PlantStatus): GetPlantsResult = fail("operations must not list plants")

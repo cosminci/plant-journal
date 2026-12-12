@@ -29,9 +29,9 @@ describe("CareFields", () => {
   it("should offer active and already chosen pesticides once the pesticide action is chosen", async () => {
     const user = userEvent.setup();
     const calls: unknown[][] = [];
-    const neem = buildPesticide("1", "Neem oil", "archived", "Dilute before use.\nApply weekly.");
-    const soap = buildPesticide("2", "Insecticidal soap", "active", null);
-    const sulfur = buildPesticide("3", "Sulfur", "archived", null);
+    const neem = pesticideOf("1", "Neem oil", "archived", "Dilute before use.\nApply weekly.");
+    const soap = pesticideOf("2", "Insecticidal soap", "active", null);
+    const sulfur = pesticideOf("3", "Sulfur", "archived", null);
     buildCareFields(calls, new Set(["pesticide"]), [neem, soap, sulfur], new Set([neem.id]));
     const pesticides = screen.getByRole("group", { name: "Pesticides" });
     const choices = within(pesticides).getAllByRole<HTMLInputElement>("checkbox");
@@ -59,7 +59,7 @@ describe("CareFields", () => {
   });
 });
 
-const buildPesticide = (
+const pesticideOf = (
   id: string,
   name: string,
   status: Journal.PesticideStatus,

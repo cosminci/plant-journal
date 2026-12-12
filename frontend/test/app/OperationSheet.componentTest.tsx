@@ -10,35 +10,6 @@ import type { OperationTarget } from "../../src/usecases/JournalEditor";
 describe("OperationSheet", () => {
   afterEach(() => vi.useRealTimers());
 
-  const perlite: Journal.SubstrateComponent = {
-    id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
-    data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
-    status: "active",
-  };
-  const bark: Journal.SubstrateComponent = {
-    id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004"),
-    data: { name: Journal.parseSubstrateComponentName("Bark"), maybeInfo: null },
-    status: "active",
-  };
-  const half = Journal.parsePercentage(50);
-  const pumiceMix: Journal.SubstrateMix = {
-    id: Journal.parseSubstrateMixId("00000000-0000-4000-8002-000000000001"),
-    name: Journal.parseSubstrateMixName("Airy"),
-    maybeNotes: null,
-    substrate: Journal.makeSubstrate([
-      { component: perlite.id, share: Journal.parsePercentage(100) },
-    ]),
-  };
-  const chunkyMix: Journal.SubstrateMix = {
-    id: Journal.parseSubstrateMixId("00000000-0000-4000-8002-000000000002"),
-    name: Journal.parseSubstrateMixName("Chunky"),
-    maybeNotes: null,
-    substrate: Journal.makeSubstrate([
-      { component: perlite.id, share: half },
-      { component: bark.id, share: half },
-    ]),
-  };
-
   it("should edit a repot from its saved substrate and submit a loaded mix in its place", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime("2026-03-02T09:30:00Z");
@@ -441,6 +412,35 @@ describe("OperationSheet", () => {
     ]);
   });
 });
+
+const perlite: Journal.SubstrateComponent = {
+  id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+  data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
+  status: "active",
+};
+const bark: Journal.SubstrateComponent = {
+  id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004"),
+  data: { name: Journal.parseSubstrateComponentName("Bark"), maybeInfo: null },
+  status: "active",
+};
+const half = Journal.parsePercentage(50);
+const pumiceMix: Journal.SubstrateMix = {
+  id: Journal.parseSubstrateMixId("00000000-0000-4000-8002-000000000001"),
+  name: Journal.parseSubstrateMixName("Airy"),
+  maybeNotes: null,
+  substrate: Journal.makeSubstrate([
+    { component: perlite.id, share: Journal.parsePercentage(100) },
+  ]),
+};
+const chunkyMix: Journal.SubstrateMix = {
+  id: Journal.parseSubstrateMixId("00000000-0000-4000-8002-000000000002"),
+  name: Journal.parseSubstrateMixName("Chunky"),
+  maybeNotes: null,
+  substrate: Journal.makeSubstrate([
+    { component: perlite.id, share: half },
+    { component: bark.id, share: half },
+  ]),
+};
 
 interface SheetCalls {
   readonly recorded: (readonly unknown[])[];

@@ -13,7 +13,7 @@ describe("App", () => {
   });
 
   it("should show the loaded garden after the loading state", async () => {
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
 
     buildApp(calls, {});
     const loading = screen.getByText("Loading your journal…");
@@ -21,11 +21,15 @@ describe("App", () => {
     expect(await screen.findByRole("article", { name: "Fern" })).toBeInTheDocument();
     expect(loading).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Garden.*1 plant/ })).toBeInTheDocument();
-    expect(calls).toEqual({ writes: [], plantReads: [undefined] });
+    expect(calls).toEqual({
+      writes: [],
+      plantReads: [undefined],
+      operationReads: [[fern.id, recent]],
+    });
   });
 
   it("should report a garden that cannot be loaded", async () => {
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
 
     buildApp(calls, { active: { kind: "readFailed", reason: new Error("private") } });
 
@@ -34,7 +38,7 @@ describe("App", () => {
   });
 
   it("should show the feed's attention on its plant's card", async () => {
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     const listeners: ((event: FeedEvent) => void)[] = [];
     buildApp(calls, {
       attention: {
@@ -57,7 +61,7 @@ describe("App", () => {
   });
 
   it("should report the journal as unloadable when the feed names a plant outside the garden", async () => {
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     const listeners: ((event: FeedEvent) => void)[] = [];
     buildApp(calls, {
       active: { kind: "read", plants: [monstera] },
@@ -78,8 +82,8 @@ describe("App", () => {
 
   it("should create a plant from the cemetery, then show the garden and focus its toggle", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
-    const monstera = buildPlant("p2", "Monstera deliciosa", null, "active");
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
+    const monstera = plantOf("p2", "Monstera deliciosa", null, "active");
     const responses: Partial<Responses> = { createPlant: { kind: "created", plant: monstera } };
     buildApp(calls, responses);
     await user.click(await screen.findByRole("button", { name: /Cemetery/ }));
@@ -108,8 +112,8 @@ describe("App", () => {
 
   it("should report a created plant whose garden cannot be reloaded", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
-    const monstera = buildPlant("p2", "Monstera deliciosa", null, "active");
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
+    const monstera = plantOf("p2", "Monstera deliciosa", null, "active");
     const responses: Partial<Responses> = { createPlant: { kind: "created", plant: monstera } };
     buildApp(calls, responses);
     await screen.findByRole("article", { name: "Fern" });
@@ -125,7 +129,7 @@ describe("App", () => {
 
   it("should save an edited plant, close its editor and refocus its edit control", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, { editPlant: { kind: "edited" } });
     await screen.findByRole("article", { name: "Fern" });
 
@@ -188,7 +192,7 @@ describe("App", () => {
     "should keep the plant editor open and explain $responses",
     async ({ submit, responses, message }) => {
       const user = userEvent.setup();
-      const calls: Calls = { writes: [], plantReads: [] };
+      const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
       buildApp(calls, responses);
       await screen.findByRole("article", { name: "Fern" });
 
@@ -220,7 +224,7 @@ describe("App", () => {
     "should show only the edited plant as dormant after an $response.kind dormancy save",
     async ({ response, dormant, alert }) => {
       const user = userEvent.setup();
-      const calls: Calls = { writes: [], plantReads: [] };
+      const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
       buildApp(calls, {
         active: { kind: "read", plants: [fern, monstera] },
         editDormancy: response,
@@ -249,7 +253,7 @@ describe("App", () => {
 
   it("should archive a plant still on the attention feed, close its editor and refresh the garden", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     const listeners: ((event: FeedEvent) => void)[] = [];
     const responses: Partial<Responses> = {
       archivePlant: { kind: "archived" },
@@ -287,7 +291,7 @@ describe("App", () => {
     "should keep the archive warning open and explain $response.kind",
     async ({ response, message }) => {
       const user = userEvent.setup();
-      const calls: Calls = { writes: [], plantReads: [] };
+      const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
       buildApp(calls, { archivePlant: response });
       await user.click(await screen.findByRole("button", { name: "Edit Fern" }));
       await user.click(screen.getByRole("button", { name: "Move to cemetery" }));
@@ -302,7 +306,7 @@ describe("App", () => {
 
   it("should log an operation, close its editor and refocus the log control", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime("2026-03-02T09:30:00Z");
     buildApp(calls, {
@@ -337,7 +341,7 @@ describe("App", () => {
 
   it("should read a plant's older operations when its history is expanded", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, {
       operations: { kind: "read", page: { operations: [careOperation], hasNextPage: true } },
     });
@@ -351,6 +355,10 @@ describe("App", () => {
         ),
       ),
     ).toEqual(new Set(["Edit historical care operation 1 from 03.03.2026"]));
+    expect(calls.operationReads).toEqual([
+      [fern.id, recent],
+      [fern.id, { offset: Journal.parseNonNegativeInt(3), size: Journal.parsePositiveInt(10) }],
+    ]);
   });
 
   it.each([
@@ -360,7 +368,7 @@ describe("App", () => {
     "should leave a reopened operation editor untouched by a late $response.kind save",
     async ({ response, plantReads }) => {
       const user = userEvent.setup();
-      const calls: Calls = { writes: [], plantReads: [] };
+      const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
       let finishSave: (result: Journal.LogOperationResult) => void = () => undefined;
       buildApp(calls, {
         logOperation: new Promise((resolve) => {
@@ -386,7 +394,7 @@ describe("App", () => {
 
   it("should save an archived plant's operation and refresh the cemetery", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, {
       archived: { kind: "read", plants: [archivedFern] },
       operations: { kind: "read", page: { operations: [careOperation], hasNextPage: false } },
@@ -403,6 +411,11 @@ describe("App", () => {
     expect(calls).toEqual({
       writes: [["editOperation", careOperation.id, careOperation.details]],
       plantReads: [undefined, "archived", "archived"],
+      operationReads: [
+        [fern.id, recent],
+        [fern.id, recent],
+        [fern.id, recent],
+      ],
     });
   });
 
@@ -440,7 +453,7 @@ describe("App", () => {
     "should keep the operation editor open and explain $responses",
     async ({ submit, responses, message }) => {
       const user = userEvent.setup();
-      const calls: Calls = { writes: [], plantReads: [] };
+      const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
       buildApp(calls, {
         ...responses,
         operations: { kind: "read", page: { operations: [careOperation], hasNextPage: false } },
@@ -456,7 +469,7 @@ describe("App", () => {
 
   it("should delete an operation, close its editor and refocus the log control", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, {
       operations: { kind: "read", page: { operations: [careOperation], hasNextPage: false } },
       deleteOperation: { kind: "deleted" },
@@ -486,7 +499,7 @@ describe("App", () => {
     "should keep the delete warning open and explain $response.kind",
     async ({ response, message }) => {
       const user = userEvent.setup();
-      const calls: Calls = { writes: [], plantReads: [] };
+      const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
       buildApp(calls, {
         operations: { kind: "read", page: { operations: [careOperation], hasNextPage: false } },
         deleteOperation: response,
@@ -525,7 +538,7 @@ describe("App", () => {
     "should confirm deleting a substrate mix from the $editor with a $response.kind outcome",
     async ({ open, response, remaining }) => {
       const user = userEvent.setup();
-      const calls: Calls = { writes: [], plantReads: [] };
+      const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
       buildApp(calls, {
         mixes: { kind: "read", entries: [barkMix] },
         deleteSubstrateMix: response,
@@ -555,7 +568,7 @@ describe("App", () => {
     },
   ])("should close the $editor without writing", async ({ open, collapse, editor }) => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, {});
     await user.click(await screen.findByRole("button", { name: open }));
 
@@ -592,7 +605,7 @@ describe("App", () => {
     },
   ])("should dismiss the $confirmation confirmation without writing", async ({ request }) => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, {
       operations: { kind: "read", page: { operations: [careOperation], hasNextPage: false } },
       mixes: { kind: "read", entries: [barkMix] },
@@ -609,7 +622,7 @@ describe("App", () => {
 
   it("should load the cemetery only when it is opened and keep the view in the URL", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, { archived: { kind: "read", plants: [archivedFern] } });
     const cemetery = await screen.findByRole("button", { name: /Cemetery/ });
     const unopened = [...calls.plantReads];
@@ -630,7 +643,7 @@ describe("App", () => {
   });
 
   it("should open the cemetery from its URL and follow browser navigation", async () => {
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     window.history.replaceState(null, "", "/?view=cemetery");
     buildApp(calls, { archived: { kind: "read", plants: [archivedFern] } });
     await screen.findByRole("region", { name: "Cemetery" });
@@ -645,7 +658,7 @@ describe("App", () => {
 
   it("should filter the shown plants by search without changing the view counts", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, { active: { kind: "read", plants: [fern, monstera] } });
     await screen.findByRole("article", { name: "Fern" });
 
@@ -661,7 +674,7 @@ describe("App", () => {
 
   it("should clear the search when switching views", async () => {
     const user = userEvent.setup();
-    const calls: Calls = { writes: [], plantReads: [] };
+    const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
     buildApp(calls, {});
     await user.type(await screen.findByRole("searchbox"), "fern");
 
@@ -674,7 +687,7 @@ describe("App", () => {
     "should open and close the photos of a plant shown at %s",
     async (url) => {
       const user = userEvent.setup();
-      const calls: Calls = { writes: [], plantReads: [] };
+      const calls: Calls = { writes: [], plantReads: [], operationReads: [] };
       window.history.replaceState(null, "", url);
       buildApp(calls, { archived: { kind: "read", plants: [archivedFern] } });
       await user.click(await screen.findByRole("button", { name: "Photos for Fern" }));
@@ -689,7 +702,7 @@ describe("App", () => {
   );
 });
 
-const buildPlant = (
+const plantOf = (
   id: string,
   species: string,
   nickname: string | null,
@@ -713,9 +726,10 @@ const perlite: Journal.SubstrateComponent = {
   data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
   status: "active",
 };
-const fern = buildPlant("p1", "Ficus lyrata", "Fern", "active");
-const archivedFern = buildPlant("p1", "Ficus lyrata", "Fern", "archived");
-const monstera = buildPlant("p2", "Monstera deliciosa", null, "active");
+const fern = plantOf("p1", "Ficus lyrata", "Fern", "active");
+const archivedFern = plantOf("p1", "Ficus lyrata", "Fern", "archived");
+const monstera = plantOf("p2", "Monstera deliciosa", null, "active");
+const recent = { offset: Journal.parseNonNegativeInt(0), size: Journal.parsePositiveInt(3) };
 const careOperation: Journal.Operation = {
   id: Journal.parseOperationId("o1"),
   plant: fern.id,
@@ -793,6 +807,7 @@ const deleteCareOperation = async (user: UserEvent) => {
 interface Calls {
   readonly writes: unknown[][];
   readonly plantReads: (Journal.PlantStatus | undefined)[];
+  readonly operationReads: [Journal.PlantId, Journal.OperationWindow][];
 }
 
 interface Responses {
@@ -841,10 +856,12 @@ const buildApp = (calls: Calls, responses: Partial<Responses>) => {
   } satisfies ComponentProps<typeof App>["plants"];
   const operations = {
     getOperationDates: () => Promise.resolve({ kind: "read", dates: { kind: "empty" } }),
-    getOperations: () =>
-      Promise.resolve(
+    getOperations: (plant, window) => {
+      calls.operationReads.push([plant, window]);
+      return Promise.resolve(
         responses.operations ?? { kind: "read", page: { operations: [], hasNextPage: false } },
-      ),
+      );
+    },
     logOperation: (id, date, details) =>
       write(responses.logOperation, "logOperation", id, date, details),
     editOperation: (id, details) => write(responses.editOperation, "editOperation", id, details),

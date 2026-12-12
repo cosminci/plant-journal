@@ -1,20 +1,19 @@
 import { expect, it } from "vitest";
 import { displayJournalUpdate } from "../../src/app/JournalTransition";
 
-it("should apply the update inside a view transition when animating", async () => {
+it.each([
+  { animate: true, transitions: true, expected: ["transition", "update"] },
+  { animate: false, transitions: true, expected: ["update"] },
+  { animate: true, transitions: false, expected: ["update"] },
+])("should animate the update only when asked and supported: %o", async (row) => {
   const calls: string[] = [];
-  const startViewTransition = (update: () => void) => {
-    calls.push("transition");
-    update();
-    return { updateCallbackDone: Promise.resolve() };
-  };
-  Object.defineProperty(document, "startViewTransition", {
-    configurable: true,
-    value: startViewTransition,
+  const transition = (update: () => void) => ({
+    updateCallbackDone: Promise.resolve(calls.push("transition")).then(update),
   });
+  Object.assign(document, { startViewTransition: row.transitions && transition });
 
-  await displayJournalUpdate(true, () => calls.push("update"));
+  await displayJournalUpdate(row.animate, () => calls.push("update"));
 
-  expect(calls).toEqual(["transition", "update"]);
+  expect(calls).toEqual(row.expected);
   Reflect.deleteProperty(document, "startViewTransition");
 });

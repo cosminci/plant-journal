@@ -142,7 +142,7 @@ describe("SubstrateFields", () => {
   });
 });
 
-const buildComponent = (
+const componentOf = (
   id: string,
   name: string,
   status: Journal.SubstrateComponentStatus,
@@ -157,10 +157,10 @@ const buildComponent = (
     status,
   }) satisfies Journal.SubstrateComponent;
 
-const perlite = buildComponent("3", "Perlite", "active", "Improves drainage.\nUse up to 30%.");
-const bark = buildComponent("4", "Pine bark", "active", null);
-const coir = buildComponent("5", "Coir", "active", null);
-const archivedCoir = buildComponent("6", "Old coir", "archived", null);
+const perlite = componentOf("3", "Perlite", "active", "Improves drainage.\nUse up to 30%.");
+const bark = componentOf("4", "Pine bark", "active", null);
+const coir = componentOf("5", "Coir", "active", null);
+const archivedCoir = componentOf("6", "Old coir", "archived", null);
 
 interface Calls {
   readonly parts: SubstratePartInput[][];

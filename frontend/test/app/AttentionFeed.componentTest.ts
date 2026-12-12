@@ -8,21 +8,10 @@ import type { GardenHistory } from "../../src/usecases/JournalLoader";
 describe("AttentionFeed", () => {
   afterEach(() => vi.useRealTimers());
 
-  const fern = buildHistory("fern");
-  const pothos = buildHistory("pothos");
-  const ivy = buildHistory("ivy");
-  const winter = {
-    id: Journal.parseDormancyPeriodId("winter"),
-    startedAt: Journal.parseCalendarDate("2026-01-01"),
-    endedAt: null,
-  };
-  const cactus: GardenHistory = { ...buildHistory("cactus"), periods: [winter] };
-  const activeIds = new Set([fern, pothos, ivy, cactus].map(({ plant }) => plant.id));
-
   it("should order pending plants first, then by watering urgency, then dormant plants", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(1_000);
-    const projection = buildProjection([
+    const projection = projectionOf([
       [fern.plant.id, "3600000"],
       [pothos.plant.id, "82800000"],
       [cactus.plant.id, "86400000"],
@@ -50,7 +39,7 @@ describe("AttentionFeed", () => {
   });
 
   it("should drop stale attention when the feed sends a malformed projection", () => {
-    const projection = buildProjection([[fern.plant.id, "82800000"]]);
+    const projection = projectionOf([[fern.plant.id, "82800000"]]);
     const refs: Refs = { invalidProjections: 0, unsubscribes: 0 };
     const { result: feed } = buildAttentionFeed(refs, [pothos, fern], activeIds);
 
@@ -63,8 +52,8 @@ describe("AttentionFeed", () => {
   });
 
   it("should report a projection with a plant outside the active set and keep the current one", () => {
-    const current = buildProjection([[fern.plant.id, "3600000"]]);
-    const foreign = buildProjection([[Journal.parsePlantId("stranger"), "3600000"]]);
+    const current = projectionOf([[fern.plant.id, "3600000"]]);
+    const foreign = projectionOf([[Journal.parsePlantId("stranger"), "3600000"]]);
     const refs: Refs = { invalidProjections: 0, unsubscribes: 0 };
     const { result: feed } = buildAttentionFeed(refs, [fern], activeIds);
 
@@ -77,8 +66,8 @@ describe("AttentionFeed", () => {
 
   it("should accept a just-archived plant until a projection omits it", () => {
     const archived = Journal.parsePlantId("archived");
-    const catchingUp = buildProjection([[archived, "3600000"]]);
-    const caughtUp = buildProjection([]);
+    const catchingUp = projectionOf([[archived, "3600000"]]);
+    const caughtUp = projectionOf([]);
     const refs: Refs = { invalidProjections: 0, unsubscribes: 0 };
     const { result: feed } = buildAttentionFeed(refs, [fern], activeIds);
 
@@ -102,6 +91,17 @@ describe("AttentionFeed", () => {
   });
 });
 
+const fern = historyOf("fern");
+const pothos = historyOf("pothos");
+const ivy = historyOf("ivy");
+const winter = {
+  id: Journal.parseDormancyPeriodId("winter"),
+  startedAt: Journal.parseCalendarDate("2026-01-01"),
+  endedAt: null,
+};
+const cactus: GardenHistory = { ...historyOf("cactus"), periods: [winter] };
+const activeIds = new Set([fern, pothos, ivy, cactus].map(({ plant }) => plant.id));
+
 interface Refs {
   listener?: (event: FeedEvent) => void;
   invalidProjections: number;
@@ -111,7 +111,7 @@ interface Refs {
 function buildAttentionFeed(
   refs: Refs,
   histories: readonly GardenHistory[],
-  activeIds: ReadonlySet<Journal.PlantId> | undefined,
+  active: ReadonlySet<Journal.PlantId> | undefined,
 ) {
   const feed = {
     subscribe: (listener: (event: FeedEvent) => void) => {
@@ -123,13 +123,13 @@ function buildAttentionFeed(
     createAttentionFeed(
       () => feed,
       () => histories,
-      () => activeIds,
+      () => active,
       () => (refs.invalidProjections += 1),
     ),
   );
 }
 
-function buildHistory(id: string): GardenHistory {
+function historyOf(id: string): GardenHistory {
   const component = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
   const share = Journal.parsePercentage(100);
   return {
@@ -150,7 +150,7 @@ function buildHistory(id: string): GardenHistory {
   };
 }
 
-function buildProjection(samples: [Journal.PlantId, string][]): Journal.AttentionProjection {
+function projectionOf(samples: [Journal.PlantId, string][]): Journal.AttentionProjection {
   return {
     measuredAt: Journal.parseInstant("2026-03-01T00:00:00Z"),
     plants: samples.map(([plant, elapsed]) => ({

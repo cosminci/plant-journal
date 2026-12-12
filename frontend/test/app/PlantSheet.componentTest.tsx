@@ -7,15 +7,6 @@ import { PlantSheet, type PlantTarget } from "../../src/app/PlantSheet";
 import * as Journal from "../../src/domain/Journal";
 
 describe("PlantSheet", () => {
-  const perlite: Journal.SubstrateComponent = {
-    id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
-    data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
-    status: "active",
-  };
-  const perliteOnly = Journal.makeSubstrate([
-    { component: perlite.id, share: Journal.parsePercentage(100) },
-  ]);
-
   it("should submit trimmed details for a new plant", async () => {
     const user = userEvent.setup();
     const calls: SheetCalls = { recorded: [] };
@@ -476,6 +467,15 @@ describe("PlantSheet", () => {
     expect(calls.recorded).toEqual([["saveDormancy", { kind: "start" }]]);
   });
 });
+
+const perlite: Journal.SubstrateComponent = {
+  id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+  data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
+  status: "active",
+};
+const perliteOnly = Journal.makeSubstrate([
+  { component: perlite.id, share: Journal.parsePercentage(100) },
+]);
 
 const fern = (substrate: Journal.Substrate): Journal.Plant => ({
   id: Journal.parsePlantId("p1"),

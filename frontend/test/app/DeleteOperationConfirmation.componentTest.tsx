@@ -1,13 +1,29 @@
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { DeleteOperationConfirmation } from "../../src/app/DeleteOperationConfirmation";
-import { buildRepotOperation } from "./JournalTestSupport";
+import * as Journal from "../../src/domain/Journal";
 
 describe("delete operation confirmation", () => {
+  const repot: Journal.Operation = {
+    id: Journal.parseOperationId("o1"),
+    plant: Journal.parsePlantId("p1"),
+    date: Journal.parseInstant("2026-03-03T00:00:00Z"),
+    details: {
+      kind: "repot",
+      substrate: Journal.makeSubstrate([
+        {
+          component: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+          share: Journal.parsePercentage(100),
+        },
+      ]),
+      maybeNote: null,
+    },
+  };
+
   it("should label the dialog and buttons for deleting the named operation", () => {
     render(() => (
       <DeleteOperationConfirmation
-        operation={buildRepotOperation("o1", "2026-03-03T00:00:00Z")}
+        operation={repot}
         completed={false}
         onConfirm={() => Promise.resolve(undefined)}
         onCancel={() => undefined}
@@ -26,11 +42,10 @@ describe("delete operation confirmation", () => {
     const opener = document.createElement("button");
     opener.id = "delete-operation-o1";
     document.body.appendChild(opener);
-    const operation = buildRepotOperation("o1", "2026-03-03T00:00:00Z");
 
     const cancelled = render(() => (
       <DeleteOperationConfirmation
-        operation={operation}
+        operation={repot}
         completed={false}
         onConfirm={() => Promise.resolve(undefined)}
         onCancel={() => undefined}
@@ -44,7 +59,7 @@ describe("delete operation confirmation", () => {
     opener.blur();
     const completed = render(() => (
       <DeleteOperationConfirmation
-        operation={operation}
+        operation={repot}
         completed={true}
         onConfirm={() => Promise.resolve(undefined)}
         onCancel={() => undefined}

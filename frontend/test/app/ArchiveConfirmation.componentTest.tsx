@@ -2,13 +2,29 @@ import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { ArchiveConfirmation } from "../../src/app/ArchiveConfirmation";
 import { buildArchivePlantControlId, gardenToggleControlId } from "../../src/app/ControlIds";
-import { buildFicus } from "./JournalTestSupport";
+import * as Journal from "../../src/domain/Journal";
 
 describe("archive confirmation", () => {
+  const fern: Journal.Plant = {
+    id: Journal.parsePlantId("p1"),
+    registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
+    details: {
+      species: Journal.parseSpecies("Ficus lyrata"),
+      maybeNickname: Journal.parseNickname("Fern"),
+      location: Journal.parseLocation("Balcony"),
+      substrate: Journal.makeSubstrate([
+        {
+          component: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+          share: Journal.parsePercentage(100),
+        },
+      ]),
+      status: "active",
+    },
+  };
   it("should label the dialog and buttons for moving the named plant to the cemetery", () => {
     render(() => (
       <ArchiveConfirmation
-        plant={buildFicus()}
+        plant={fern}
         completed={false}
         onConfirm={() => Promise.resolve(undefined)}
         onCancel={() => undefined}
@@ -23,15 +39,14 @@ describe("archive confirmation", () => {
     const gardenToggle = document.createElement("button");
     gardenToggle.id = gardenToggleControlId;
     document.body.appendChild(gardenToggle);
-    const plant = buildFicus();
     const opener = document.createElement("button");
-    opener.id = buildArchivePlantControlId(plant.id);
+    opener.id = buildArchivePlantControlId(fern.id);
     document.body.appendChild(opener);
     opener.focus();
 
     const { unmount } = render(() => (
       <ArchiveConfirmation
-        plant={plant}
+        plant={fern}
         completed={true}
         onConfirm={() => Promise.resolve(undefined)}
         onCancel={() => undefined}

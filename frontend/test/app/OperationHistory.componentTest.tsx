@@ -5,22 +5,45 @@ import { createSignal } from "solid-js";
 import { OperationHistory, type OperationHistoryChange } from "../../src/app/OperationHistory";
 import { buildEditOperationControlId } from "../../src/app/ControlIds";
 import * as Journal from "../../src/domain/Journal";
-import { buildCareOperation, buildOperationsReadResult } from "./JournalTestSupport";
 
-const recent = buildCareOperation({ id: "o4", date: "2026-04-04T00:00:00Z", moisture: "wet" });
-const firstOlder = buildCareOperation({
-  id: "o3",
-  date: "2026-03-03T00:00:00Z",
-  moisture: "moderatePlus",
-});
-const older = [
+const recent: Journal.Operation = {
+  id: Journal.parseOperationId("o4"),
+  plant: Journal.parsePlantId("p1"),
+  date: Journal.parseInstant("2026-04-04T00:00:00Z"),
+  details: {
+    kind: "care",
+    actions: new Set(["watered"]),
+    pesticides: new Set(),
+    moisture: "wet",
+    maybeNote: null,
+  },
+};
+const firstOlder: Journal.Operation = {
+  id: Journal.parseOperationId("o3"),
+  plant: Journal.parsePlantId("p1"),
+  date: Journal.parseInstant("2026-03-03T00:00:00Z"),
+  details: {
+    kind: "care",
+    actions: new Set(["watered"]),
+    pesticides: new Set(),
+    moisture: "moderatePlus",
+    maybeNote: null,
+  },
+};
+const older: readonly Journal.Operation[] = [
   firstOlder,
-  buildCareOperation({
-    id: "o2",
-    date: "2026-03-03T00:00:00Z",
-    moisture: "dry",
-    maybeNote: "Long note",
-  }),
+  {
+    id: Journal.parseOperationId("o2"),
+    plant: Journal.parsePlantId("p1"),
+    date: Journal.parseInstant("2026-03-03T00:00:00Z"),
+    details: {
+      kind: "care",
+      actions: new Set(["watered"]),
+      pesticides: new Set(),
+      moisture: "dry",
+      maybeNote: Journal.parseNote("Long note"),
+    },
+  },
 ];
 
 Vitest.describe("operation history", () => {
@@ -35,13 +58,32 @@ Vitest.describe("operation history", () => {
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
     const getOperations = Vitest.vi.fn((window: Journal.OperationWindow) => {
       windows.push(window);
-      return Promise.resolve(
+      return Promise.resolve<Journal.GetOperationsResult>(
         window.offset === 3
-          ? buildOperationsReadResult(older, true)
-          : buildOperationsReadResult(
-              [buildCareOperation({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" })],
-              false,
-            ),
+          ? {
+              kind: "read",
+              page: { operations: older, hasNextPage: true },
+            }
+          : {
+              kind: "read",
+              page: {
+                operations: [
+                  {
+                    id: Journal.parseOperationId("o1"),
+                    plant: Journal.parsePlantId("p1"),
+                    date: Journal.parseInstant("2026-01-01T00:00:00Z"),
+                    details: {
+                      kind: "care",
+                      actions: new Set(["watered"]),
+                      pesticides: new Set(),
+                      moisture: "wet",
+                      maybeNote: null,
+                    },
+                  },
+                ],
+                hasNextPage: false,
+              },
+            },
       );
     });
     Testing.render(() => (
@@ -145,7 +187,10 @@ Vitest.describe("operation history", () => {
     const getOperations = Vitest.vi
       .fn<(window: Journal.OperationWindow) => Promise<Journal.GetOperationsResult>>()
       .mockResolvedValueOnce({ kind: "readFailed", reason: new Error("private") })
-      .mockResolvedValueOnce(buildOperationsReadResult());
+      .mockResolvedValueOnce({
+        kind: "read",
+        page: { operations: [], hasNextPage: false },
+      });
     Testing.render(() => (
       <OperationHistory
         plant={recent.plant}
@@ -211,16 +256,25 @@ Vitest.describe("operation history", () => {
     const supersededResult = new Promise<Journal.GetOperationsResult>((resolve) => {
       resolveSupersededResult = resolve;
     });
-    const refreshedOperation = buildCareOperation({
-      id: "o3",
-      date: "2026-03-03T00:00:00Z",
-      moisture: "wet",
-      maybeNote: "Refreshed",
-    });
+    const refreshedOperation: Journal.Operation = {
+      id: Journal.parseOperationId("o3"),
+      plant: Journal.parsePlantId("p1"),
+      date: Journal.parseInstant("2026-03-03T00:00:00Z"),
+      details: {
+        kind: "care",
+        actions: new Set(["watered"]),
+        pesticides: new Set(),
+        moisture: "wet",
+        maybeNote: Journal.parseNote("Refreshed"),
+      },
+    };
     const getOperations = Vitest.vi
       .fn<(window: Journal.OperationWindow) => Promise<Journal.GetOperationsResult>>()
       .mockReturnValueOnce(supersededResult)
-      .mockResolvedValueOnce(buildOperationsReadResult([refreshedOperation]));
+      .mockResolvedValueOnce({
+        kind: "read",
+        page: { operations: [refreshedOperation], hasNextPage: false },
+      });
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
     Testing.render(() => (
       <OperationHistory
@@ -238,7 +292,10 @@ Vitest.describe("operation history", () => {
     const table = await Testing.screen.findByRole("table");
     Vitest.expect(await Testing.within(table).findByText("Refreshed")).toBeInTheDocument();
 
-    resolveSupersededResult(buildOperationsReadResult(older));
+    resolveSupersededResult({
+      kind: "read",
+      page: { operations: older, hasNextPage: false },
+    });
     await Promise.resolve();
     Vitest.expect(Testing.within(table).getByText("Refreshed")).toBeInTheDocument();
     Vitest.expect(Testing.within(table).queryByText("Long note")).not.toBeInTheDocument();
@@ -247,7 +304,12 @@ Vitest.describe("operation history", () => {
   Vitest.it("should reset history when its index slot changes plant", async () => {
     const user = userEvent.setup();
     const [plant, setPlant] = createSignal(Journal.parsePlantId("p1"));
-    const getOperations = Vitest.vi.fn(() => Promise.resolve(buildOperationsReadResult(older)));
+    const getOperations = Vitest.vi.fn(() =>
+      Promise.resolve<Journal.GetOperationsResult>({
+        kind: "read",
+        page: { operations: older, hasNextPage: false },
+      }),
+    );
     Testing.render(() => (
       <OperationHistory
         plant={plant()}
@@ -275,7 +337,10 @@ Vitest.describe("operation history", () => {
     const user = userEvent.setup();
     const [operationChange, setOperationChange] = createSignal<OperationHistoryChange>();
     const getOperations = Vitest.vi.fn(() =>
-      Promise.resolve(buildOperationsReadResult(older, true)),
+      Promise.resolve<Journal.GetOperationsResult>({
+        kind: "read",
+        page: { operations: older, hasNextPage: true },
+      }),
     );
     Testing.render(() => (
       <OperationHistory
@@ -299,7 +364,12 @@ Vitest.describe("operation history", () => {
 
   Vitest.it("should scroll to compensate for a shifted anchor when collapsing", async () => {
     const user = userEvent.setup();
-    const getOperations = Vitest.vi.fn(() => Promise.resolve(buildOperationsReadResult()));
+    const getOperations = Vitest.vi.fn(() =>
+      Promise.resolve<Journal.GetOperationsResult>({
+        kind: "read",
+        page: { operations: [], hasNextPage: false },
+      }),
+    );
     Testing.render(() => (
       <OperationHistory
         plant={recent.plant}
@@ -344,7 +414,12 @@ Vitest.describe("operation history", () => {
     "should not double-fire the scroll compensation when collapsed twice before the transition ends",
     async () => {
       const user = userEvent.setup();
-      const getOperations = Vitest.vi.fn(() => Promise.resolve(buildOperationsReadResult()));
+      const getOperations = Vitest.vi.fn(() =>
+        Promise.resolve<Journal.GetOperationsResult>({
+          kind: "read",
+          page: { operations: [], hasNextPage: false },
+        }),
+      );
       Testing.render(() => (
         <OperationHistory
           plant={recent.plant}
@@ -381,16 +456,29 @@ Vitest.describe("operation history", () => {
 
   Vitest.it("should focus a failed navigation and retry its requested page", async () => {
     const user = userEvent.setup();
-    const secondPage = buildCareOperation({
-      id: "o1",
-      date: "2026-01-01T00:00:00Z",
-      moisture: "wet",
-    });
+    const secondPage: Journal.Operation = {
+      id: Journal.parseOperationId("o1"),
+      plant: Journal.parsePlantId("p1"),
+      date: Journal.parseInstant("2026-01-01T00:00:00Z"),
+      details: {
+        kind: "care",
+        actions: new Set(["watered"]),
+        pesticides: new Set(),
+        moisture: "wet",
+        maybeNote: null,
+      },
+    };
     const getOperations = Vitest.vi
       .fn<(window: Journal.OperationWindow) => Promise<Journal.GetOperationsResult>>()
-      .mockResolvedValueOnce(buildOperationsReadResult(older, true))
+      .mockResolvedValueOnce({
+        kind: "read",
+        page: { operations: older, hasNextPage: true },
+      })
       .mockResolvedValueOnce({ kind: "readFailed", reason: new Error("private") })
-      .mockResolvedValueOnce(buildOperationsReadResult([secondPage]));
+      .mockResolvedValueOnce({
+        kind: "read",
+        page: { operations: [secondPage], hasNextPage: false },
+      });
     Testing.render(() => (
       <OperationHistory
         plant={recent.plant}
@@ -438,7 +526,10 @@ Vitest.describe("operation history", () => {
         },
       }));
       const getOperations = Vitest.vi.fn(() =>
-        Promise.resolve(buildOperationsReadResult(older, true)),
+        Promise.resolve<Journal.GetOperationsResult>({
+          kind: "read",
+          page: { operations: older, hasNextPage: true },
+        }),
       );
       Testing.render(() => (
         <OperationHistory

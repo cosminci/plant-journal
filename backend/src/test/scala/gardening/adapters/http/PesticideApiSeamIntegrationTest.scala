@@ -1,7 +1,7 @@
 package gardening.adapters.http
 
 import gardening.TestIds.buildUuid
-import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult}
+import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult}
 import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.option.*
 import gardening.domain.*
@@ -25,7 +25,7 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     val pesticideDataJson = """{"name":"Sulfur","type":"fungicide","info":"2g/L"}"""
     val expectedBody      = s"""[{"id":"${pesticideId.value}","data":$pesticideDataJson,"status":"active"}]"""
     val refs              = Refs()
-    val server            = buildPesticideApi(refs, readResult = GetPesticidesResult.Read(Vector(pesticide)))
+    val server            = buildPesticideApi(refs, listResult = ListPesticidesResult.Listed(Vector(pesticide)))
 
     val listResponse = sendGetRequest(path = "/pesticides", server)
 
@@ -114,10 +114,10 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     val refs              = Refs()
     val server            = buildPesticideApi(
       refs,
-      readResult = GetPesticidesResult.ReadFailed(failure),
-      addResult = AddPesticideResult.AddFailed(failure),
-      editResult = ChangePesticideResult.UpdateFailed(failure),
-      archiveResult = ChangePesticideResult.UpdateFailed(failure)
+      listResult = ListPesticidesResult.Failure(failure),
+      addResult = AddPesticideResult.Failure(failure),
+      editResult = ChangePesticideResult.Failure(failure),
+      archiveResult = ChangePesticideResult.Failure(failure)
     )
 
     val listResponse    = sendGetRequest(path = "/pesticides", server)
@@ -146,20 +146,20 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
 
   private def buildPesticideApi(
       refs: Refs,
-      readResult: GetPesticidesResult = GetPesticidesResult.ReadFailed(RuntimeException("unexpected pesticide read")),
-      addResult: AddPesticideResult = AddPesticideResult.AddFailed(RuntimeException("unexpected pesticide add")),
-      editResult: ChangePesticideResult = ChangePesticideResult.UpdateFailed(RuntimeException("unexpected pesticide edit")),
-      archiveResult: ChangePesticideResult = ChangePesticideResult.UpdateFailed(RuntimeException("unexpected pesticide archive"))
+      listResult: ListPesticidesResult = ListPesticidesResult.Failure(RuntimeException("unexpected pesticide read")),
+      addResult: AddPesticideResult = AddPesticideResult.Failure(RuntimeException("unexpected pesticide add")),
+      editResult: ChangePesticideResult = ChangePesticideResult.Failure(RuntimeException("unexpected pesticide edit")),
+      archiveResult: ChangePesticideResult = ChangePesticideResult.Failure(RuntimeException("unexpected pesticide archive"))
   ) =
     val catalog = new PesticideCatalog:
-      override def getPesticides: GetPesticidesResult                                                     = readResult
-      override def findUnavailablePesticides(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
+      override def list: ListPesticidesResult                                                   = listResult
+      override def findUnavailable(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
         fail("pesticide endpoints must not check pesticide availability")
-      override def addPesticide(data: PesticideData): AddPesticideResult =
+      override def add(data: PesticideData): AddPesticideResult =
         refs.addCalls.updateAndGet(_ :+ data).pipe(_ => addResult)
-      override def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult =
+      override def edit(id: PesticideId, data: PesticideData): ChangePesticideResult =
         refs.editCalls.updateAndGet(_ :+ EditPesticideCall(pesticideId = id, data = data)).pipe(_ => editResult)
-      override def archivePesticide(id: PesticideId): ChangePesticideResult =
+      override def archive(id: PesticideId): ChangePesticideResult =
         refs.archiveCalls.updateAndGet(_ :+ id).pipe(_ => archiveResult)
     TapirStubInterpreter(SttpBackendStub.synchronous).whenServerEndpointsRunLogic(PesticideApi.serverEndpoints(using catalog)).backend()
 

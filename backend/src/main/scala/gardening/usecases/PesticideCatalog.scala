@@ -1,6 +1,6 @@
 package gardening.usecases
 
-import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
+import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult, ReadPesticideResult, UpdatePesticideResult}
 import PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.eq.*
 import gardening.domain.*
@@ -12,11 +12,11 @@ import language.experimental.captureChecking
 import scala.util.chaining.scalaUtilChainingOps
 
 trait PesticideCatalog:
-  def getPesticides: GetPesticidesResult
-  def findUnavailablePesticides(selected: Set[PesticideId]): FindUnavailablePesticidesResult
-  def addPesticide(data: PesticideData): AddPesticideResult
-  def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult
-  def archivePesticide(id: PesticideId): ChangePesticideResult
+  def list: ListPesticidesResult
+  def findUnavailable(selected: Set[PesticideId]): FindUnavailablePesticidesResult
+  def add(data: PesticideData): AddPesticideResult
+  def edit(id: PesticideId, data: PesticideData): ChangePesticideResult
+  def archive(id: PesticideId): ChangePesticideResult
 
 object PesticideCatalog:
 
@@ -24,11 +24,11 @@ object PesticideCatalog:
     case Updated(pesticide: Pesticide)
     case PesticideMissing
     case PesticideArchived
-    case UpdateFailed(reason: Throwable)
+    case Failure(reason: Throwable)
 
   enum FindUnavailablePesticidesResult:
-    case Checked(unavailable: Set[PesticideId])
-    case ReadFailed(reason: Throwable)
+    case Found(unavailable: Set[PesticideId])
+    case Failure(reason: Throwable)
 
   def make(using
       store: PesticideStore^,
@@ -41,44 +41,44 @@ object PesticideCatalog:
       metrics: PesticideCatalogMetricsApi^
   ) extends PesticideCatalog:
 
-    override def getPesticides: GetPesticidesResult =
-      store.getPesticides.tap:
-        case GetPesticidesResult.ReadFailed(reason) => log.error("get pesticides", reason)
-        case GetPesticidesResult.Read(found)        =>
-          metrics.setPesticideDisplayNames(found.map(pesticide => pesticide.id -> pesticide.data.name.value))
+    override def list: ListPesticidesResult =
+      store.list.tap:
+        case ListPesticidesResult.Failure(reason)    => log.error("get pesticides", reason)
+        case ListPesticidesResult.Listed(pesticides) =>
+          metrics.setPesticideDisplayNames(pesticides.map(pesticide => pesticide.id -> pesticide.data.name.value))
 
-    override def findUnavailablePesticides(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
-      store.getPesticides match
-        case GetPesticidesResult.ReadFailed(reason) => FindUnavailablePesticidesResult.ReadFailed(reason)
-        case GetPesticidesResult.Read(pesticides)   =>
+    override def findUnavailable(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
+      store.list match
+        case ListPesticidesResult.Failure(reason)    => FindUnavailablePesticidesResult.Failure(reason)
+        case ListPesticidesResult.Listed(pesticides) =>
           val active = pesticides.iterator.filter(_.status === PesticideStatus.Active).map(_.id).toSet
-          FindUnavailablePesticidesResult.Checked(selected.diff(active))
+          FindUnavailablePesticidesResult.Found(selected.diff(active))
 
-    override def addPesticide(data: PesticideData): AddPesticideResult =
-      store.addPesticide(Pesticide(PesticideId(ids.nextId()), data, PesticideStatus.Active)).tap:
-        case AddPesticideResult.Added(entry)      => log.info(s"pesticide added $entry")
-        case AddPesticideResult.AddFailed(reason) => log.error("add pesticide", reason)
+    override def add(data: PesticideData): AddPesticideResult =
+      store.add(Pesticide(PesticideId(ids.nextId()), data, PesticideStatus.Active)).tap:
+        case AddPesticideResult.Added(pesticide) => log.info(s"pesticide added $pesticide")
+        case AddPesticideResult.Failure(reason)  => log.error("add pesticide", reason)
 
-    override def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult =
-      update(id)(editFn = _.copy(data = data)).tap:
-        case ChangePesticideResult.Updated(pesticide)   => log.info(s"pesticide edited $pesticide")
-        case ChangePesticideResult.UpdateFailed(reason) => log.error("edit pesticide", reason)
-        case _                                          => ()
+    override def edit(id: PesticideId, data: PesticideData): ChangePesticideResult =
+      update(id)(transform = _.copy(data = data)).tap:
+        case ChangePesticideResult.Updated(pesticide) => log.info(s"pesticide edited $pesticide")
+        case ChangePesticideResult.Failure(reason)    => log.error("edit pesticide", reason)
+        case _                                        => ()
 
-    override def archivePesticide(id: PesticideId): ChangePesticideResult =
-      update(id)(editFn = _.copy(status = PesticideStatus.Archived)).tap:
-        case ChangePesticideResult.Updated(pesticide)   => log.info(s"pesticide archived $pesticide")
-        case ChangePesticideResult.UpdateFailed(reason) => log.error("archive pesticide", reason)
-        case _                                          => ()
+    override def archive(id: PesticideId): ChangePesticideResult =
+      update(id)(transform = _.copy(status = PesticideStatus.Archived)).tap:
+        case ChangePesticideResult.Updated(pesticide) => log.info(s"pesticide archived $pesticide")
+        case ChangePesticideResult.Failure(reason)    => log.error("archive pesticide", reason)
+        case _                                        => ()
 
-    private def update(id: PesticideId)(editFn: Pesticide => Pesticide) =
-      store.getPesticide(id) match
-        case GetPesticideResult.RecordMissing                                                    => ChangePesticideResult.PesticideMissing
-        case GetPesticideResult.ReadFailed(reason)                                               => ChangePesticideResult.UpdateFailed(reason)
-        case GetPesticideResult.Read(pesticide) if pesticide.status === PesticideStatus.Archived =>
+    private def update(id: PesticideId)(transform: Pesticide => Pesticide) =
+      store.read(id) match
+        case ReadPesticideResult.Missing                                                           => ChangePesticideResult.PesticideMissing
+        case ReadPesticideResult.Failure(reason)                                                   => ChangePesticideResult.Failure(reason)
+        case ReadPesticideResult.Found(pesticide) if pesticide.status === PesticideStatus.Archived =>
           ChangePesticideResult.PesticideArchived
-        case GetPesticideResult.Read(pesticide) =>
-          val edited = editFn(pesticide)
-          store.updatePesticide(edited) match
-            case UpdatePesticideResult.Updated              => ChangePesticideResult.Updated(edited)
-            case UpdatePesticideResult.UpdateFailed(reason) => ChangePesticideResult.UpdateFailed(reason)
+        case ReadPesticideResult.Found(pesticide) =>
+          val updatedPesticide = transform(pesticide)
+          store.update(updatedPesticide) match
+            case UpdatePesticideResult.Updated         => ChangePesticideResult.Updated(updatedPesticide)
+            case UpdatePesticideResult.Failure(reason) => ChangePesticideResult.Failure(reason)

@@ -85,6 +85,6 @@ object Programs:
       OperationLedger.make(using operationStore, plantStore, substrateCatalog, pesticideCatalog, UuidIdGenerator, plantLock),
       attention,
       substrateCatalog.tap(_.getSubstrateComponents.discard),
-      pesticideCatalog.tap(_.getPesticides.discard)
+      pesticideCatalog.tap(_.list.discard)
     )
 // $COVERAGE-ON$

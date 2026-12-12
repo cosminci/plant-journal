@@ -1,6 +1,6 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
+import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult, ReadPesticideResult, UpdatePesticideResult}
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
@@ -14,21 +14,21 @@ object SqlitePesticideStore:
 
   final private class LiveSqlitePesticideStore(transactor: Transactor) extends PesticideStore:
 
-    override def getPesticides: GetPesticidesResult =
+    override def list: ListPesticidesResult =
       try
         val query      = sql"select id, name, type, info, status from pesticide order by rowid"
         val pesticides = decodeOrThrowCorruption(connect(transactor)(query.query[PesticideRow].run()).traverse(toPesticide))
-        GetPesticidesResult.Read(pesticides)
-      catch case error @ (_: SqlException | _: DatabaseCorruption) => GetPesticidesResult.ReadFailed(error)
+        ListPesticidesResult.Listed(pesticides)
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => ListPesticidesResult.Failure(error)
 
-    override def getPesticide(id: PesticideId): GetPesticideResult =
+    override def read(id: PesticideId): ReadPesticideResult =
       try
         connect(transactor)(selectPesticide(id.value.toString).query[PesticideRow].run().headOption) match
-          case None      => GetPesticideResult.RecordMissing
-          case Some(row) => GetPesticideResult.Read(decodeOrThrowCorruption(toPesticide(row)))
-      catch case error @ (_: SqlException | _: DatabaseCorruption) => GetPesticideResult.ReadFailed(error)
+          case None      => ReadPesticideResult.Missing
+          case Some(row) => ReadPesticideResult.Found(decodeOrThrowCorruption(toPesticide(row)))
+      catch case error @ (_: SqlException | _: DatabaseCorruption) => ReadPesticideResult.Failure(error)
 
-    override def addPesticide(pesticide: Pesticide): AddPesticideResult =
+    override def add(pesticide: Pesticide): AddPesticideResult =
       try
         val (id, data)                = (pesticide.id.value.toString, pesticide.data)
         val (name, status, maybeInfo) = (data.name.value, pesticide.status.toString, data.maybeInfo.map(_.value))
@@ -36,17 +36,17 @@ object SqlitePesticideStore:
           val query = sql"insert into pesticide (id, name, type, info, status) values ($id, $name, ${data.kind.toString}, $maybeInfo, $status)"
           query.update.run()
         AddPesticideResult.Added(pesticide)
-      catch case error: SqlException => AddPesticideResult.AddFailed(error)
+      catch case error: SqlException => AddPesticideResult.Failure(error)
 
-    override def updatePesticide(pesticide: Pesticide): UpdatePesticideResult =
+    override def update(pesticide: Pesticide): UpdatePesticideResult =
       try
         val data                          = pesticide.data
         val (id, name, status, maybeInfo) = (pesticide.id.value.toString, data.name.value, pesticide.status.toString, data.maybeInfo.map(_.value))
         val command = sql"""update pesticide set name = $name, type = ${data.kind.toString}, info = $maybeInfo, status = $status where id = $id"""
         transact(transactor)(command.update.run()) match
           case 1 => UpdatePesticideResult.Updated
-          case _ => UpdatePesticideResult.UpdateFailed(RuntimeException(s"pesticide not found while updating: ${pesticide.id.value}"))
-      catch case error: SqlException => UpdatePesticideResult.UpdateFailed(error)
+          case _ => UpdatePesticideResult.Failure(RuntimeException(s"pesticide not found while updating: ${pesticide.id.value}"))
+      catch case error: SqlException => UpdatePesticideResult.Failure(error)
 
     private def selectPesticide(id: String) =
       sql"select id, name, type, info, status from pesticide where id = $id"

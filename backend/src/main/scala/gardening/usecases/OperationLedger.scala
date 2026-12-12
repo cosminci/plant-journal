@@ -201,10 +201,10 @@ object OperationLedger:
     private def validatePesticides(selected: Set[PesticideId]) =
       if selected.isEmpty then ().asRight
       else
-        pesticideCatalog.findUnavailablePesticides(selected) match
-          case FindUnavailablePesticidesResult.Checked(unavailable) =>
+        pesticideCatalog.findUnavailable(selected) match
+          case FindUnavailablePesticidesResult.Found(unavailable) =>
             Either.cond(unavailable.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(unavailable)))
-          case FindUnavailablePesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
+          case FindUnavailablePesticidesResult.Failure(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def validateSubstrateComponents(selected: Set[SubstrateComponentId]) =
       if selected.isEmpty then ().asRight

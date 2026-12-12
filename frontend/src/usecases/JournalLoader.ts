@@ -35,7 +35,7 @@ interface JournalReads {
   readonly plants: Pick<PlantClient, "getPlants" | "getArchivedCount" | "getDormancy">;
   readonly operations: Pick<OperationClient, "getOperations" | "getOperationDates">;
   readonly substrates: Pick<SubstrateClient, "getSubstrateComponents" | "getSubstrateMixes">;
-  readonly pesticideCatalog: Pick<PesticideClient, "getPesticides">;
+  readonly pesticideCatalog: Pick<PesticideClient, "list">;
 }
 
 interface JournalUpdates {
@@ -83,7 +83,7 @@ export const createJournalLoader = (ports: JournalReads, updates: JournalUpdates
             plants.getArchivedCount(),
             substrates.getSubstrateComponents(),
             substrates.getSubstrateMixes(),
-            pesticideCatalog.getPesticides(),
+            pesticideCatalog.list(),
           ]);
         if (!isCurrent()) return;
         if (

@@ -1317,7 +1317,7 @@ Vitest.describe("changing the journal", () => {
         operations={journal}
         attention={journal}
         substrates={journal}
-        pesticideCatalog={{ ...journal, addPesticide }}
+        pesticideCatalog={{ ...journal, add: addPesticide }}
         photos={JournalFixtures.noopPhotoClient}
       />
     ));
@@ -1413,7 +1413,7 @@ Vitest.describe("changing the journal", () => {
       getOperationsByPlantId: {
         p1: [JournalFixtures.buildOperationsReadResult([existingOperation])],
       },
-      getPesticidesResult: { kind: "read", entries: pesticides },
+      listPesticidesResult: { kind: "read", entries: pesticides },
       pesticideAddResult: {
         kind: "added",
         entry: { id: soapId, data: addedPesticide, status: "active" },
@@ -1534,7 +1534,7 @@ Vitest.describe("changing the journal", () => {
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
-        getPesticidesResult: {
+        listPesticidesResult: {
           kind: "read",
           entries: [
             {
@@ -1679,9 +1679,9 @@ Vitest.describe("changing the journal", () => {
       ...JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
-        getPesticidesResult: { kind: "read", entries: [neem] },
+        listPesticidesResult: { kind: "read", entries: [neem] },
       }),
-      archivePesticide,
+      archive: archivePesticide,
     };
     Testing.render(() => (
       <App
@@ -1765,7 +1765,7 @@ Vitest.describe("changing the journal", () => {
       const journal = JournalFixtures.buildJournal({
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
-        getPesticidesResult: {
+        listPesticidesResult: {
           kind: "read",
           entries: [
             {
@@ -2027,7 +2027,7 @@ Vitest.describe("changing the journal", () => {
     const cases = [
       {
         journalOpts: {
-          getPesticidesResult: { kind: "read" as const, entries: [] },
+          listPesticidesResult: { kind: "read" as const, entries: [] },
           pesticideAddResult: { kind: "addFailed" as const, reason: new Error("offline") },
         },
         openEditor: async () => {
@@ -2037,7 +2037,7 @@ Vitest.describe("changing the journal", () => {
       },
       {
         journalOpts: {
-          getPesticidesResult: {
+          listPesticidesResult: {
             kind: "read" as const,
             entries: [
               {

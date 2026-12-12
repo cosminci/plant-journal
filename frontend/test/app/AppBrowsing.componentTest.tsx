@@ -118,7 +118,7 @@ describe("browsing the journal", () => {
         p1: [JournalFixtures.buildOperationsReadResult([treated, repot, moderateCare], true)],
         p2: [JournalFixtures.buildOperationsReadResult()],
       },
-      getPesticidesResult: { kind: "read", entries: pesticideCatalog },
+      listPesticidesResult: { kind: "read", entries: pesticideCatalog },
       operationWindows,
     });
 
@@ -1668,7 +1668,7 @@ describe("browsing the journal", () => {
       "pesticide catalog failure",
       () =>
         JournalFixtures.buildJournal({
-          getPesticidesResult: {
+          listPesticidesResult: {
             kind: "readFailed" as const,
             reason: new Error("private details"),
           },

@@ -1,7 +1,7 @@
 package gardening.usecases
 
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult, InvalidOperationReferences}
-import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult}
+import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult}
 import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
 import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
@@ -188,7 +188,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val pesticides = Set(PesticideId(buildUuid(13)), PesticideId(buildUuid(17)))
     val selected   = care.copy(actions = Set(Pesticide), pesticides = pesticides)
     val refs       = Refs()
-    val ledger     = buildOperationLedger(refs, unavailablePesticidesResult = FindUnavailablePesticidesResult.Checked(Set.empty))
+    val ledger     = buildOperationLedger(refs, findUnavailableResult = FindUnavailablePesticidesResult.Found(Set.empty))
 
     assertEquals(ledger.logOperation(plantId, date, selected), LogOperationResult.Logged(OperationId(buildUuid(1).toString)))
     assertEquals(refs.checkedPesticides.get(), Vector(pesticides))
@@ -225,7 +225,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val pesticides = Set(PesticideId(buildUuid(13)), PesticideId(buildUuid(17)))
     val selected   = care.copy(actions = Set(Pesticide), pesticides = pesticides)
     val refs       = Refs()
-    val ledger     = buildOperationLedger(refs, unavailablePesticidesResult = FindUnavailablePesticidesResult.Checked(pesticides))
+    val ledger     = buildOperationLedger(refs, findUnavailableResult = FindUnavailablePesticidesResult.Found(pesticides))
 
     val result = ledger.logOperation(plantId, date, selected)
 
@@ -255,7 +255,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val ledger      = buildOperationLedger(
       refs,
       getOperationResult = GetOperationResult.Read(existing),
-      unavailablePesticidesResult = FindUnavailablePesticidesResult.Checked(Set(unavailable))
+      findUnavailableResult = FindUnavailablePesticidesResult.Found(Set(unavailable))
     )
 
     val result = ledger.editOperation(existing.id, revised)
@@ -335,7 +335,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       refs,
       getOperationResult = GetOperationResult.Read(existing),
       unavailableComponentsResult = FindUnavailableComponentsResult.ReadFailed(failure),
-      unavailablePesticidesResult = FindUnavailablePesticidesResult.ReadFailed(failure)
+      findUnavailableResult = FindUnavailablePesticidesResult.Failure(failure)
     )
 
     assertEquals(ledger.logOperation(plantId, date, selected), LogOperationResult.LoggingFailed(failure))
@@ -470,7 +470,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       updateOperationResult: EditOperationResult = EditOperationResult.OperationMissing,
       removeOperationResult: RemoveOperationResult = RemoveOperationResult.Removed,
       unavailableComponentsResult: FindUnavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set.empty),
-      unavailablePesticidesResult: FindUnavailablePesticidesResult = FindUnavailablePesticidesResult.Checked(Set.empty),
+      findUnavailableResult: FindUnavailablePesticidesResult = FindUnavailablePesticidesResult.Found(Set.empty),
       nextId: () => UUID = () => buildUuid(1)
   ) =
     val plantStore = new PlantStore:
@@ -509,12 +509,12 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
         fail("operations must not write substrate mixes")
       override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult = fail("operations must not delete substrate mixes")
     val pesticideCatalog = new PesticideCatalog:
-      override def findUnavailablePesticides(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
-        refs.checkedPesticides.updateAndGet(_ :+ selected).pipe(_ => unavailablePesticidesResult)
-      override def getPesticides: GetPesticidesResult                                         = fail("operations must not list pesticides")
-      override def addPesticide(data: PesticideData): AddPesticideResult                      = fail("operations must not write pesticides")
-      override def editPesticide(id: PesticideId, data: PesticideData): ChangePesticideResult = fail("operations must not edit pesticides")
-      override def archivePesticide(id: PesticideId): ChangePesticideResult                   = fail("operations must not archive pesticides")
+      override def findUnavailable(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
+        refs.checkedPesticides.updateAndGet(_ :+ selected).pipe(_ => findUnavailableResult)
+      override def list: ListPesticidesResult                                        = fail("operations must not list pesticides")
+      override def add(data: PesticideData): AddPesticideResult                      = fail("operations must not write pesticides")
+      override def edit(id: PesticideId, data: PesticideData): ChangePesticideResult = fail("operations must not edit pesticides")
+      override def archive(id: PesticideId): ChangePesticideResult                   = fail("operations must not archive pesticides")
     given OperationLedgerMetricsApi with
       def incrementAction(kind: ActionType): Unit                            = ()
       def incrementRepot(plant: PlantId): Unit                               = ()

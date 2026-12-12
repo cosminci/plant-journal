@@ -294,7 +294,7 @@ function buildJournalLoader(
     dates?: ReturnType<Reads["operations"]["getOperationDates"]>;
     components?: ReturnType<Reads["substrates"]["getSubstrateComponents"]>;
     mixes?: ReturnType<Reads["substrates"]["getSubstrateMixes"]>;
-    pesticides?: ReturnType<Reads["pesticideCatalog"]["getPesticides"]>;
+    pesticides?: ReturnType<Reads["pesticideCatalog"]["list"]>;
   },
 ) {
   return createJournalLoader(
@@ -318,7 +318,7 @@ function buildJournalLoader(
         getSubstrateComponents: () => components,
         getSubstrateMixes: () => mixes,
       },
-      pesticideCatalog: { getPesticides: () => pesticides },
+      pesticideCatalog: { list: () => pesticides },
     },
     {
       histories: () => refs.histories,

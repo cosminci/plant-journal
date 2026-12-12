@@ -68,7 +68,7 @@ Vitest.describe("catalog archive failures", () => {
           buildJournal({
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
-            getPesticidesResult: { kind: "read" as const, entries: pesticides },
+            listPesticidesResult: { kind: "read" as const, entries: pesticides },
             pesticideArchiveResult: { kind: "pesticideMissing" as const },
           }),
         message: "This pesticide no longer exists.",
@@ -78,7 +78,7 @@ Vitest.describe("catalog archive failures", () => {
           buildJournal({
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
-            getPesticidesResult: { kind: "read" as const, entries: pesticides },
+            listPesticidesResult: { kind: "read" as const, entries: pesticides },
             pesticideArchiveResult: { kind: "alreadyArchived" as const },
           }),
         message: "This pesticide was already archived.",
@@ -88,7 +88,7 @@ Vitest.describe("catalog archive failures", () => {
           buildJournal({
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
-            getPesticidesResult: { kind: "read" as const, entries: pesticides },
+            listPesticidesResult: { kind: "read" as const, entries: pesticides },
             pesticideArchiveResult: {
               kind: "archiveFailed" as const,
               reason: new Error("private details"),
@@ -101,9 +101,9 @@ Vitest.describe("catalog archive failures", () => {
           ...buildJournal({
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
-            getPesticidesResult: { kind: "read" as const, entries: pesticides },
+            listPesticidesResult: { kind: "read" as const, entries: pesticides },
           }),
-          archivePesticide: () => Promise.reject(new Error("private details")),
+          archive: () => Promise.reject(new Error("private details")),
         }),
         message: "The pesticide could not be archived.",
       },

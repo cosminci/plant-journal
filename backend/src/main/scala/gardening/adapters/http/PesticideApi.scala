@@ -1,6 +1,6 @@
 package gardening.adapters.http
 
-import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult}
+import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult}
 import gardening.usecases.PesticideCatalog.ChangePesticideResult
 import cats.syntax.either.*
 import gardening.domain.*
@@ -22,11 +22,11 @@ object PesticideApi:
 
   private val recordMissing     = ApiError("pesticide not found")
   private val invalidId         = ApiError("invalid pesticide id")
-  private val readFailed        = ApiError("pesticides could not be read")
-  private val writeFailed       = ApiError("pesticide could not be saved")
+  private val readFailure       = ApiError("pesticides could not be read")
+  private val writeFailure      = ApiError("pesticide could not be saved")
   private val pesticideArchived = ApiError("pesticide is archived")
   private val alreadyArchived   = ApiError("pesticide is already archived")
-  private val archiveFailed     = ApiError("pesticide could not be archived")
+  private val archiveFailure    = ApiError("pesticide could not be archived")
   private val editErrors        = oneOf[ApiError](
     oneOfVariantExactMatcher(StatusCode.BadRequest, jsonBody[ApiError])(invalidId),
     oneOfVariantExactMatcher(StatusCode.NotFound, jsonBody[ApiError])(recordMissing),
@@ -40,9 +40,9 @@ object PesticideApi:
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
 
-  private val catalogEndpoint       = endpoint.errorOut(ApiError.generic)
-  private val getPesticidesEndpoint = catalogEndpoint.get.in("pesticides").out(jsonBody[Vector[Pesticide]]).summary("List pesticides")
-  private val addPesticideEndpoint  = catalogEndpoint.post.in("pesticides").in(jsonBody[PesticideData])
+  private val catalogEndpoint        = endpoint.errorOut(ApiError.generic)
+  private val listPesticidesEndpoint = catalogEndpoint.get.in("pesticides").out(jsonBody[Vector[Pesticide]]).summary("List pesticides")
+  private val addPesticideEndpoint   = catalogEndpoint.post.in("pesticides").in(jsonBody[PesticideData])
     .out(statusCode(StatusCode.Created)).out(jsonBody[Pesticide]).summary("Add a pesticide")
   private val editPesticideEndpoint = endpoint.put.in("pesticides" / path[String]("pesticideId")).in(jsonBody[PesticideData])
     .errorOut(editErrors).out(jsonBody[Pesticide]).summary("Edit a pesticide")
@@ -50,32 +50,32 @@ object PesticideApi:
     .errorOut(archiveErrors).out(jsonBody[Pesticide]).summary("Archive a pesticide")
 
   private[http] val publicEndpoints: List[AnyEndpoint] =
-    List(getPesticidesEndpoint, addPesticideEndpoint, editPesticideEndpoint, archivePesticideEndpoint)
+    List(listPesticidesEndpoint, addPesticideEndpoint, editPesticideEndpoint, archivePesticideEndpoint)
 
   def serverEndpoints(using catalog: PesticideCatalog): List[ServerEndpoint[Any, Identity]] =
     List(
-      getPesticidesEndpoint.handle: _ =>
-        catalog.getPesticides match
-          case GetPesticidesResult.Read(pesticides) => pesticides.asRight
-          case _: GetPesticidesResult.ReadFailed    => (StatusCode.InternalServerError, readFailed).asLeft,
+      listPesticidesEndpoint.handle: _ =>
+        catalog.list match
+          case ListPesticidesResult.Listed(pesticides) => pesticides.asRight
+          case _: ListPesticidesResult.Failure         => (StatusCode.InternalServerError, readFailure).asLeft,
       addPesticideEndpoint.handle: data =>
-        catalog.addPesticide(data) match
+        catalog.add(data) match
           case AddPesticideResult.Added(pesticide) => pesticide.asRight
-          case _: AddPesticideResult.AddFailed     => (StatusCode.InternalServerError, writeFailed).asLeft,
+          case _: AddPesticideResult.Failure       => (StatusCode.InternalServerError, writeFailure).asLeft,
       editPesticideEndpoint.handle: (encodedId, data) =>
         PesticideId.parse(encodedId).fold(invalidId.asLeft): id =>
-          catalog.editPesticide(id, data) match
+          catalog.edit(id, data) match
             case ChangePesticideResult.Updated(pesticide) => pesticide.asRight
             case ChangePesticideResult.PesticideMissing   => recordMissing.asLeft
             case ChangePesticideResult.PesticideArchived  => pesticideArchived.asLeft
-            case _: ChangePesticideResult.UpdateFailed    => writeFailed.asLeft,
+            case _: ChangePesticideResult.Failure         => writeFailure.asLeft,
       archivePesticideEndpoint.handle: encodedId =>
         PesticideId.parse(encodedId).fold(invalidId.asLeft): id =>
-          catalog.archivePesticide(id) match
+          catalog.archive(id) match
             case ChangePesticideResult.Updated(pesticide) => pesticide.asRight
             case ChangePesticideResult.PesticideMissing   => recordMissing.asLeft
             case ChangePesticideResult.PesticideArchived  => alreadyArchived.asLeft
-            case _: ChangePesticideResult.UpdateFailed    => archiveFailed.asLeft
+            case _: ChangePesticideResult.Failure         => archiveFailure.asLeft
     )
 
   private given Codec[PesticideName] = Codec.from(Decoder.decodeString.map(PesticideName.apply), Encoder.encodeString.contramap(_.value))

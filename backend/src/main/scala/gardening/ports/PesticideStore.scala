@@ -1,29 +1,29 @@
 package gardening.ports
 
-import PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
+import PesticideStore.{ListPesticidesResult, AddPesticideResult, ReadPesticideResult, UpdatePesticideResult}
 import gardening.domain.*
 
 trait PesticideStore:
-  def getPesticides: GetPesticidesResult
-  def getPesticide(id: PesticideId): GetPesticideResult
-  def addPesticide(pesticide: Pesticide): AddPesticideResult
-  def updatePesticide(pesticide: Pesticide): UpdatePesticideResult
+  def list: ListPesticidesResult
+  def read(id: PesticideId): ReadPesticideResult
+  def add(pesticide: Pesticide): AddPesticideResult
+  def update(pesticide: Pesticide): UpdatePesticideResult
 
 object PesticideStore:
 
-  enum GetPesticidesResult:
-    case Read(entries: Vector[Pesticide])
-    case ReadFailed(reason: Throwable)
+  enum ListPesticidesResult:
+    case Listed(pesticides: Vector[Pesticide])
+    case Failure(reason: Throwable)
 
   enum AddPesticideResult:
-    case Added(entry: Pesticide)
-    case AddFailed(reason: Throwable)
+    case Added(pesticide: Pesticide)
+    case Failure(reason: Throwable)
 
-  enum GetPesticideResult:
-    case Read(pesticide: Pesticide)
-    case RecordMissing
-    case ReadFailed(reason: Throwable)
+  enum ReadPesticideResult:
+    case Found(pesticide: Pesticide)
+    case Missing
+    case Failure(reason: Throwable)
 
   enum UpdatePesticideResult:
     case Updated
-    case UpdateFailed(reason: Throwable)
+    case Failure(reason: Throwable)

@@ -12,39 +12,46 @@ export const makeHttpPesticideClient = (
   const client = createClient<paths>({ baseUrl: globalThis.location.origin, fetch });
 
   return {
-    async getPesticides(): Promise<Journal.CatalogReadResult<Journal.Pesticide>> {
+    async list(): Promise<Journal.CatalogReadResult<Journal.Pesticide>> {
       try {
-        const { data, error, response } = await client.GET("/pesticides");
-        return data === undefined
+        const { data: wirePesticides, error, response } = await client.GET("/pesticides");
+        return wirePesticides === undefined
           ? { kind: "readFailed", reason: buildHttpError(response.status, error) }
-          : { kind: "read", entries: data.map(toPesticide) };
+          : { kind: "read", entries: wirePesticides.map(toPesticide) };
       } catch (error) {
         return { kind: "readFailed", reason: requestFailure(error) };
       }
     },
 
-    async addPesticide(
-      value: Journal.PesticideData,
-    ): Promise<Journal.CatalogAddResult<Journal.Pesticide>> {
+    async add(data: Journal.PesticideData): Promise<Journal.CatalogAddResult<Journal.Pesticide>> {
       try {
-        const { data, error, response } = await client.POST("/pesticides", {
-          body: toWirePesticideData(value),
+        const {
+          data: wirePesticide,
+          error,
+          response,
+        } = await client.POST("/pesticides", {
+          body: toWirePesticideData(data),
         });
-        return data === undefined
+        return wirePesticide === undefined
           ? { kind: "addFailed", reason: buildHttpError(response.status, error) }
-          : { kind: "added", entry: toPesticide(data) };
+          : { kind: "added", entry: toPesticide(wirePesticide) };
       } catch (error) {
         return { kind: "addFailed", reason: requestFailure(error) };
       }
     },
 
-    async editPesticide(id, value): Promise<Journal.PesticideEditResult> {
+    async edit(id, data): Promise<Journal.PesticideEditResult> {
       try {
-        const { data, error, response } = await client.PUT("/pesticides/{pesticideId}", {
+        const {
+          data: wirePesticide,
+          error,
+          response,
+        } = await client.PUT("/pesticides/{pesticideId}", {
           params: { path: { pesticideId: id } },
-          body: toWirePesticideData(value),
+          body: toWirePesticideData(data),
         });
-        if (data !== undefined) return { kind: "edited", entry: toPesticide(data) };
+        if (wirePesticide !== undefined)
+          return { kind: "edited", entry: toPesticide(wirePesticide) };
         if (response.status === 404) return { kind: "pesticideMissing" };
         if (response.status === 409) return { kind: "pesticideArchived" };
         return { kind: "editFailed", reason: buildHttpError(response.status, error) };
@@ -53,12 +60,17 @@ export const makeHttpPesticideClient = (
       }
     },
 
-    async archivePesticide(id): Promise<Journal.PesticideArchiveResult> {
+    async archive(id): Promise<Journal.PesticideArchiveResult> {
       try {
-        const { data, error, response } = await client.POST("/pesticides/{pesticideId}/archive", {
+        const {
+          data: wirePesticide,
+          error,
+          response,
+        } = await client.POST("/pesticides/{pesticideId}/archive", {
           params: { path: { pesticideId: id } },
         });
-        if (data !== undefined) return { kind: "archived", entry: toPesticide(data) };
+        if (wirePesticide !== undefined)
+          return { kind: "archived", entry: toPesticide(wirePesticide) };
         if (response.status === 404) return { kind: "pesticideMissing" };
         if (response.status === 409) return { kind: "alreadyArchived" };
         return { kind: "archiveFailed", reason: buildHttpError(response.status, error) };
@@ -69,20 +81,21 @@ export const makeHttpPesticideClient = (
   };
 };
 
-const toPesticide = (value: Wire["Pesticide"]): Journal.Pesticide => ({
-  id: Journal.parsePesticideId(value.id),
+const toPesticide = (wirePesticide: Wire["Pesticide"]): Journal.Pesticide => ({
+  id: Journal.parsePesticideId(wirePesticide.id),
   data: {
-    name: Journal.parsePesticideName(value.data.name),
-    type: value.data.type,
-    maybeInfo: value.data.info === null ? null : Journal.parsePesticideInfo(value.data.info),
+    name: Journal.parsePesticideName(wirePesticide.data.name),
+    type: wirePesticide.data.type,
+    maybeInfo:
+      wirePesticide.data.info === null ? null : Journal.parsePesticideInfo(wirePesticide.data.info),
   },
-  status: value.status,
+  status: wirePesticide.status,
 });
 
-const toWirePesticideData = (value: Journal.PesticideData): Wire["PesticideData"] => ({
-  name: value.name,
-  type: value.type,
-  info: value.maybeInfo,
+const toWirePesticideData = (data: Journal.PesticideData): Wire["PesticideData"] => ({
+  name: data.name,
+  type: data.type,
+  info: data.maybeInfo,
 });
 
 const requestFailure = (error: unknown): Error => coerceToError(error, "pesticide request failed");

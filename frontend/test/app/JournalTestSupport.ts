@@ -122,7 +122,7 @@ export const buildJournal = ({
   getSubstrateMixesResult = { kind: "read", entries: [] },
   mixAddResult = { kind: "addFailed", reason: new Error("unexpected write") },
   mixDeleteResult = { kind: "deleteFailed", reason: new Error("unexpected write") },
-  getPesticidesResult = { kind: "read", entries: [] },
+  listPesticidesResult = { kind: "read", entries: [] },
   pesticideAddResult = { kind: "addFailed", reason: new Error("unexpected write") },
   pesticideEditResult = { kind: "editFailed", reason: new Error("unexpected write") },
   pesticideArchiveResult = { kind: "archiveFailed", reason: new Error("unexpected write") },
@@ -154,7 +154,7 @@ export const buildJournal = ({
   getSubstrateMixesResult?: Journal.CatalogReadResult<Journal.SubstrateMix>;
   mixAddResult?: Journal.AddSubstrateMixResult;
   mixDeleteResult?: Journal.CatalogDeleteResult;
-  getPesticidesResult?: Journal.CatalogReadResult<Journal.Pesticide>;
+  listPesticidesResult?: Journal.CatalogReadResult<Journal.Pesticide>;
   pesticideAddResult?: Journal.CatalogAddResult<Journal.Pesticide>;
   pesticideEditResult?: Journal.PesticideEditResult;
   pesticideArchiveResult?: Journal.PesticideArchiveResult;
@@ -283,16 +283,16 @@ export const buildJournal = ({
       deletedMixes.push(id);
       return Promise.resolve(mixDeleteResult);
     },
-    getPesticides: () => Promise.resolve(getPesticidesResult),
-    addPesticide: (data) => {
+    list: () => Promise.resolve(listPesticidesResult),
+    add: (data) => {
       addedPesticides.push(data);
       return Promise.resolve(pesticideAddResult);
     },
-    editPesticide: (id, data) => {
+    edit: (id, data) => {
       editedPesticides.push({ id, data });
       return Promise.resolve(pesticideEditResult);
     },
-    archivePesticide: (id) => {
+    archive: (id) => {
       archivedPesticides.push(id);
       return Promise.resolve(pesticideArchiveResult);
     },

@@ -296,7 +296,7 @@ export const App: Component<AppProps> = (props) => {
     addSubstrateMix,
   } = substrateCatalog;
   const pesticideCatalog = createPesticideCatalogController(pesticideCatalogClient, setPesticides);
-  const { addPesticide, editPesticide, archivePesticide } = pesticideCatalog;
+  const { add: addPesticide, edit: editPesticide, archive: archivePesticide } = pesticideCatalog;
 
   const requestDeleteMix = deleteMix.request;
 

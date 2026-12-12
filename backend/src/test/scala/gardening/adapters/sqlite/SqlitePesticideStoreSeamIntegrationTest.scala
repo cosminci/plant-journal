@@ -1,7 +1,7 @@
 package gardening.adapters.sqlite
 
 import gardening.TestIds.buildUuid
-import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, GetPesticideResult, UpdatePesticideResult}
+import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult, ReadPesticideResult, UpdatePesticideResult}
 import cats.syntax.option.*
 import com.augustnagro.magnum.Transactor
 import gardening.domain.*
@@ -22,56 +22,56 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
   test("should persist additions, edits, and archiving"):
     Using.resource(openStoreResource): resource =>
       val store               = resource.store
-      val readBeforeAddResult = store.getPesticide(pesticideId)
-      val listBeforeAddResult = store.getPesticides
+      val readBeforeAddResult = store.read(pesticideId)
+      val listBeforeAddResult = store.list
 
-      val addResult              = store.addPesticide(pesticide)
-      val readAfterAddResult     = store.getPesticide(pesticideId)
+      val addResult              = store.add(pesticide)
+      val readAfterAddResult     = store.read(pesticideId)
       val editedData             = PesticideData(PesticideName("Wettable sulfur"), PesticideType.Treatment, PesticideInfo("2g/L").some)
       val editedPesticide        = pesticide.copy(data = editedData)
-      val editResult             = store.updatePesticide(editedPesticide)
+      val editResult             = store.update(editedPesticide)
       val archivedPesticide      = editedPesticide.copy(status = PesticideStatus.Archived)
-      val archiveResult          = store.updatePesticide(archivedPesticide)
-      val readAfterArchiveResult = store.getPesticide(pesticideId)
+      val archiveResult          = store.update(archivedPesticide)
+      val readAfterArchiveResult = store.read(pesticideId)
 
-      assertEquals(readBeforeAddResult, GetPesticideResult.RecordMissing)
-      assertEquals(listBeforeAddResult, GetPesticidesResult.Read(Vector.empty))
+      assertEquals(readBeforeAddResult, ReadPesticideResult.Missing)
+      assertEquals(listBeforeAddResult, ListPesticidesResult.Listed(Vector.empty))
       assertEquals(addResult, AddPesticideResult.Added(pesticide))
-      assertEquals(readAfterAddResult, GetPesticideResult.Read(pesticide))
+      assertEquals(readAfterAddResult, ReadPesticideResult.Found(pesticide))
       assertEquals(editResult, UpdatePesticideResult.Updated)
       assertEquals(archiveResult, UpdatePesticideResult.Updated)
-      assertEquals(readAfterArchiveResult, GetPesticideResult.Read(archivedPesticide))
+      assertEquals(readAfterArchiveResult, ReadPesticideResult.Found(archivedPesticide))
 
   test("should report an update failure for an unknown pesticide"):
     Using.resource(openStoreResource): resource =>
-      val result = resource.store.updatePesticide(pesticide)
+      val updateResult = resource.store.update(pesticide)
 
-      result match
-        case UpdatePesticideResult.UpdateFailed(_) => ()
-        case other                                 => fail(s"expected UpdateFailed, got $other")
+      updateResult match
+        case UpdatePesticideResult.Failure(_) => ()
+        case other                            => fail(s"expected Failure, got $other")
 
   test("should reject invalid stored pesticide values"):
     Using.resource(openStoreResource): resource =>
-      val _ = resource.store.addPesticide(pesticide)
+      val _ = resource.store.add(pesticide)
       execute(resource.dataSource, "update pesticide set id = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' where name = 'Sulfur'")
 
-      resource.store.getPesticides match
-        case GetPesticidesResult.ReadFailed(DatabaseCorruption(reason)) =>
+      resource.store.list match
+        case ListPesticidesResult.Failure(DatabaseCorruption(reason)) =>
           assertEquals(reason.getMessage, "invalid pesticide id: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
         case other => fail(s"expected corrupt pesticide list, got $other")
 
     Using.resource(openStoreResource): resource =>
-      val _ = resource.store.addPesticide(pesticide)
+      val _ = resource.store.add(pesticide)
       Using.resource(resource.dataSource.getConnection()): connection =>
         Using.resource(connection.createStatement()): statement =>
           val _ = statement.execute("pragma ignore_check_constraints = on")
           val _ = statement.executeUpdate("update pesticide set type = 'Unknown' where name = 'Sulfur'")
-      resource.store.getPesticide(pesticideId) match
-        case GetPesticideResult.ReadFailed(_: DatabaseCorruption) => ()
-        case other                                                => fail(s"expected corrupt pesticide, got $other")
+      resource.store.read(pesticideId) match
+        case ReadPesticideResult.Failure(_: DatabaseCorruption) => ()
+        case other                                              => fail(s"expected corrupt pesticide, got $other")
 
     Using.resource(openStoreResource): resource =>
-      val _                 = resource.store.addPesticide(pesticide)
+      val _                 = resource.store.add(pesticide)
       val invalidTypeUpdate = "update pesticide set type = 'Unknown' where name = 'Sulfur'"
       val rejected          = intercept[java.sql.SQLException](execute(resource.dataSource, invalidTypeUpdate))
 
@@ -81,29 +81,29 @@ class SqlitePesticideStoreSeamIntegrationTest extends munit.FunSuite:
     Using.resource(openStoreResource): resource =>
       val readOnlyStore = SqlitePesticideStore.make(Transactor(resource.dataSource, connectionConfig = makeReadOnly))
 
-      val addResult    = readOnlyStore.addPesticide(pesticide)
-      val updateResult = readOnlyStore.updatePesticide(pesticide)
+      val addResult    = readOnlyStore.add(pesticide)
+      val updateResult = readOnlyStore.update(pesticide)
 
       addResult match
-        case AddPesticideResult.AddFailed(_) => ()
-        case other                           => fail(s"expected AddFailed, got $other")
+        case AddPesticideResult.Failure(_) => ()
+        case other                         => fail(s"expected Failure, got $other")
       updateResult match
-        case UpdatePesticideResult.UpdateFailed(_) => ()
-        case other                                 => fail(s"expected UpdateFailed, got $other")
+        case UpdatePesticideResult.Failure(_) => ()
+        case other                            => fail(s"expected Failure, got $other")
 
   test("should report read failures when the pesticide schema is unavailable"):
     Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
       val store = SqlitePesticideStore.make(connection.transactor)
 
-      val readResult = store.getPesticides
-      val getResult  = store.getPesticide(pesticideId)
+      val listResult      = store.list
+      val pesticideResult = store.read(pesticideId)
 
-      readResult match
-        case GetPesticidesResult.ReadFailed(_) => ()
-        case other                             => fail(s"expected ReadFailed, got $other")
-      getResult match
-        case GetPesticideResult.ReadFailed(_) => ()
-        case other                            => fail(s"expected ReadFailed, got $other")
+      listResult match
+        case ListPesticidesResult.Failure(_) => ()
+        case other                           => fail(s"expected Failure, got $other")
+      pesticideResult match
+        case ReadPesticideResult.Failure(_) => ()
+        case other                          => fail(s"expected Failure, got $other")
 
   private case class StoreResource(
       connection: SqliteConnection,

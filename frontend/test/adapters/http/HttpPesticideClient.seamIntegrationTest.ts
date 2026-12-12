@@ -32,12 +32,12 @@ describe("HttpPesticideClient", () => {
       ),
     );
 
-    const result = await client.getPesticides();
+    const listResult = await client.list();
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );
 
-    expect(result).toEqual({ kind: "read", entries: [neem] });
+    expect(listResult).toEqual({ kind: "read", entries: [neem] });
     expect(requestedPaths).toEqual(["GET /pesticides"]);
   });
 
@@ -69,8 +69,8 @@ describe("HttpPesticideClient", () => {
       maybeInfo: null,
     };
 
-    const addResult = await client.addPesticide(neem.data);
-    const editResult = await client.editPesticide(pesticideId, editedData);
+    const addResult = await client.add(neem.data);
+    const editResult = await client.edit(pesticideId, editedData);
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );
@@ -105,9 +105,9 @@ describe("HttpPesticideClient", () => {
       ),
     );
 
-    const initialResult = await client.archivePesticide(pesticideId);
-    const notFoundResult = await client.archivePesticide(pesticideId);
-    const conflictResult = await client.archivePesticide(pesticideId);
+    const initialResult = await client.archive(pesticideId);
+    const notFoundResult = await client.archive(pesticideId);
+    const conflictResult = await client.archive(pesticideId);
     const requestedPaths = requests.map(
       (request) => `${request.method} ${new URL(request.url).pathname}`,
     );
@@ -134,14 +134,14 @@ describe("HttpPesticideClient", () => {
       ]),
     );
 
-    const readResult = await client.getPesticides();
-    const addResult = await client.addPesticide(neem.data);
-    const editNotFoundResult = await client.editPesticide(pesticideId, neem.data);
-    const editConflictResult = await client.editPesticide(pesticideId, neem.data);
-    const editServerErrorResult = await client.editPesticide(pesticideId, neem.data);
-    const archiveResult = await client.archivePesticide(pesticideId);
+    const listResult = await client.list();
+    const addResult = await client.add(neem.data);
+    const editNotFoundResult = await client.edit(pesticideId, neem.data);
+    const editConflictResult = await client.edit(pesticideId, neem.data);
+    const editServerErrorResult = await client.edit(pesticideId, neem.data);
+    const archiveResult = await client.archive(pesticideId);
 
-    expect(readResult).toEqual({
+    expect(listResult).toEqual({
       kind: "readFailed",
       reason: Object.assign(new Error("pesticides could not be read"), { status: 500 }),
     });
@@ -165,12 +165,12 @@ describe("HttpPesticideClient", () => {
     const reason = new Error("offline");
     const client = makeHttpPesticideClient(stubHttpResponses(new Array<Error>(4).fill(reason)));
 
-    const readResult = await client.getPesticides();
-    const addResult = await client.addPesticide(neem.data);
-    const editResult = await client.editPesticide(pesticideId, neem.data);
-    const archiveResult = await client.archivePesticide(pesticideId);
+    const listResult = await client.list();
+    const addResult = await client.add(neem.data);
+    const editResult = await client.edit(pesticideId, neem.data);
+    const archiveResult = await client.archive(pesticideId);
 
-    expect(readResult).toEqual({ kind: "readFailed", reason });
+    expect(listResult).toEqual({ kind: "readFailed", reason });
     expect(addResult).toEqual({ kind: "addFailed", reason });
     expect(editResult).toEqual({ kind: "editFailed", reason });
     expect(archiveResult).toEqual({ kind: "archiveFailed", reason });

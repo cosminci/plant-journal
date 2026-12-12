@@ -137,7 +137,7 @@ export const App: Component<AppProps> = (props) => {
           break;
         case "garden":
           setGardenHistories(result.histories);
-          setCemeteryCount(result.count);
+          setCemeteryCount(result.archivedCount);
           setReady(true);
           setView("loaded");
           break;
@@ -172,7 +172,7 @@ export const App: Component<AppProps> = (props) => {
         window.history.pushState(window.history.state, "", url);
     }
     if (next === "garden") {
-      loader.cancel();
+      loader.ignorePendingLoadResults();
       setSelected("garden");
       setView("loaded");
     } else if (selected() !== "cemetery" || view() !== "loaded") {

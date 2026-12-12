@@ -1,7 +1,7 @@
 import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type * as Journal from "../domain/Journal";
 import type { FeedConnectionState, PlantAttentionFeed } from "../domain/PlantAttention";
-import { isAttentionProjectionValid } from "../usecases/AttentionProjection";
+import { hasUniqueKnownPlantIds } from "../usecases/AttentionProjection";
 import { type GardenHistory, findOpenDormancyPeriod } from "../usecases/JournalLoader";
 import { orderPlantAttention } from "./PlantAttentionOrdering";
 
@@ -18,7 +18,7 @@ export const createAttentionFeed = (
   getFeed: () => PlantAttentionFeed,
   gardenHistories: () => readonly GardenHistory[],
   activeIds: () => ReadonlySet<Journal.PlantId> | undefined,
-  onInvalidProjection: () => void,
+  onProjectionRejected: () => void,
 ): AttentionFeed => {
   const [attentionProjection, setAttentionProjection] = createSignal<Journal.AttentionProjection>();
   const [connectionState, setConnectionState] = createSignal<FeedConnectionState>("connecting");
@@ -58,8 +58,8 @@ export const createAttentionFeed = (
         for (const id of recentlyArchived)
           if (!proj.plants.some((s) => s.plant === id)) recentlyArchived.delete(id);
         const ids = activeIds();
-        if (ids !== undefined && !isAttentionProjectionValid(proj, ids, recentlyArchived)) {
-          onInvalidProjection();
+        if (ids !== undefined && !hasUniqueKnownPlantIds(proj, ids, recentlyArchived)) {
+          onProjectionRejected();
           return;
         }
         setAttentionProjection(proj);

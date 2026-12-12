@@ -1,6 +1,6 @@
 import type * as Journal from "../domain/Journal";
 
-export const isAttentionProjectionValid = (
+export const hasUniqueKnownPlantIds = (
   projection: Journal.AttentionProjection,
   activeIds: ReadonlySet<Journal.PlantId>,
   recentlyArchived: ReadonlySet<Journal.PlantId>,

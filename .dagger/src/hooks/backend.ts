@@ -22,15 +22,13 @@ export function prepareBackendWorkspace(
 }
 
 export function backendCheck(source: Dagger.Directory): Dagger.Container {
-  return prepareBackendWorkspace(source, "coverage")
-    .withExec(["sh", "-ec", "find target -name 'scoverage.measurements.*' -delete"])
-    .withExec([
-      "sbt",
-      "-batch",
-      "-Dsbt.color=false",
-      "-Dsbt.supershell=false",
-      ";scalafmtCheckAll;coverage;testFull;coverageReport;scalafixAll --check",
-    ]);
+  return prepareBackendWorkspace(source, "coverage").withExec([
+    "sbt",
+    "-batch",
+    "-Dsbt.color=false",
+    "-Dsbt.supershell=false",
+    ";clean;scalafmtCheckAll;coverage;testFull;coverageReport;scalafixAll --check",
+  ]);
 }
 
 export function stageBackend(source: Dagger.Directory): Dagger.Directory {

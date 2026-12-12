@@ -32,7 +32,7 @@ flowchart LR
   Snapshot -->|Save within budget| Actions
 ```
 
-Verification reruns tests for current-run coverage and regenerates the contract for comparison. Release compilation does not reuse coverage or contract targets.
+Backend verification cleans restored build output before compiling so deleted resources cannot remain on the test classpath. Verification reruns tests for current-run coverage and regenerates the contract for comparison. Release compilation does not reuse coverage or contract targets.
 
 Oversized snapshots are not saved. Snapshots share GitHub's [repository cache allowance and eviction policy](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy).
 

@@ -10,7 +10,7 @@ import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, PlantAttentionReader, PlantAttentionMonitorMetricsApi}
+import gardening.ports.{DormancyStore, PlantAttentionMonitorMetricsApi, PlantAttentionReader}
 import gardening.capabilities.TestImplicits
 import io.github.iltotore.iron.autoRefine
 
@@ -296,12 +296,9 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       def listPeriods(plant: PlantId): ListDormancyPeriodsResult                    = fail("dormancy must not be read after the plant list fails")
       def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult = fail("unexpected write")
       def updatePeriods(plant: PlantId, updates: NonEmptyList[DormancyPeriod]): WriteDormancyResult = fail("unexpected write")
-    val metrics = new PlantAttentionMonitorMetricsApi:
-      def setWateringUrgencyRatio(plant: PlantId, ratio: Double): Unit      = ()
-      def setWateringCadence(plant: PlantId, cadence: FiniteDuration): Unit = ()
     val settings = PlantAttentionMonitor.Settings(minSampleCount = 5, historySize = 20, overdueGracePeriod = 24.hours)
 
-    val result = PlantAttentionMonitor.make(settings)(using store, dormancy, () => referenceTime)(using log, metrics)
+    val result = PlantAttentionMonitor.make(settings)(using store, dormancy, () => referenceTime)
 
     assertEquals(result, StartAttentionResult.StartFailed(failure))
 
@@ -365,6 +362,10 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
   private val historySize: WateringSampleSize        = 20
   private val overdueGracePeriod: FiniteDuration     = 24.hours
 
+  private given PlantAttentionMonitorMetricsApi with
+    def setWateringUrgencyRatio(plant: PlantId, ratio: Double): Unit      = ()
+    def setWateringCadence(plant: PlantId, cadence: FiniteDuration): Unit = ()
+
   private def buildPlantAttentionMonitor(
       refs: Refs = Refs(),
       now: () => Instant = () => referenceTime,
@@ -391,13 +392,10 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
       def listPeriods(plant: PlantId): ListDormancyPeriodsResult = periods.get(plant).fold(dormancyResult)(ListDormancyPeriodsResult.Read.apply)
       def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult                 = fail("unexpected write")
       def updatePeriods(plant: PlantId, updates: NonEmptyList[DormancyPeriod]): WriteDormancyResult = fail("unexpected write")
-    val metrics = new PlantAttentionMonitorMetricsApi:
-      def setWateringUrgencyRatio(plant: PlantId, ratio: Double): Unit      = ()
-      def setWateringCadence(plant: PlantId, cadence: FiniteDuration): Unit = ()
-    PlantAttentionMonitor.make(PlantAttentionMonitor.Settings(minSampleCount, historySize, overdueGracePeriod))(using store, dormancy, () => now())(
-      using
-      log,
-      metrics
+    PlantAttentionMonitor.make(PlantAttentionMonitor.Settings(minSampleCount, historySize, overdueGracePeriod))(using
+      store,
+      dormancy,
+      () => now()
     ) match
       case StartAttentionResult.Started(monitor)    => monitor
       case StartAttentionResult.StartFailed(reason) => fail(s"expected attention monitor to start: $reason")

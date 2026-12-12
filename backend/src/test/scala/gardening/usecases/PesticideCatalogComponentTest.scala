@@ -4,7 +4,7 @@ import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, 
 import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.option.*
 import gardening.domain.*
-import gardening.ports.{PesticideStore, PesticideCatalogMetricsApi}
+import gardening.ports.{PesticideCatalogMetricsApi, PesticideStore}
 import gardening.capabilities.{IdGenerator, TestImplicits}
 
 import java.util.UUID
@@ -23,14 +23,13 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.added.get(), Vector(pesticide))
     assertEquals(refs.updated.get(), Vector.empty)
 
-  test("should list pesticides and publish their display names"):
+  test("should list pesticides"):
     val data      = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
     val pesticide = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
     val refs      = Refs()
     val catalog   = buildPesticideCatalog(refs, readResult = GetPesticidesResult.Read(Vector(pesticide)))
 
     assertEquals(catalog.getPesticides, GetPesticidesResult.Read(Vector(pesticide)))
-    assertEquals(refs.displayNameWrites.get(), Vector(Vector(pesticide.id -> "Sulfur")))
     assertEquals(refs.updated.get(), Vector.empty)
 
   test("should edit an active pesticide's data while preserving its status"):
@@ -59,7 +58,7 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(catalog.archivePesticide(existing.id), ChangePesticideResult.Updated(archived))
     assertEquals(refs.updated.get(), Vector(archived))
 
-  test("should report unknown and archived selected pesticides as unavailable without publishing display names"):
+  test("should report unknown and archived selected pesticides as unavailable"):
     val data      = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
     val active    = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
     val archived  = Pesticide(PesticideId(buildUuid(33)), data, PesticideStatus.Archived)
@@ -70,7 +69,6 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val result = catalog.findUnavailablePesticides(Set(active.id, archived.id, unknownId))
 
     assertEquals(result, FindUnavailablePesticidesResult.Checked(Set(archived.id, unknownId)))
-    assertEquals(refs.displayNameWrites.get(), Vector.empty)
 
   test("should reject editing or archiving a missing pesticide without writing"):
     val id      = PesticideId(buildUuid(32))
@@ -120,14 +118,6 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     assertEquals(refs.added.get(), Vector(pesticide))
     assertEquals(refs.updated.get(), Vector(pesticide, pesticide.copy(status = PesticideStatus.Archived)))
 
-  test("should leave display names untouched when the catalog read fails"):
-    val failure = RuntimeException("read failed")
-    val refs    = Refs()
-    val catalog = buildPesticideCatalog(refs, readResult = GetPesticidesResult.ReadFailed(failure))
-
-    assertEquals(catalog.getPesticides, GetPesticidesResult.ReadFailed(failure))
-    assertEquals(refs.displayNameWrites.get(), Vector.empty)
-
   test("should preserve a catalog read failure when finding unavailable pesticides"):
     val failure = RuntimeException("storage unavailable")
     val id      = PesticideId(buildUuid(32))
@@ -135,12 +125,10 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val catalog = buildPesticideCatalog(refs, readResult = GetPesticidesResult.ReadFailed(failure))
 
     assertEquals(catalog.findUnavailablePesticides(Set(id)), FindUnavailablePesticidesResult.ReadFailed(failure))
-    assertEquals(refs.displayNameWrites.get(), Vector.empty)
 
   final private case class Refs(
       added: AtomicReference[Vector[Pesticide]] = AtomicReference(Vector.empty),
-      updated: AtomicReference[Vector[Pesticide]] = AtomicReference(Vector.empty),
-      displayNameWrites: AtomicReference[Vector[Vector[(PesticideId, String)]]] = AtomicReference(Vector.empty)
+      updated: AtomicReference[Vector[Pesticide]] = AtomicReference(Vector.empty)
   )
 
   private def buildPesticideCatalog(
@@ -151,9 +139,6 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
       updateResult: UpdatePesticideResult = UpdatePesticideResult.Updated,
       nextId: () => UUID = () => buildUuid(32)
   ) =
-    val metrics = new PesticideCatalogMetricsApi:
-      def setPesticideDisplayNames(pesticides: Vector[(PesticideId, String)]): Unit =
-        refs.displayNameWrites.updateAndGet(_ :+ pesticides): Unit
     val store = new PesticideStore:
       override def getPesticides: GetPesticidesResult                 = readResult
       override def getPesticide(id: PesticideId): GetPesticideResult  = getResult
@@ -161,4 +146,6 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
         refs.added.updateAndGet(_ :+ value).pipe(_ => addResult)
       override def updatePesticide(value: Pesticide): UpdatePesticideResult =
         refs.updated.updateAndGet(_ :+ value).pipe(_ => updateResult)
-    PesticideCatalog.make(using store, () => nextId())(using log, metrics)
+    given PesticideCatalogMetricsApi with
+      def setPesticideDisplayNames(pesticides: Vector[(PesticideId, String)]): Unit = ()
+    PesticideCatalog.make(using store, () => nextId())

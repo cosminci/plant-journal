@@ -14,8 +14,6 @@
 
 ## Update and recover
 
-If an update rewrites V1, follow the [schema consolidation runbook](../specs/operational.md#schema-consolidation) before installing it.
-
 After an update, check the service from the LAN and tailnet. Confirm that existing journal entries remain available.
 
 If you must roll back, check [storage compatibility](../specs/contracts.md#stored-data). Stop the container in Unraid. Restore a backup compatible with the selected image, then apply that image tag in the saved template. An older backup omits entries recorded after it.

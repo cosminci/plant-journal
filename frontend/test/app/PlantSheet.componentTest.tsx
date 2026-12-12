@@ -1,668 +1,564 @@
-import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
+import * as Testing from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
-import { PlantSheet } from "../../src/app/PlantSheet";
+import type { Accessor } from "solid-js";
+import { describe, expect, it } from "vitest";
+import { PlantSheet, type PlantTarget } from "../../src/app/PlantSheet";
 import * as Journal from "../../src/domain/Journal";
+
+describe("PlantSheet", () => {
+  it("should submit trimmed details for a new plant", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, { components: () => [perlite] });
+    const dialog = Testing.screen.getByRole("dialog", { name: "Plant editor" });
+    const focusOnOpen = document.activeElement;
+    await user.type(Testing.screen.getByRole("textbox", { name: "Species" }), " Aloe vera ");
+    await user.type(
+      Testing.screen.getByRole("textbox", { name: "Nickname (optional)" }),
+      " Spike ",
+    );
+    await user.type(Testing.screen.getByRole("textbox", { name: "Location" }), " Office ");
+
+    await user.click(Testing.screen.getByRole("button", { name: "Save plant" }));
+
+    expect(focusOnOpen).toBe(dialog);
+    expect(Testing.within(dialog).getByRole("heading", { name: "Add plant" })).toBeInTheDocument();
+    expect(Testing.screen.queryByRole("button", { name: "Move to cemetery" })).toBeNull();
+    expect(Testing.screen.queryByRole("button", { name: "Dormancy" })).toBeNull();
+    expect(calls.recorded).toEqual([
+      [
+        "submit",
+        {
+          species: Journal.parseSpecies("Aloe vera"),
+          maybeNickname: Journal.parseNickname("Spike"),
+          location: Journal.parseLocation("Office"),
+          substrate: perliteOnly,
+        },
+      ],
+    ]);
+  });
+
+  it("should prefill an edited plant and submit its revised details", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, {
+      target: { kind: "edit", plant: fern(perliteOnly) },
+      components: () => [perlite],
+    });
+    const prefilled = [
+      Testing.screen.getByRole("textbox", { name: "Species" }),
+      Testing.screen.getByRole("textbox", { name: "Nickname (optional)" }),
+      Testing.screen.getByRole("textbox", { name: "Location" }),
+      Testing.screen.getByRole("spinbutton", { name: "Component 1 share" }),
+    ].map((field) => (field as HTMLInputElement).value);
+    await user.clear(Testing.screen.getByRole("textbox", { name: "Nickname (optional)" }));
+    await user.clear(Testing.screen.getByRole("textbox", { name: "Location" }));
+    await user.type(Testing.screen.getByRole("textbox", { name: "Location" }), "Living room");
+
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
+
+    expect(prefilled).toEqual(["Ficus lyrata", "Fern", "Balcony", "100"]);
+    expect(Testing.screen.getByRole("heading", { name: "Edit plant" })).toBeInTheDocument();
+    expect(calls.recorded).toEqual([
+      [
+        "submit",
+        {
+          species: Journal.parseSpecies("Ficus lyrata"),
+          maybeNickname: null,
+          location: Journal.parseLocation("Living room"),
+          substrate: perliteOnly,
+        },
+      ],
+    ]);
+  });
+
+  it.each([
+    {
+      species: " ",
+      location: "Office",
+      share: "100",
+      message: "Enter a species.",
+      descriptions: ["Enter a species.", ""],
+    },
+    {
+      species: "Aloe",
+      location: " ",
+      share: "100",
+      message: "Enter a location.",
+      descriptions: ["", "Enter a location."],
+    },
+    {
+      species: "Aloe",
+      location: "Office",
+      share: "101",
+      message: "Each substrate share must be a whole number from 1 to 100%.",
+      descriptions: ["", ""],
+    },
+  ])("should refuse to submit and explain: $message", async (row) => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, { components: () => [perlite] });
+    const species = Testing.screen.getByRole("textbox", { name: "Species" });
+    const location = Testing.screen.getByRole("textbox", { name: "Location" });
+    await user.type(species, row.species);
+    await user.type(location, row.location);
+    const share = Testing.screen.getByRole("spinbutton", { name: "Component 1 share" });
+    await user.clear(share);
+    await user.type(share, row.share);
+
+    await user.click(Testing.screen.getByRole("button", { name: "Save plant" }));
+
+    expect(Testing.screen.getByRole("alert")).toHaveTextContent(row.message);
+    expect(species).toHaveAccessibleDescription(row.descriptions[0]);
+    expect(location).toHaveAccessibleDescription(row.descriptions[1]);
+    expect(calls.recorded).toEqual([]);
+  });
+
+  it("should block saving and closing while a save is pending", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, {
+      target: { kind: "edit", plant: fern(perliteOnly) },
+      components: () => [perlite],
+      submit: () => new Promise<never>(() => undefined),
+      archive: true,
+      dormancy: [],
+    });
+    await user.click(Testing.screen.getByRole("button", { name: "Save" }));
+
+    await user.keyboard("{Escape}");
+
+    const disabled = ["Saving…", "Collapse plant editor", "Move to cemetery", "Dormancy"].map(
+      (name) => Testing.screen.getByRole("button", { name }).hasAttribute("disabled"),
+    );
+    expect(disabled).toEqual([true, true, true, true]);
+    expect(Testing.screen.getByRole("dialog", { name: "Plant editor" })).toBeInTheDocument();
+    expect(calls.recorded).toEqual([["submit", expect.anything()]]);
+  });
+
+  it("should show the caller's save error", () => {
+    buildPlantSheet({ recorded: [] }, { saveError: "The plant could not be saved." });
+
+    expect(Testing.screen.getByRole("alert")).toHaveTextContent("The plant could not be saved.");
+  });
+
+  it.each([
+    { target: { kind: "add" } as const, completed: false, opener: "Add plant" },
+    { target: { kind: "add" } as const, completed: true, opener: "Garden" },
+    {
+      target: { kind: "edit", plant: fern(perliteOnly) } as const,
+      completed: false,
+      opener: "Edit Fern",
+    },
+  ])(
+    "should ask the caller to close on Escape and return focus to $opener",
+    async ({ target, completed, opener }) => {
+      const user = userEvent.setup();
+      const calls: SheetCalls = { recorded: [] };
+      buildPlantSheet(calls, { target, completed, components: () => [perlite] });
+
+      await user.keyboard("{Escape}");
+
+      await Testing.waitFor(() => {
+        expect(Testing.screen.queryByRole("dialog", { name: "Plant editor" })).toBeNull();
+      });
+      expect(Testing.screen.getByRole("button", { name: opener })).toHaveFocus();
+      expect(calls.recorded).toEqual([["cancel"]]);
+    },
+  );
+
+  it("should ask the caller to close from the collapse control", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, {});
+
+    await user.click(Testing.screen.getByRole("button", { name: "Collapse plant editor" }));
+
+    await Testing.waitFor(() => {
+      expect(calls.recorded).toEqual([["cancel"]]);
+    });
+  });
+
+  const pumice: Journal.SubstrateComponent = {
+    id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000005"),
+    data: { name: Journal.parseSubstrateComponentName("Pumice"), maybeInfo: null },
+    status: "active",
+  };
+
+  it.each([
+    { catalog: [], substrate: [pumice.id] },
+    { catalog: [perlite], substrate: [perlite.id] },
+  ])(
+    "should define a component and keep the mix as $substrate when the catalog held $catalog.length",
+    async ({ catalog, substrate }) => {
+      const user = userEvent.setup();
+      const calls: SheetCalls = { recorded: [] };
+      const [components, setComponents] =
+        createSignal<readonly Journal.SubstrateComponent[]>(catalog);
+      buildPlantSheet(calls, {
+        components,
+        saved: () => {
+          setComponents([...catalog, pumice]);
+          return Promise.resolve({ kind: "added", entry: pumice });
+        },
+      });
+      await user.click(Testing.screen.getByRole("button", { name: "Define new component" }));
+      const editor = Testing.screen.getByRole("dialog", { name: "Substrate component editor" });
+      await user.type(Testing.within(editor).getByRole("textbox", { name: "Name" }), "Pumice");
+
+      await user.click(Testing.within(editor).getByRole("button", { name: "Save" }));
+
+      await Testing.waitFor(() => {
+        expect(editor).not.toBeInTheDocument();
+      });
+      const parts = Testing.screen
+        .getAllByRole<HTMLSelectElement>("combobox", { name: /^Component \d$/ })
+        .map((part) => part.value);
+      expect(parts).toEqual(substrate);
+      expect(calls.recorded).toEqual([
+        ["addComponent", { name: pumice.data.name, maybeInfo: null }],
+      ]);
+    },
+  );
+
+  it("should save an edited component and return to the plant editor", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, {
+      components: () => [perlite],
+      saved: () => Promise.resolve({ kind: "edited", entry: perlite }),
+    });
+    await user.click(Testing.screen.getByRole("button", { name: "Edit Perlite" }));
+    const editor = Testing.screen.getByRole("dialog", { name: "Substrate component editor" });
+
+    await user.click(Testing.within(editor).getByRole("button", { name: "Save" }));
+
+    await Testing.waitFor(() => {
+      expect(editor).not.toBeInTheDocument();
+    });
+    expect(calls.recorded).toEqual([["editComponent", perlite.id, perlite.data]]);
+  });
+
+  it("should close the component editor once its component is archived", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, {
+      components: () => [perlite],
+      archiveComponent: () =>
+        Promise.resolve({ kind: "archived", entry: { ...perlite, status: "archived" } }),
+    });
+    const plantEditor = Testing.screen.getByRole("dialog", { name: "Plant editor" });
+    await user.click(Testing.screen.getByRole("button", { name: "Edit Perlite" }));
+    await user.click(Testing.screen.getByRole("button", { name: "Archive" }));
+
+    await user.click(Testing.screen.getByRole("button", { name: "Archive permanently" }));
+
+    await Testing.waitFor(() => {
+      expect(
+        Testing.screen.queryByRole("dialog", { name: "Substrate component editor" }),
+      ).toBeNull();
+    });
+    expect(Testing.screen.queryByRole("alertdialog")).toBeNull();
+    expect(plantEditor).toHaveAttribute("aria-modal", "true");
+    expect(calls.recorded).toEqual([["archiveComponent", perlite.id]]);
+  });
+
+  it.each([
+    {
+      archiveComponent: () => Promise.resolve({ kind: "alreadyArchived" as const }),
+      message: "This substrate component was already archived.",
+    },
+    {
+      archiveComponent: () =>
+        Promise.resolve({ kind: "archiveFailed" as const, reason: new Error("private details") }),
+      message: "The substrate component could not be archived.",
+    },
+    {
+      archiveComponent: () => Promise.reject(new Error("private details")),
+      message: "The substrate component could not be archived.",
+    },
+  ])(
+    "should explain a failed archive without its reason: $message",
+    async ({ archiveComponent, message }) => {
+      const user = userEvent.setup();
+      buildPlantSheet({ recorded: [] }, { components: () => [perlite], archiveComponent });
+      await user.click(Testing.screen.getByRole("button", { name: "Edit Perlite" }));
+      await user.click(Testing.screen.getByRole("button", { name: "Archive" }));
+
+      await user.click(Testing.screen.getByRole("button", { name: "Archive permanently" }));
+
+      expect(await Testing.screen.findByRole("alert")).toHaveTextContent(message);
+      expect(Testing.screen.queryByText("private details")).toBeNull();
+      expect(
+        Testing.screen.getByRole("dialog", { name: "Substrate component editor" }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("should dismiss one layer per Escape: archive confirmation, component editor, then the plant editor", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, { components: () => [perlite] });
+    const plantEditor = Testing.screen.getByRole("dialog", { name: "Plant editor" });
+    const opener = Testing.screen.getByRole("button", { name: "Edit Perlite" });
+    await user.click(opener);
+    const editor = Testing.screen.getByRole("dialog", { name: "Substrate component editor" });
+    const coveredModality = [plantEditor.getAttribute("aria-modal"), plantEditor.inert];
+    await user.click(Testing.within(editor).getByRole("button", { name: "Archive" }));
+
+    await user.keyboard("{Escape}");
+    const confirmationAfterFirstEscape = Testing.screen.queryByRole("alertdialog");
+    const editorAfterFirstEscape = Testing.screen.queryByRole("dialog", {
+      name: "Substrate component editor",
+    });
+    await user.keyboard("{Escape}");
+    await Testing.waitFor(() => {
+      expect(opener).toHaveFocus();
+    });
+    const callsAfterSecondEscape = [...calls.recorded];
+    await user.keyboard("{Escape}");
+
+    expect(coveredModality).toEqual([null, true]);
+    expect(confirmationAfterFirstEscape).toBeNull();
+    expect(editorAfterFirstEscape).toBe(editor);
+    expect(editor).not.toBeInTheDocument();
+    expect(callsAfterSecondEscape).toEqual([]);
+    await Testing.waitFor(() => {
+      expect(calls.recorded).toEqual([["cancel"]]);
+    });
+  });
+
+  const barkMix: Journal.SubstrateMix = {
+    id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000011"),
+    name: Journal.parseSubstrateMixName("Bark mix"),
+    maybeNotes: null,
+    substrate: Journal.makeSubstrate([
+      { component: pumice.id, share: Journal.parsePercentage(100) },
+    ]),
+  };
+
+  it("should save the current substrate as a named mix", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, {
+      components: () => [perlite],
+      addMix: () => Promise.resolve({ kind: "added", entry: barkMix }),
+    });
+    await user.click(Testing.screen.getByRole("button", { name: "Save mix" }));
+    const sheet = Testing.screen.getByRole("dialog", { name: "Save substrate mix" });
+    await user.type(Testing.within(sheet).getByRole("textbox", { name: "Name" }), "Perlite mix");
+
+    await user.click(Testing.within(sheet).getByRole("button", { name: "Save" }));
+
+    await Testing.waitFor(() => {
+      expect(sheet).not.toBeInTheDocument();
+    });
+    expect(calls.recorded).toEqual([
+      ["addMix", Journal.parseSubstrateMixName("Perlite mix"), null, perliteOnly],
+    ]);
+  });
+
+  it("should load a saved mix in place of the current substrate and pass on delete requests", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, { components: () => [perlite, pumice], mixes: [barkMix] });
+    await user.click(Testing.screen.getByRole("button", { name: "Load saved mix" }));
+    const loader = Testing.screen.getByRole("dialog", { name: "Load substrate mix" });
+    await user.click(Testing.within(loader).getByRole("button", { name: "Delete Bark mix" }));
+
+    await user.click(Testing.within(loader).getByRole("button", { name: "Load" }));
+
+    await Testing.waitFor(() => {
+      expect(loader).not.toBeInTheDocument();
+    });
+    expect(Testing.screen.getByRole("combobox", { name: "Component 1" })).toHaveValue(pumice.id);
+    expect(calls.recorded).toEqual([["requestDeleteMix", barkMix]]);
+  });
+
+  it("should return to the plant editor unchanged when the mix loader is collapsed", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, { components: () => [perlite, pumice], mixes: [barkMix] });
+    const opener = Testing.screen.getByRole("button", { name: "Load saved mix" });
+    await user.click(opener);
+    const loader = Testing.screen.getByRole("dialog", { name: "Load substrate mix" });
+
+    await user.click(
+      Testing.within(loader).getByRole("button", { name: "Collapse load mix editor" }),
+    );
+
+    await Testing.waitFor(() => {
+      expect(opener).toHaveFocus();
+    });
+    expect(loader).not.toBeInTheDocument();
+    expect(Testing.screen.getByRole("combobox", { name: "Component 1" })).toHaveValue(perlite.id);
+    expect(calls.recorded).toEqual([]);
+  });
+
+  it("should ask the caller to move the plant to the cemetery", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    buildPlantSheet(calls, { target: { kind: "edit", plant: fern(perliteOnly) }, archive: true });
+
+    await user.click(Testing.screen.getByRole("button", { name: "Move to cemetery" }));
+
+    expect(calls.recorded).toEqual([["archive"]]);
+  });
+
+  it.each([
+    { confirming: "archiveConfirming" as const, inert: true, modal: null },
+    { confirming: "deleteMixConfirming" as const, inert: false, modal: "true" },
+  ])(
+    "should keep the plant editor open on Escape while the caller's $confirming shows",
+    async ({ confirming, inert, modal }) => {
+      const user = userEvent.setup();
+      const calls: SheetCalls = { recorded: [] };
+      buildPlantSheet(calls, { [confirming]: true });
+      const plantEditor = Testing.screen.getByRole("dialog", { name: "Plant editor" });
+
+      await user.keyboard("{Escape}");
+
+      expect(Testing.screen.getByRole("dialog", { name: "Plant editor" })).toBe(plantEditor);
+      expect([plantEditor.inert, plantEditor.getAttribute("aria-modal")]).toEqual([inert, modal]);
+      expect(calls.recorded).toEqual([]);
+    },
+  );
+
+  it("should save dormancy from its sheet, hold the plant editor open meanwhile, then return to it", async () => {
+    const user = userEvent.setup();
+    const calls: SheetCalls = { recorded: [] };
+    let finishSave!: (result: Journal.EditDormancyResult) => void;
+    const save = new Promise<Journal.EditDormancyResult>((resolve) => {
+      finishSave = resolve;
+    });
+    buildPlantSheet(calls, {
+      target: { kind: "edit", plant: fern(perliteOnly) },
+      dormancy: [],
+      saveDormancy: () => save,
+    });
+    const opener = Testing.screen.getByRole("button", { name: "Dormancy" });
+    await user.click(opener);
+    const sheet = Testing.screen.getByRole("dialog", { name: "Dormancy" });
+    await user.click(Testing.within(sheet).getByRole("button", { name: "Start dormancy" }));
+    const confirmation = Testing.screen.getByRole("alertdialog", { name: "Start dormancy" });
+    await user.click(Testing.within(confirmation).getByRole("button", { name: "Start dormancy" }));
+    await user.keyboard("{Escape}");
+    const sheetWhileSaving = Testing.screen.queryByRole("dialog", { name: "Dormancy" });
+
+    finishSave({ kind: "edited", periods: [] });
+    await save;
+    await Testing.waitFor(() => {
+      expect(Testing.screen.queryByRole("alertdialog")).toBeNull();
+    });
+    await user.click(
+      Testing.within(sheet).getByRole("button", { name: "Collapse dormancy editor" }),
+    );
+
+    await Testing.waitFor(() => {
+      expect(sheet).not.toBeInTheDocument();
+    });
+    expect(sheetWhileSaving).toBe(sheet);
+    expect(opener).toHaveFocus();
+    expect(Testing.screen.getByRole("dialog", { name: "Plant editor" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
+    expect(calls.recorded).toEqual([["saveDormancy", { kind: "start" }]]);
+  });
+});
 
 const perlite: Journal.SubstrateComponent = {
   id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
   data: { name: Journal.parseSubstrateComponentName("Perlite"), maybeInfo: null },
   status: "active",
 };
+const perliteOnly = Journal.makeSubstrate([
+  { component: perlite.id, share: Journal.parsePercentage(100) },
+]);
 
-const noOpArchiveComponent = () =>
-  Promise.resolve({ kind: "archiveFailed" as const, reason: new Error("offline") });
-
-describe("PlantSheet", () => {
-  it("should validate details and substrate before submitting a new plant", async () => {
-    const user = userEvent.setup();
-    const onSubmit = vi
-      .fn<(_details: Journal.NewPlantDetails) => Promise<void>>()
-      .mockResolvedValue(undefined);
-    const { unmount } = render(() => (
-      <PlantSheet
-        target={{ kind: "add" }}
-        components={[perlite]}
-        saveError={undefined}
-        completed={false}
-        onSubmit={onSubmit}
-        onAddComponent={() => Promise.resolve({ kind: "addFailed", reason: new Error("offline") })}
-        onEditComponent={() =>
-          Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-        }
-        onArchiveComponent={noOpArchiveComponent}
-        substrateMixes={[]}
-        onAddSubstrateMix={() =>
-          Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-        }
-        onRequestDeleteSubstrateMix={() => undefined}
-        onCancel={() => undefined}
-      />
-    ));
-    const dialog = screen.getByRole("dialog", { name: "Plant editor" });
-    expect(dialog).toHaveFocus();
-    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Enter a species.");
-    expect(within(dialog).getByRole("textbox", { name: "Species" })).toHaveAccessibleDescription(
-      "Enter a species.",
-    );
-    await user.clear(within(dialog).getByRole("textbox", { name: "Species" }));
-    await user.type(within(dialog).getByRole("textbox", { name: "Species" }), " Aloe vera ");
-    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Enter a location.");
-    await user.clear(within(dialog).getByRole("textbox", { name: "Location" }));
-    await user.type(within(dialog).getByRole("textbox", { name: "Location" }), " Office ");
-    await user.clear(within(dialog).getByRole("textbox", { name: "Nickname (optional)" }));
-    await user.type(
-      within(dialog).getByRole("textbox", { name: "Nickname (optional)" }),
-      " Spike ",
-    );
-    await user.clear(within(dialog).getByRole("spinbutton", { name: "Component 1 share" }));
-    await user.type(within(dialog).getByRole("spinbutton", { name: "Component 1 share" }), "101");
-    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent(
-      "Each substrate share must be a whole number from 1 to 100%.",
-    );
-    expect(onSubmit).not.toHaveBeenCalled();
-    await user.clear(within(dialog).getByRole("spinbutton", { name: "Component 1 share" }));
-    await user.type(within(dialog).getByRole("spinbutton", { name: "Component 1 share" }), "100");
-    await user.click(within(dialog).getByRole("button", { name: "Save plant" }));
-
-    const expectedDetails: Journal.NewPlantDetails = {
-      species: Journal.parseSpecies("Aloe vera"),
-      maybeNickname: Journal.parseNickname("Spike"),
-      location: Journal.parseLocation("Office"),
-      substrate: Journal.makeSubstrate([
-        { component: perlite.id, share: Journal.parsePercentage(100) },
-      ]),
-    };
-    expect(onSubmit).toHaveBeenCalledWith(expectedDetails);
-    unmount();
-  });
-
-  it("should let a plant with no catalog entries define its first substrate component", async () => {
-    const user = userEvent.setup();
-    const [components, setComponents] = createSignal<readonly Journal.SubstrateComponent[]>([]);
-    const onAddComponent = vi.fn<
-      (
-        _data: Journal.SubstrateComponentData,
-      ) => Promise<Journal.CatalogAddResult<Journal.SubstrateComponent>>
-    >(() => {
-      setComponents([perlite]);
-      return Promise.resolve({ kind: "added", entry: perlite });
-    });
-    render(() => (
-      <PlantSheet
-        target={{ kind: "add" }}
-        components={components()}
-        saveError={undefined}
-        completed={false}
-        onSubmit={() => Promise.resolve()}
-        onAddComponent={onAddComponent}
-        onEditComponent={() =>
-          Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-        }
-        onArchiveComponent={noOpArchiveComponent}
-        substrateMixes={[]}
-        onAddSubstrateMix={() =>
-          Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-        }
-        onRequestDeleteSubstrateMix={() => undefined}
-        onCancel={() => undefined}
-      />
-    ));
-    await user.clear(screen.getByRole("textbox", { name: "Species" }));
-    await user.type(screen.getByRole("textbox", { name: "Species" }), "Aloe");
-    await user.clear(screen.getByRole("textbox", { name: "Location" }));
-    await user.type(screen.getByRole("textbox", { name: "Location" }), "Office");
-    await user.click(screen.getByRole("button", { name: "Save plant" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Add at least one substrate component.");
-    await user.click(screen.getByRole("button", { name: "Define new component" }));
-    await user.keyboard("{Escape}");
-    await vi.waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Substrate component editor" })).toBeNull();
-    });
-    await user.click(screen.getByRole("button", { name: "Define new component" }));
-    const reopenedEditor = screen.getByRole("dialog", { name: "Substrate component editor" });
-    await user.tab();
-    expect(
-      within(reopenedEditor).getByRole("heading", { name: "Add substrate component" }),
-    ).toBeInTheDocument();
-    await user.clear(within(reopenedEditor).getByRole("textbox", { name: "Name" }));
-    await user.type(within(reopenedEditor).getByRole("textbox", { name: "Name" }), "Perlite");
-    await user.click(within(reopenedEditor).getByRole("button", { name: "Save" }));
-
-    await vi.waitFor(() => {
-      expect(onAddComponent).toHaveBeenCalledOnce();
-    });
-    expect(screen.getByRole("combobox", { name: "Component 1" })).toHaveValue(perlite.id);
-  });
-
-  it("should reject components removed from the catalog and let users edit the mix", async () => {
-    const user = userEvent.setup();
-    const [components, setComponents] = createSignal<readonly Journal.SubstrateComponent[]>([
-      perlite,
-    ]);
-    const onEditComponent = vi.fn(() =>
-      Promise.resolve({ kind: "edited" as const, entry: perlite }),
-    );
-    render(() => (
-      <PlantSheet
-        target={{ kind: "add" }}
-        components={components()}
-        saveError={undefined}
-        completed={false}
-        onSubmit={() => Promise.resolve()}
-        onAddComponent={() => Promise.resolve({ kind: "addFailed", reason: new Error("offline") })}
-        onEditComponent={onEditComponent}
-        onArchiveComponent={noOpArchiveComponent}
-        substrateMixes={[]}
-        onAddSubstrateMix={() =>
-          Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-        }
-        onRequestDeleteSubstrateMix={() => undefined}
-        onCancel={() => undefined}
-      />
-    ));
-    await user.click(screen.getByRole("button", { name: "Edit Perlite" }));
-    const editor = screen.getByRole("dialog", { name: "Substrate component editor" });
-    await user.click(within(editor).getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => {
-      expect(onEditComponent).toHaveBeenCalledOnce();
-      expect(screen.queryByRole("dialog", { name: "Substrate component editor" })).toBeNull();
-    });
-
-    setComponents([]);
-    await user.clear(screen.getByRole("textbox", { name: "Species" }));
-    await user.type(screen.getByRole("textbox", { name: "Species" }), "Aloe");
-    await user.clear(screen.getByRole("textbox", { name: "Location" }));
-    await user.type(screen.getByRole("textbox", { name: "Location" }), "Office");
-    await user.click(screen.getByRole("button", { name: "Save plant" }));
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Choose known substrate components.");
-
-    setComponents([{ ...perlite, status: "archived" }]);
-    await user.click(screen.getByRole("button", { name: "Save plant" }));
-
-    expect(screen.getByRole("alert")).toHaveTextContent("Choose active substrate components.");
-  });
-
-  it("should archive a component from within its editor and close the editor", async () => {
-    const user = userEvent.setup();
-    const onArchiveComponent = vi.fn().mockResolvedValueOnce({
-      kind: "archived" as const,
-      entry: { ...perlite, status: "archived" as const },
-    });
-    render(() => (
-      <PlantSheet
-        target={{ kind: "add" }}
-        components={[perlite]}
-        saveError={undefined}
-        completed={false}
-        onSubmit={() => Promise.resolve()}
-        onAddComponent={() => Promise.resolve({ kind: "addFailed", reason: new Error("offline") })}
-        onEditComponent={() =>
-          Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-        }
-        onArchiveComponent={onArchiveComponent}
-        substrateMixes={[]}
-        onAddSubstrateMix={() =>
-          Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-        }
-        onRequestDeleteSubstrateMix={() => undefined}
-        onCancel={() => undefined}
-      />
-    ));
-
-    const opener = screen.getByRole("button", { name: "Edit Perlite" });
-    opener.focus();
-    await user.click(opener);
-    const editor = screen.getByRole("dialog", { name: "Substrate component editor" });
-    const fields = within(editor);
-    const firstFocusable = fields.getByRole("button", { name: /collapse/i });
-    const lastFocusable = fields.getByRole("button", { name: "Save" });
-    firstFocusable.focus();
-    await user.tab();
-    expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(firstFocusable).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(lastFocusable).toHaveFocus();
-    await user.tab();
-    expect(firstFocusable).toHaveFocus();
-
-    const archive = fields.getByRole("button", { name: "Archive" });
-    await user.click(archive);
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(editor).toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    await waitFor(() => {
-      expect(editor).not.toBeInTheDocument();
-    });
-    expect(opener).toHaveFocus();
-
-    await user.click(opener);
-    await user.click(screen.getByRole("button", { name: "Archive" }));
-    const warning = screen.getByRole("alertdialog");
-    await user.click(within(warning).getByRole("button", { name: "Archive permanently" }));
-
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Substrate component editor" })).toBeNull();
-    });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(onArchiveComponent).toHaveBeenCalledWith(perlite.id);
-  });
-
-  it("should distinguish missing, already-archived, and failed archive outcomes without writing", async () => {
-    const user = userEvent.setup();
-    const renderWithArchiveResult = async (onArchiveComponent: () => Promise<unknown>) => {
-      render(() => (
-        <PlantSheet
-          target={{ kind: "add" }}
-          components={[perlite]}
-          saveError={undefined}
-          completed={false}
-          onSubmit={() => Promise.resolve()}
-          onAddComponent={() =>
-            Promise.resolve({ kind: "addFailed", reason: new Error("offline") })
-          }
-          onEditComponent={() =>
-            Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-          }
-          onArchiveComponent={onArchiveComponent as never}
-          substrateMixes={[]}
-          onAddSubstrateMix={() =>
-            Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-          }
-          onRequestDeleteSubstrateMix={() => undefined}
-          onCancel={() => undefined}
-        />
-      ));
-      await user.click(screen.getByRole("button", { name: "Edit Perlite" }));
-      await user.click(screen.getByRole("button", { name: "Archive" }));
-      const warning = screen.getByRole("alertdialog");
-      await user.click(within(warning).getByRole("button", { name: "Archive permanently" }));
-    };
-
-    await renderWithArchiveResult(() => Promise.resolve({ kind: "componentMissing" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This substrate component no longer exists.",
-    );
-    cleanup();
-
-    await renderWithArchiveResult(() => Promise.resolve({ kind: "alreadyArchived" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This substrate component was already archived.",
-    );
-    cleanup();
-
-    await renderWithArchiveResult(() =>
-      Promise.resolve({ kind: "archiveFailed", reason: new Error("private") }),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The substrate component could not be archived.",
-    );
-    expect(screen.queryByText("private")).not.toBeInTheDocument();
-    cleanup();
-
-    await renderWithArchiveResult(() => Promise.reject(new Error("private")));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The substrate component could not be archived.",
-    );
-    expect(screen.queryByText("private")).not.toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "Substrate component editor" })).toBeInTheDocument();
-  });
-
-  it("should cancel archiving a component and restore focus without writing", async () => {
-    const user = userEvent.setup();
-    const onArchiveComponent = vi.fn();
-    render(() => (
-      <PlantSheet
-        target={{ kind: "add" }}
-        components={[perlite]}
-        saveError={undefined}
-        completed={false}
-        onSubmit={() => Promise.resolve()}
-        onAddComponent={() => Promise.resolve({ kind: "addFailed", reason: new Error("offline") })}
-        onEditComponent={() =>
-          Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-        }
-        onArchiveComponent={onArchiveComponent}
-        substrateMixes={[]}
-        onAddSubstrateMix={() =>
-          Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-        }
-        onRequestDeleteSubstrateMix={() => undefined}
-        onCancel={() => undefined}
-      />
-    ));
-
-    await user.click(screen.getByRole("button", { name: "Edit Perlite" }));
-    const archiveControl = screen.getByRole("button", { name: "Archive" });
-    archiveControl.focus();
-    await user.click(archiveControl);
-    const warning = screen.getByRole("alertdialog");
-    await user.click(within(warning).getByRole("button", { name: "Cancel" }));
-
-    await waitFor(() => {
-      expect(archiveControl).toHaveFocus();
-    });
-    expect(screen.getByRole("dialog", { name: "Substrate component editor" })).toBeInTheDocument();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(onArchiveComponent).not.toHaveBeenCalled();
-  });
-
-  it("should keep the existing mix when defining an extra component for a stocked catalog", async () => {
-    const user = userEvent.setup();
-    const pumice: Journal.SubstrateComponent = {
-      id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000005"),
-      data: { name: Journal.parseSubstrateComponentName("Pumice"), maybeInfo: null },
-      status: "active",
-    };
-    const [components, setComponents] = createSignal<readonly Journal.SubstrateComponent[]>([
-      perlite,
-    ]);
-    const onAddComponent = vi.fn<
-      (
-        _data: Journal.SubstrateComponentData,
-      ) => Promise<Journal.CatalogAddResult<Journal.SubstrateComponent>>
-    >(() => {
-      setComponents([perlite, pumice]);
-      return Promise.resolve({ kind: "added", entry: pumice });
-    });
-    render(() => (
-      <PlantSheet
-        target={{ kind: "add" }}
-        components={components()}
-        saveError={undefined}
-        completed={false}
-        onSubmit={() => Promise.resolve()}
-        onAddComponent={onAddComponent}
-        onEditComponent={() =>
-          Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-        }
-        onArchiveComponent={noOpArchiveComponent}
-        substrateMixes={[]}
-        onAddSubstrateMix={() =>
-          Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-        }
-        onRequestDeleteSubstrateMix={() => undefined}
-        onCancel={() => undefined}
-      />
-    ));
-    expect(screen.getByRole("combobox", { name: "Component 1" })).toHaveValue(perlite.id);
-    await user.click(screen.getByRole("button", { name: "Define new component" }));
-    const editor = screen.getByRole("dialog", { name: "Substrate component editor" });
-    await user.clear(within(editor).getByRole("textbox", { name: "Name" }));
-    await user.type(within(editor).getByRole("textbox", { name: "Name" }), "Pumice");
-    await user.click(within(editor).getByRole("button", { name: "Save" }));
-
-    await vi.waitFor(() => {
-      expect(onAddComponent).toHaveBeenCalledOnce();
-      expect(screen.queryByRole("dialog", { name: "Substrate component editor" })).toBeNull();
-    });
-    expect(screen.getByRole("combobox", { name: "Component 1" })).toHaveValue(perlite.id);
-    expect(screen.queryByRole("combobox", { name: "Component 2" })).toBeNull();
-  });
-
-  it("should collapse the nested editor before the plant sheet and restore focus", async () => {
-    const user = userEvent.setup();
-    const [open, setOpen] = createSignal(false);
-    render(() => (
-      <>
-        <header class="masthead">
-          <button id="add-plant" onClick={() => setOpen(true)}>
-            Add plant
-          </button>
-        </header>
-        {open() && (
-          <PlantSheet
-            target={{ kind: "add" }}
-            components={[perlite]}
-            saveError={undefined}
-            completed={false}
-            onSubmit={() => Promise.resolve()}
-            onAddComponent={() =>
-              Promise.resolve({ kind: "addFailed", reason: new Error("offline") })
-            }
-            onEditComponent={() =>
-              Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-            }
-            onArchiveComponent={noOpArchiveComponent}
-            substrateMixes={[]}
-            onAddSubstrateMix={() =>
-              Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-            }
-            onRequestDeleteSubstrateMix={() => undefined}
-            onCancel={() => {
-              setOpen(false);
-            }}
-          />
-        )}
-      </>
-    ));
-    await user.click(screen.getByRole("button", { name: "Add plant" }));
-    const dialog = screen.getByRole("dialog", { name: "Plant editor" });
-    await user.tab({ shift: true });
-    expect(within(dialog).getByRole("button", { name: "Save plant" })).toHaveFocus();
-    await user.tab();
-    expect(within(dialog).getByRole("button", { name: "Collapse plant editor" })).toHaveFocus();
-    await user.tab();
-    expect(within(dialog).getByRole("textbox", { name: "Species" })).toHaveFocus();
-    const defineComponent = within(dialog).getByRole("button", { name: "Define new component" });
-    await user.click(defineComponent);
-    const editor = screen.getByRole("dialog", { name: "Substrate component editor" });
-    expect(dialog).not.toHaveAttribute("aria-modal");
-    await user.click(within(editor).getByRole("button", { name: "Collapse substrate editor" }));
-    await vi.waitFor(() => {
-      expect(editor).not.toBeInTheDocument();
-      expect(defineComponent).toHaveFocus();
-    });
-    expect(dialog).toHaveAttribute("aria-modal", "true");
-    await user.click(within(dialog).getByRole("button", { name: "Collapse plant editor" }));
-    await vi.waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Plant editor" })).toBeNull();
-    });
-    expect(screen.getByRole("button", { name: "Add plant" })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Add plant" }));
-    await user.keyboard("{Escape}");
-    await vi.waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Plant editor" })).toBeNull();
-    });
-    expect(screen.getByRole("button", { name: "Add plant" })).toHaveFocus();
-  });
-
-  it("should prefill and submit revised details for an active plant", async () => {
-    const user = userEvent.setup();
-    const plant: Journal.Plant = {
-      id: Journal.parsePlantId("p1"),
-      registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
-      details: {
-        species: Journal.parseSpecies("Ficus lyrata"),
-        maybeNickname: Journal.parseNickname("Fern"),
-        location: Journal.parseLocation("Balcony"),
-        substrate: Journal.makeSubstrate([
-          { component: perlite.id, share: Journal.parsePercentage(100) },
-        ]),
-        status: "active",
-      },
-    };
-    const onSubmit = vi
-      .fn<(_details: Journal.NewPlantDetails) => Promise<void>>()
-      .mockResolvedValue(undefined);
-    render(() => (
-      <PlantSheet
-        target={{ kind: "edit", plant }}
-        components={[perlite]}
-        saveError={undefined}
-        completed={false}
-        onSubmit={onSubmit}
-        onAddComponent={() => Promise.resolve({ kind: "addFailed", reason: new Error("offline") })}
-        onEditComponent={() =>
-          Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-        }
-        onArchiveComponent={noOpArchiveComponent}
-        substrateMixes={[]}
-        onAddSubstrateMix={() =>
-          Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-        }
-        onRequestDeleteSubstrateMix={() => undefined}
-        onCancel={() => undefined}
-      />
-    ));
-
-    const dialog = screen.getByRole("dialog", { name: "Plant editor" });
-    expect(within(dialog).getByRole("heading", { name: "Edit plant" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("textbox", { name: "Species" })).toHaveValue("Ficus lyrata");
-    expect(within(dialog).getByRole("textbox", { name: "Nickname (optional)" })).toHaveValue(
-      "Fern",
-    );
-    expect(within(dialog).getByRole("textbox", { name: "Location" })).toHaveValue("Balcony");
-    expect(within(dialog).getByRole("spinbutton", { name: "Component 1 share" })).toHaveValue(100);
-    await user.clear(within(dialog).getByRole("textbox", { name: "Location" }));
-    await user.type(within(dialog).getByRole("textbox", { name: "Location" }), "Living room");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-
-    const expectedDetails: Journal.NewPlantDetails = {
-      species: Journal.parseSpecies("Ficus lyrata"),
-      maybeNickname: Journal.parseNickname("Fern"),
-      location: Journal.parseLocation("Living room"),
-      substrate: Journal.makeSubstrate([
-        { component: perlite.id, share: Journal.parsePercentage(100) },
-      ]),
-    };
-    expect(onSubmit).toHaveBeenCalledWith(expectedDetails);
-  });
-
-  it("should return focus to the plant's edit control after cancelling an edit", async () => {
-    const user = userEvent.setup();
-    const plant: Journal.Plant = {
-      id: Journal.parsePlantId("p1"),
-      registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
-      details: {
-        species: Journal.parseSpecies("Ficus lyrata"),
-        maybeNickname: null,
-        location: Journal.parseLocation("Balcony"),
-        substrate: Journal.makeSubstrate([
-          { component: perlite.id, share: Journal.parsePercentage(100) },
-        ]),
-        status: "active",
-      },
-    };
-    const [open, setOpen] = createSignal(true);
-    render(() => (
-      <>
-        <button id="edit-plant-p1">Edit Fern</button>
-        {open() && (
-          <PlantSheet
-            target={{ kind: "edit", plant }}
-            components={[perlite]}
-            saveError={undefined}
-            completed={false}
-            onSubmit={() => Promise.resolve()}
-            onAddComponent={() =>
-              Promise.resolve({ kind: "addFailed", reason: new Error("offline") })
-            }
-            onEditComponent={() =>
-              Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-            }
-            onArchiveComponent={noOpArchiveComponent}
-            substrateMixes={[]}
-            onAddSubstrateMix={() =>
-              Promise.resolve({ kind: "addFailed" as const, reason: new Error("offline") })
-            }
-            onRequestDeleteSubstrateMix={() => undefined}
-            onCancel={() => {
-              setOpen(false);
-            }}
-          />
-        )}
-      </>
-    ));
-
-    await user.keyboard("{Escape}");
-    await vi.waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Plant editor" })).toBeNull();
-    });
-    expect(screen.getByRole("button", { name: "Edit Fern" })).toHaveFocus();
-  });
-
-  it("should save the current substrate as a mix and load a saved mix back", async () => {
-    const user = userEvent.setup();
-    const pineBark: Journal.SubstrateComponent = {
-      id: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004"),
-      data: { name: Journal.parseSubstrateComponentName("Pine bark"), maybeInfo: null },
-      status: "active",
-    };
-    const savedMix: Journal.SubstrateMix = {
-      id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000012"),
-      name: Journal.parseSubstrateMixName("Perlite mix"),
-      maybeNotes: null,
-      substrate: Journal.makeSubstrate([
-        { component: perlite.id, share: Journal.parsePercentage(100) },
-      ]),
-    };
-    const existingMix: Journal.SubstrateMix = {
-      id: Journal.parseSubstrateMixId("00000000-0000-4000-8000-000000000011"),
-      name: Journal.parseSubstrateMixName("Bark mix"),
-      maybeNotes: null,
-      substrate: Journal.makeSubstrate([
-        { component: pineBark.id, share: Journal.parsePercentage(100) },
-      ]),
-    };
-    const onAddSubstrateMix = vi.fn().mockResolvedValue({ kind: "added", entry: savedMix });
-    const onRequestDeleteSubstrateMix = vi.fn();
-    render(() => (
-      <PlantSheet
-        target={{ kind: "add" }}
-        components={[perlite, pineBark]}
-        substrateMixes={[existingMix]}
-        saveError={undefined}
-        completed={false}
-        onSubmit={() => Promise.resolve()}
-        onAddComponent={() => Promise.resolve({ kind: "addFailed", reason: new Error("offline") })}
-        onEditComponent={() =>
-          Promise.resolve({ kind: "editFailed", reason: new Error("offline") })
-        }
-        onArchiveComponent={noOpArchiveComponent}
-        onAddSubstrateMix={onAddSubstrateMix}
-        onRequestDeleteSubstrateMix={onRequestDeleteSubstrateMix}
-        onCancel={() => undefined}
-      />
-    ));
-
-    await user.click(screen.getByRole("button", { name: "Save mix" }));
-    const saveSheet = screen.getByRole("dialog", { name: "Save substrate mix" });
-    await user.clear(within(saveSheet).getByRole("textbox", { name: "Name" }));
-    await user.type(within(saveSheet).getByRole("textbox", { name: "Name" }), "Perlite mix");
-    await user.click(within(saveSheet).getByRole("button", { name: "Save" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Save substrate mix" })).toBeNull();
-    });
-    expect(onAddSubstrateMix).toHaveBeenCalledWith(
-      Journal.parseSubstrateMixName("Perlite mix"),
-      null,
-      Journal.makeSubstrate([{ component: perlite.id, share: Journal.parsePercentage(100) }]),
-    );
-
-    await user.click(screen.getByRole("button", { name: "Load saved mix" }));
-    const loadSheet = screen.getByRole("dialog", { name: "Load substrate mix" });
-    expect(within(loadSheet).getByText("Bark mix")).toBeInTheDocument();
-    await user.click(within(loadSheet).getByRole("button", { name: "Load" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Load substrate mix" })).toBeNull();
-    });
-    expect(screen.getByRole("combobox", { name: "Component 1" })).toHaveValue(pineBark.id);
-
-    await user.click(screen.getByRole("button", { name: "Load saved mix" }));
-    await user.click(screen.getByRole("button", { name: "Delete Bark mix" }));
-    expect(onRequestDeleteSubstrateMix).toHaveBeenCalledWith(existingMix);
-
-    await user.click(screen.getByRole("button", { name: "Collapse load mix editor" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Load substrate mix" })).toBeNull();
-    });
-  });
+const fern = (substrate: Journal.Substrate): Journal.Plant => ({
+  id: Journal.parsePlantId("p1"),
+  registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
+  details: {
+    species: Journal.parseSpecies("Ficus lyrata"),
+    maybeNickname: Journal.parseNickname("Fern"),
+    location: Journal.parseLocation("Balcony"),
+    substrate,
+    status: "active",
+  },
 });
+
+interface SheetCalls {
+  readonly recorded: (readonly unknown[])[];
+}
+
+function buildPlantSheet(
+  calls: SheetCalls,
+  scenario: {
+    readonly target?: PlantTarget;
+    readonly completed?: boolean;
+    readonly components?: Accessor<readonly Journal.SubstrateComponent[]>;
+    readonly mixes?: readonly Journal.SubstrateMix[];
+    readonly saveError?: string;
+    readonly submit?: () => Promise<void>;
+    readonly saved?: () => Promise<unknown>;
+    readonly archiveComponent?: () => Promise<unknown>;
+    readonly addMix?: () => Promise<Journal.AddSubstrateMixResult>;
+    readonly archive?: boolean;
+    readonly archiveConfirming?: boolean;
+    readonly deleteMixConfirming?: boolean;
+    readonly dormancy?: readonly Journal.DormancyPeriod[];
+    readonly saveDormancy?: () => Promise<Journal.EditDormancyResult>;
+  },
+) {
+  const pending = () => new Promise<never>(() => undefined);
+  const record =
+    (name: string, respond: () => Promise<unknown> = pending) =>
+    (...args: readonly unknown[]) => {
+      calls.recorded.push([name, ...args]);
+      return respond() as Promise<never>;
+    };
+  const dormancy = scenario.dormancy;
+  const [open, setOpen] = createSignal(true);
+  return Testing.render(() => (
+    <>
+      <button id="add-plant">Add plant</button>
+      <button id="garden-toggle">Garden</button>
+      <button id="edit-plant-p1">Edit Fern</button>
+      {open() && (
+        <PlantSheet
+          target={scenario.target ?? { kind: "add" }}
+          components={scenario.components?.() ?? []}
+          substrateMixes={scenario.mixes ?? []}
+          saveError={scenario.saveError}
+          completed={scenario.completed ?? false}
+          onSubmit={record("submit", scenario.submit ?? (() => Promise.resolve()))}
+          onAddComponent={record("addComponent", scenario.saved)}
+          onEditComponent={record("editComponent", scenario.saved)}
+          onArchiveComponent={record("archiveComponent", scenario.archiveComponent)}
+          onAddSubstrateMix={record("addMix", scenario.addMix)}
+          onRequestDeleteSubstrateMix={(mix) => {
+            calls.recorded.push(["requestDeleteMix", mix]);
+          }}
+          onCancel={() => {
+            calls.recorded.push(["cancel"]);
+            setOpen(false);
+          }}
+          deleteMixConfirming={scenario.deleteMixConfirming}
+          dormancy={
+            dormancy === undefined
+              ? undefined
+              : { periods: dormancy, onSave: record("saveDormancy", scenario.saveDormancy) }
+          }
+          archive={
+            scenario.archive === true
+              ? { id: "archive-plant-p1", request: () => calls.recorded.push(["archive"]) }
+              : undefined
+          }
+          archiveConfirming={scenario.archiveConfirming}
+        />
+      )}
+    </>
+  ));
+}

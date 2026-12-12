@@ -4,7 +4,7 @@ import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult, 
 import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.option.*
 import gardening.domain.*
-import gardening.ports.PesticideStore
+import gardening.ports.{PesticideCatalogMetricsApi, PesticideStore}
 import gardening.capabilities.{IdGenerator, TestImplicits}
 
 import java.util.UUID
@@ -146,4 +146,6 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
         refs.added.updateAndGet(_ :+ value).pipe(_ => addResult)
       override def updatePesticide(value: Pesticide): UpdatePesticideResult =
         refs.updated.updateAndGet(_ :+ value).pipe(_ => updateResult)
+    given PesticideCatalogMetricsApi with
+      def setPesticideDisplayNames(pesticides: Vector[(PesticideId, String)]): Unit = ()
     PesticideCatalog.make(using store, () => nextId())

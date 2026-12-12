@@ -10,7 +10,7 @@ import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, PlantAttentionReader}
+import gardening.ports.{DormancyStore, PlantAttentionMonitorMetricsApi, PlantAttentionReader}
 import gardening.capabilities.TestImplicits
 import io.github.iltotore.iron.autoRefine
 
@@ -361,6 +361,10 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
   private val minSampleCount: MinimumWateringSamples = 5
   private val historySize: WateringSampleSize        = 20
   private val overdueGracePeriod: FiniteDuration     = 24.hours
+
+  private given PlantAttentionMonitorMetricsApi with
+    def setWateringUrgencyRatio(plant: PlantId, ratio: Double): Unit      = ()
+    def setWateringCadence(plant: PlantId, cadence: FiniteDuration): Unit = ()
 
   private def buildPlantAttentionMonitor(
       refs: Refs = Refs(),

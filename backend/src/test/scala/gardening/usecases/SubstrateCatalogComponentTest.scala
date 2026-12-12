@@ -5,7 +5,7 @@ import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddS
 import cats.syntax.option.*
 import io.github.iltotore.iron.autoRefine
 import gardening.domain.*
-import gardening.ports.SubstrateStore
+import gardening.ports.{SubstrateCatalogMetricsApi, SubstrateStore}
 import gardening.capabilities.{IdGenerator, TestImplicits}
 
 import java.util.UUID
@@ -236,4 +236,6 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
         refs.addedMixes.updateAndGet(_ :+ value).pipe(_ => mixAddResult)
       override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
         refs.deletedMixes.updateAndGet(_ :+ id).pipe(_ => mixDeleteResult)
+    given SubstrateCatalogMetricsApi with
+      def setComponentDisplayNames(components: Vector[(SubstrateComponentId, String)]): Unit = ()
     SubstrateCatalog.make(using store, () => nextId())

@@ -1,7 +1,7 @@
 package gardening.adapters.http
 
 import gardening.TestIds.buildUuid
-import gardening.ports.PlantStore.{GetPlantsResult, ArchivedCountResult}
+import gardening.ports.PlantStore.{ListPlantsResult, CountArchivedPlantsResult}
 import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
 import cats.data.NonEmptyList
 import cats.syntax.option.*
@@ -78,24 +78,24 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       PlantDetails(Species("Ficus lyrata"), Nickname("Fern").some, Location("Balcony"), substrate, PlantStatus.Active),
       Instant.EPOCH
     )
-    val archivedPlant  = activePlant.copy(id = PlantId("archived"), details = activePlant.details.copy(status = PlantStatus.Archived))
-    val refs           = Refs()
-    val activeResult   = GetPlantsResult.Read(Vector(activePlant))
-    val archivedResult = GetPlantsResult.Read(Vector(archivedPlant))
-    val expectedActive = parseJson(
+    val archivedPlant        = activePlant.copy(id = PlantId("archived"), details = activePlant.details.copy(status = PlantStatus.Archived))
+    val refs                 = Refs()
+    val activePlantsResult   = ListPlantsResult.Listed(Vector(activePlant))
+    val archivedPlantsResult = ListPlantsResult.Listed(Vector(archivedPlant))
+    val expectedActive       = parseJson(
       s"""[{"id":"p1","details":{"species":"Ficus lyrata","nickname":"Fern","location":"Balcony","substrate":[{"componentId":"${perliteId.value}","share":100}],"status":"active"},"registeredAt":"1970-01-01T00:00:00Z"}]"""
     )
     val expectedArchived = parseJson(
       s"""[{"id":"archived","details":{"species":"Ficus lyrata","nickname":"Fern","location":"Balcony","substrate":[{"componentId":"${perliteId.value}","share":100}],"status":"archived"},"registeredAt":"1970-01-01T00:00:00Z"}]"""
     )
 
-    val activeResponse = get("/plants", buildPlantApi(refs, plantsResult = activeResult))
+    val activeResponse = get("/plants", buildPlantApi(refs, plantsResult = activePlantsResult))
 
     assertEquals(activeResponse.code, StatusCode.Ok)
     assertEquals(decodeJsonBody(activeResponse), expectedActive)
     assertEquals(refs.requestedStatuses.get(), Vector(PlantStatus.Active))
 
-    val archivedResponse = get("/plants?status=archived", buildPlantApi(refs, plantsResult = archivedResult))
+    val archivedResponse = get("/plants?status=archived", buildPlantApi(refs, plantsResult = archivedPlantsResult))
 
     assertEquals(archivedResponse.code, StatusCode.Ok)
     assertEquals(decodeJsonBody(archivedResponse), expectedArchived)
@@ -110,7 +110,7 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should return a read error when plant details cannot be loaded"):
     val refs     = Refs()
-    val response = get("/plants", buildPlantApi(refs, plantsResult = GetPlantsResult.ReadFailed(RuntimeException("offline"))))
+    val response = get("/plants", buildPlantApi(refs, plantsResult = ListPlantsResult.ReadFailed(RuntimeException("offline"))))
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"plants could not be read"}""")
 
     assertEquals(response.code -> decodeJsonBody(response), expected)
@@ -118,16 +118,16 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
   test("should read the archived count without loading archived plants"):
     val refs = Refs()
 
-    val response = get("/plants/archived/count", buildPlantApi(refs, archivedCountResult = ArchivedCountResult.Counted(3L)))
+    val response = get("/plants/archived/count", buildPlantApi(refs, countArchivedResult = CountArchivedPlantsResult.Counted(3L)))
 
     val expected = StatusCode.Ok -> parseJson("""{"count":3}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
     assertEquals(refs.requestedStatuses.get(), Vector.empty)
 
   test("should surface archived-count read failure without guessing a count"):
-    val refs     = Refs()
-    val result   = ArchivedCountResult.ReadFailed(RuntimeException("offline"))
-    val response = get("/plants/archived/count", buildPlantApi(refs, archivedCountResult = result))
+    val refs                = Refs()
+    val countArchivedResult = CountArchivedPlantsResult.ReadFailed(RuntimeException("offline"))
+    val response            = get("/plants/archived/count", buildPlantApi(refs, countArchivedResult = countArchivedResult))
 
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"archived count could not be read"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
@@ -333,8 +333,8 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
   private def buildPlantApi(
       refs: Refs,
       createPlantResult: CreatePlantResult = CreatePlantResult.CreateFailed(RuntimeException("not configured")),
-      plantsResult: GetPlantsResult = GetPlantsResult.Read(Vector.empty),
-      archivedCountResult: ArchivedCountResult = ArchivedCountResult.Counted(0L),
+      plantsResult: ListPlantsResult = ListPlantsResult.Listed(Vector.empty),
+      countArchivedResult: CountArchivedPlantsResult = CountArchivedPlantsResult.Counted(0L),
       editPlantResult: EditPlantResult = EditPlantResult.EditFailed(RuntimeException("not configured")),
       archivePlantResult: ArchivePlantResult = ArchivePlantResult.Archived,
       dormancyRead: GetDormancyHistoryResult = GetDormancyHistoryResult.Read(Vector.empty),
@@ -350,10 +350,10 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       override def createPlant(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
         refs.createdDetails.updateAndGet(_ :+ PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active))
         createPlantResult
-      override def getPlants(status: PlantStatus): GetPlantsResult =
+      override def list(status: PlantStatus): ListPlantsResult =
         refs.requestedStatuses.updateAndGet(_ :+ status)
         plantsResult
-      override def getArchivedCount: ArchivedCountResult = archivedCountResult
+      override def countArchived: CountArchivedPlantsResult = countArchivedResult
       override def editPlant(id: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate)
           : EditPlantResult =
         refs.editedDetails.updateAndGet(_ :+ EditPlantCall(id, PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active)))

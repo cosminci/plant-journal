@@ -1,6 +1,6 @@
 package gardening.adapters.http
 
-import gardening.ports.PlantStore.{GetPlantsResult, ArchivedCountResult}
+import gardening.ports.PlantStore.{ListPlantsResult, CountArchivedPlantsResult}
 import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
@@ -124,13 +124,13 @@ object PlantApi:
           case _: CreatePlantResult.CatalogReadFailed => catalogReadFailed.asLeft
           case _: CreatePlantResult.CreateFailed      => plantCreationFailed.asLeft,
       getPlantsEndpoint.handle: status =>
-        plants.getPlants(status) match
-          case GetPlantsResult.Read(found)   => found.asRight
-          case _: GetPlantsResult.ReadFailed => (StatusCode.InternalServerError, ApiError("plants could not be read")).asLeft,
+        plants.list(status) match
+          case ListPlantsResult.Listed(listedPlants) => listedPlants.asRight
+          case _: ListPlantsResult.ReadFailed        => (StatusCode.InternalServerError, ApiError("plants could not be read")).asLeft,
       getArchivedCountEndpoint.handle: _ =>
-        plants.getArchivedCount match
-          case ArchivedCountResult.Counted(count) => ArchivedPlantCount(count).asRight
-          case _: ArchivedCountResult.ReadFailed  => (StatusCode.InternalServerError, ApiError("archived count could not be read")).asLeft,
+        plants.countArchived match
+          case CountArchivedPlantsResult.Counted(count) => ArchivedPlantCount(count).asRight
+          case _: CountArchivedPlantsResult.ReadFailed  => (StatusCode.InternalServerError, ApiError("archived count could not be read")).asLeft,
       patchPlantEndpoint.handle: (plantId, maybeContentType, patch) =>
         val isJsonPatch =
           maybeContentType.exists(mediaType => mediaType.mainType === "application" && mediaType.subType === "json-patch+json")

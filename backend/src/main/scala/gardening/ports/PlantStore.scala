@@ -1,34 +1,34 @@
 package gardening.ports
 
-import PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
+import PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.GreaterEqual
 import gardening.domain.*
 import gardening.domain.plants.*
 
 trait PlantStore:
-  def addPlant(plant: Plant): AddPlantResult
-  def getPlants(status: PlantStatus): GetPlantsResult
-  def getArchivedCount: ArchivedCountResult
-  def getPlant(plant: PlantId): GetPlantResult
-  def updatePlant(plant: Plant): UpdatePlantResult
+  def add(plant: Plant): AddPlantResult
+  def list(status: PlantStatus): ListPlantsResult
+  def countArchived: CountArchivedPlantsResult
+  def read(plant: PlantId): ReadPlantResult
+  def update(plant: Plant): UpdatePlantResult
 
 object PlantStore:
 
-  enum GetPlantResult:
-    case Read(plant: Plant)
+  enum ReadPlantResult:
+    case Found(plant: Plant)
     case RecordMissing
     case ReadFailed(reason: Throwable)
 
-  enum GetPlantsResult:
-    case Read(plants: Vector[Plant])
+  enum ListPlantsResult:
+    case Listed(plants: Vector[Plant])
     case ReadFailed(reason: Throwable)
 
   enum AddPlantResult:
     case Added
     case AddFailed(reason: Throwable)
 
-  enum ArchivedCountResult:
+  enum CountArchivedPlantsResult:
     case Counted(count: Long :| GreaterEqual[0L])
     case ReadFailed(reason: Throwable)
 

@@ -36,7 +36,7 @@ Verification reruns tests for current-run coverage and regenerates the contract 
 
 Oversized snapshots are not saved. Snapshots share GitHub's [repository cache allowance and eviction policy](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy).
 
-Restore does not cross dependency or monthly generations. GitHub's branch scope isolates PR saves from `main`. Release verification restores trusted `main` state and does not save it.
+Restore does not cross dependency, backend runtime-resource or monthly generations. Resource changes invalidate cached sbt output so removed migrations cannot survive on the classpath. GitHub's branch scope isolates PR saves from `main`. Release verification restores trusted `main` state and does not save it.
 
 ## Publishing
 

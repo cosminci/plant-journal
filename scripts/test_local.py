@@ -28,11 +28,11 @@ class LocalDevelopmentTest(unittest.TestCase):
 
     def create_journal(self, path, value):
         with closing(sqlite3.connect(path)) as connection, connection:
-            for table in ("plant", "operation", "pesticide", "substrate_component", "flyway_schema_history", "dormancy_period"):
+            for table in ("plant", "operation", "pesticide", "substrate_component", "dormancy_period"):
                 connection.execute(f"CREATE TABLE {table} (value TEXT)")
+            connection.execute("CREATE TABLE flyway_schema_history (installed_rank INTEGER, version TEXT, success INTEGER)")
+            connection.execute("INSERT INTO flyway_schema_history VALUES (1, '1', 1)")
             connection.execute("INSERT INTO plant VALUES (?)", (value,))
-            connection.execute("ALTER TABLE plant ADD COLUMN registered_at TEXT NOT NULL DEFAULT '2026-01-01T00:00:00Z'")
-            connection.execute("ALTER TABLE operation ADD COLUMN is_watering INTEGER")
 
     def mock_ssh(self, command, input, stdout, stderr, timeout, check):
         with closing(sqlite3.connect(self.source)) as source, closing(sqlite3.connect(stdout.name)) as destination:
@@ -67,15 +67,15 @@ class LocalDevelopmentTest(unittest.TestCase):
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("local edit",))
         self.assertEqual(list(self.data.glob(".snapshot-*.db")), [])
 
-    def test_refresh_preserves_local_journal_before_the_nas_backfill(self):
+    def test_refresh_preserves_local_journal_when_snapshot_is_not_a_journal(self):
         self.create_journal(self.database, "local edit")
         self.create_journal(self.source, "NAS value")
         with closing(sqlite3.connect(self.source)) as connection, connection:
-            connection.execute("INSERT INTO operation (value) VALUES ('old operation')")
+            connection.execute("DROP TABLE dormancy_period")
 
         with patch.dict(local.os.environ, {"GARDENING_NAS_DB_PATH": "/data/gardening.db", "GARDENING_NAS_SSH": "nas"}):
             with patch.object(local.subprocess, "run", side_effect=self.mock_ssh):
-                with self.assertRaisesRegex(RuntimeError, "missing the dormancy backfill"):
+                with self.assertRaisesRegex(RuntimeError, "not a migrated gardening journal"):
                     local.refresh(confirm=True)
 
         with closing(sqlite3.connect(self.database)) as connection:
@@ -90,6 +90,21 @@ class LocalDevelopmentTest(unittest.TestCase):
 
         with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("local edit",))
+
+    def test_refresh_preserves_local_journal_when_migration_history_is_incompatible(self):
+        self.create_journal(self.database, "local edit")
+        self.create_journal(self.source, "NAS value")
+        with closing(sqlite3.connect(self.source)) as connection, connection:
+            connection.execute("INSERT INTO flyway_schema_history VALUES (2, '2', 1)")
+
+        with patch.dict(local.os.environ, {"GARDENING_NAS_DB_PATH": "/data/gardening.db", "GARDENING_NAS_SSH": "nas"}):
+            with patch.object(local.subprocess, "run", side_effect=self.mock_ssh):
+                with self.assertRaisesRegex(RuntimeError, "incompatible migration history"):
+                    local.refresh(confirm=True)
+
+        with closing(sqlite3.connect(self.database)) as connection:
+            self.assertEqual(connection.execute("SELECT value FROM plant").fetchone(), ("local edit",))
+        self.assertEqual(list(self.data.glob(".snapshot-*.db")), [])
 
     def test_refresh_accepts_explicit_confirmation(self):
         self.create_journal(self.database, "local edit")

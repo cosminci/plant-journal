@@ -10,9 +10,23 @@ import {
   parsePesticideId,
   parseSubstrateComponentId,
 } from "../../src/domain/Journal";
-import { buildCareOperation, buildFicus } from "./JournalTestSupport";
 
-const ficusPlant = buildFicus();
+const ficusPlant: Journal.Plant = {
+  id: Journal.parsePlantId("p1"),
+  registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
+  details: {
+    species: Journal.parseSpecies("Ficus lyrata"),
+    maybeNickname: Journal.parseNickname("Fern"),
+    location: Journal.parseLocation("Balcony"),
+    substrate: Journal.makeSubstrate([
+      {
+        component: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+        share: Journal.parsePercentage(100),
+      },
+    ]),
+    status: "active",
+  },
+};
 const attentionMeasuredAt = parseInstant("2026-01-01T00:00:00Z");
 const currentWatering = {
   kind: "current" as const,
@@ -98,8 +112,30 @@ describe("plant cards", () => {
         measuredAt={attentionMeasuredAt}
         operationPage={{
           operations: [
-            buildCareOperation({ id: "o2", date: "2026-03-03T12:00:00Z", moisture: "wet" }),
-            buildCareOperation({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" }),
+            {
+              id: Journal.parseOperationId("o2"),
+              plant: Journal.parsePlantId("p1"),
+              date: Journal.parseInstant("2026-03-03T12:00:00Z"),
+              details: {
+                kind: "care",
+                actions: new Set(["watered"]),
+                pesticides: new Set(),
+                moisture: "wet",
+                maybeNote: null,
+              },
+            },
+            {
+              id: Journal.parseOperationId("o1"),
+              plant: Journal.parsePlantId("p1"),
+              date: Journal.parseInstant("2026-03-03T08:00:00Z"),
+              details: {
+                kind: "care",
+                actions: new Set(["watered"]),
+                pesticides: new Set(),
+                moisture: "dry",
+                maybeNote: null,
+              },
+            },
           ],
           hasNextPage: false,
         }}
@@ -155,13 +191,18 @@ describe("plant cards", () => {
         {...emptyCardProps}
         watering={currentWatering}
         operationPage={{
-          operations: days.map((day) =>
-            buildCareOperation({
-              id: `o${String(day)}`,
-              date: `2026-03-${String(day).padStart(2, "0")}T08:00:00Z`,
+          operations: days.map((day): Journal.Operation => ({
+            id: Journal.parseOperationId(`o${String(day)}`),
+            plant: Journal.parsePlantId("p1"),
+            date: Journal.parseInstant(`2026-03-${String(day).padStart(2, "0")}T08:00:00Z`),
+            details: {
+              kind: "care",
+              actions: new Set(["watered"]),
+              pesticides: new Set(),
               moisture: "wet",
-            }),
-          ),
+              maybeNote: null,
+            },
+          })),
           hasNextPage: false,
         }}
       />
@@ -201,7 +242,18 @@ describe("plant cards", () => {
         {...props}
         operationPage={{
           operations: [
-            buildCareOperation({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" }),
+            {
+              id: Journal.parseOperationId("o1"),
+              plant: Journal.parsePlantId("p1"),
+              date: Journal.parseInstant("2026-03-03T08:00:00Z"),
+              details: {
+                kind: "care",
+                actions: new Set(["watered"]),
+                pesticides: new Set(),
+                moisture: "dry",
+                maybeNote: null,
+              },
+            },
           ],
           hasNextPage: false,
         }}
@@ -217,7 +269,18 @@ describe("plant cards", () => {
         {...props}
         operationPage={{
           operations: [
-            buildCareOperation({ id: "o1", date: "2026-03-03T08:00:00Z", moisture: "dry" }),
+            {
+              id: Journal.parseOperationId("o1"),
+              plant: Journal.parsePlantId("p1"),
+              date: Journal.parseInstant("2026-03-03T08:00:00Z"),
+              details: {
+                kind: "care",
+                actions: new Set(["watered"]),
+                pesticides: new Set(),
+                moisture: "dry",
+                maybeNote: null,
+              },
+            },
           ],
           hasNextPage: true,
         }}
@@ -356,13 +419,18 @@ describe("plant cards", () => {
         watering={currentWatering}
         operationPage={{
           operations: [
-            buildCareOperation({
-              id: "pesticide",
-              date: "2026-03-03T08:00:00Z",
-              moisture: "dry",
-              actions: new Set(["pesticide"]),
-              pesticides: new Set([expectedPesticideId]),
-            }),
+            {
+              id: Journal.parseOperationId("pesticide"),
+              plant: Journal.parsePlantId("p1"),
+              date: Journal.parseInstant("2026-03-03T08:00:00Z"),
+              details: {
+                kind: "care",
+                actions: new Set(["pesticide"]),
+                pesticides: new Set([expectedPesticideId]),
+                moisture: "dry",
+                maybeNote: null,
+              },
+            },
           ],
           hasNextPage: false,
         }}

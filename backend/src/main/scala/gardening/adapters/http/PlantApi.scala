@@ -1,7 +1,7 @@
 package gardening.adapters.http
 
 import gardening.ports.PlantStore.{ListPlantsResult, CountArchivedPlantsResult}
-import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
+import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, ReadDormancyHistoryResult, EditDormancyResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
@@ -101,10 +101,10 @@ object PlantApi:
   def serverEndpoints(using plants: PlantManager): List[ServerEndpoint[Any, Identity]] =
     List(
       getDormancyEndpoint.handle: id =>
-        plants.getDormancyHistory(PlantId(id)) match
-          case GetDormancyHistoryResult.Read(periods) => DormancyHistoryBody(periods).asRight
-          case GetDormancyHistoryResult.PlantMissing  => (StatusCode.NotFound, plantMissing).asLeft
-          case _: GetDormancyHistoryResult.ReadFailed =>
+        plants.readDormancyHistory(PlantId(id)) match
+          case ReadDormancyHistoryResult.Listed(periods) => DormancyHistoryBody(periods).asRight
+          case ReadDormancyHistoryResult.PlantMissing    => (StatusCode.NotFound, plantMissing).asLeft
+          case _: ReadDormancyHistoryResult.ReadFailed   =>
             (StatusCode.InternalServerError, ApiError("dormancy could not be read")).asLeft,
       patchDormancyEndpoint.handle: (id, body) =>
         val maybeEdit = body match
@@ -118,7 +118,7 @@ object PlantApi:
           case EditDormancyResult.InvalidDates    => invalidDormancyDates.asLeft
           case _: EditDormancyResult.EditFailed   => dormancyEditFailed.asLeft,
       createPlantEndpoint.handle: input =>
-        plants.createPlant(input.species, input.maybeNickname, input.location, input.substrate) match
+        plants.create(input.species, input.maybeNickname, input.location, input.substrate) match
           case CreatePlantResult.Created(plant)       => plant.asRight
           case CreatePlantResult.UnknownComponent     => unknownComponent.asLeft
           case _: CreatePlantResult.CatalogReadFailed => catalogReadFailed.asLeft
@@ -138,7 +138,7 @@ object PlantApi:
         else
           patch match
             case Vector(PlantPatchOperation("replace", "/details/status", value)) if value.asString.contains("archived") =>
-              plants.archivePlant(PlantId(plantId)) match
+              plants.archive(PlantId(plantId)) match
                 case ArchivePlantResult.Archived         => ().asRight
                 case ArchivePlantResult.PlantMissing     => plantMissing.asLeft
                 case ArchivePlantResult.PlantArchived    => plantArchived.asLeft
@@ -147,7 +147,7 @@ object PlantApi:
               value.as[PlantCreation] match
                 case Left(_)     => unsupportedPlantPatch.asLeft
                 case Right(edit) =>
-                  plants.editPlant(PlantId(plantId), edit.species, edit.maybeNickname, edit.location, edit.substrate) match
+                  plants.edit(PlantId(plantId), edit.species, edit.maybeNickname, edit.location, edit.substrate) match
                     case _: EditPlantResult.Edited            => ().asRight
                     case EditPlantResult.PlantMissing         => plantMissing.asLeft
                     case EditPlantResult.PlantArchived        => plantArchived.asLeft

@@ -118,21 +118,21 @@ object PhotoApi:
           _         <- Either.cond(upload.file.body.length() <= maxUploadSize.toBytes.toLong, right = (), photoTooLarge)
           bytes     <- readUpload(upload.file.body)
           mediaType <- sniffPhotoMediaType(bytes).toRight(unsupportedType)
-          photo     <- photos.addPhoto(PlantId(plantId), PhotoContent(ByteVector(bytes), mediaType), upload.idempotencyKey.body).toEither
+          photo     <- photos.add(PlantId(plantId), PhotoContent(ByteVector(bytes), mediaType), upload.idempotencyKey.body).toEither
         yield AddedPhoto(photo.id.value.toString, photo.capturedAt)
       finally upload.file.body.delete(): Unit,
     getPhotosEndpoint.handle: (plantId, offset, pageSize) =>
-      photos.getPhotos(PlantId(plantId), PhotoWindow(offset, pageSize)) match
+      photos.list(PlantId(plantId), PhotoWindow(offset, pageSize)) match
         case ListPhotosResult.Read(page) =>
           PhotoPageResponse(page.photos.map(p => PhotoItem(p.id.value.toString, p.capturedAt)), page.hasNextPage).asRight
         case _: ListPhotosResult.ReadFailed => ApiError("photos could not be read").asLeft,
     removePhotoEndpoint.handle: photoId =>
-      photos.removePhoto(PhotoId(photoId)) match
+      photos.remove(PhotoId(photoId)) match
         case _: RemovePhotoResult.Removed      => ().asRight
         case RemovePhotoResult.PhotoMissing    => photoMissing.asLeft
         case _: RemovePhotoResult.RemoveFailed => ApiError("photo could not be removed").asLeft,
     photoContentEndpoint.handle: (photoId, variant) =>
-      photos.getPhotoContent(PhotoId(photoId), variant) match
+      photos.readContent(PhotoId(photoId), variant) match
         case PhotoReadResult.Read(content) =>
           val contentType = content.mediaType match
             case PhotoMediaType.Jpeg => "image/jpeg"

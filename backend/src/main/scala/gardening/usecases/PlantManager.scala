@@ -3,7 +3,7 @@ package gardening.usecases
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
 import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
-import PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, GetDormancyHistoryResult, EditDormancyResult}
+import PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, ReadDormancyHistoryResult, EditDormancyResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
@@ -20,12 +20,12 @@ import scala.util.chaining.scalaUtilChainingOps
 import java.time.LocalDate
 
 trait PlantManager:
-  def createPlant(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult
+  def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult
   def list(status: PlantStatus): ListPlantsResult
   def countArchived: CountArchivedPlantsResult
-  def editPlant(plant: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): EditPlantResult
-  def archivePlant(plant: PlantId): ArchivePlantResult
-  def getDormancyHistory(plant: PlantId): GetDormancyHistoryResult
+  def edit(plant: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): EditPlantResult
+  def archive(plant: PlantId): ArchivePlantResult
+  def readDormancyHistory(plant: PlantId): ReadDormancyHistoryResult
   def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult
 
 object PlantManager:
@@ -49,8 +49,8 @@ object PlantManager:
     case CatalogReadFailed(reason: Throwable)
     case EditFailed(reason: Throwable)
 
-  enum GetDormancyHistoryResult:
-    case Read(periods: Vector[DormancyPeriod])
+  enum ReadDormancyHistoryResult:
+    case Listed(periods: Vector[DormancyPeriod])
     case PlantMissing
     case ReadFailed(reason: Throwable)
 
@@ -83,7 +83,7 @@ object PlantManager:
       refreshAttention: () => Unit
   )(using log: Logger^, metrics: PlantManagerMetricsApi^) extends PlantManager:
 
-    override def createPlant(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
+    override def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
       findUnavailableComponents(substrate) match
         case FindUnavailableComponentsResult.ReadFailed(reason) =>
           CreatePlantResult.CatalogReadFailed(reason).tap(_ => log.error("create plant", reason))
@@ -115,21 +115,21 @@ object PlantManager:
         case CountArchivedPlantsResult.ReadFailed(reason) => log.error("get archived count", reason)
         case CountArchivedPlantsResult.Counted(count)     => metrics.setPlantsCount(PlantStatus.Archived, count)
 
-    override def getDormancyHistory(plant: PlantId): GetDormancyHistoryResult =
+    override def readDormancyHistory(plant: PlantId): ReadDormancyHistoryResult =
       store.read(plant) match
-        case ReadPlantResult.RecordMissing      => GetDormancyHistoryResult.PlantMissing
+        case ReadPlantResult.RecordMissing      => ReadDormancyHistoryResult.PlantMissing
         case ReadPlantResult.ReadFailed(reason) => reportDormancyReadFailure(reason)
         case _: ReadPlantResult.Found           =>
           dormancy.listPeriods(plant) match
-            case ListDormancyPeriodsResult.Read(periods)      => GetDormancyHistoryResult.Read(periods)
+            case ListDormancyPeriodsResult.Read(periods)      => ReadDormancyHistoryResult.Listed(periods)
             case ListDormancyPeriodsResult.ReadFailed(reason) => reportDormancyReadFailure(reason)
 
-    private def reportDormancyReadFailure(reason: Throwable): GetDormancyHistoryResult =
+    private def reportDormancyReadFailure(reason: Throwable): ReadDormancyHistoryResult =
       log.error("read dormancy", reason)
-      GetDormancyHistoryResult.ReadFailed(reason)
+      ReadDormancyHistoryResult.ReadFailed(reason)
 
     override def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult =
-      val result = lock.exclusively:
+      val dormancyEditResult = lock.exclusively:
         store.read(plant) match
           case ReadPlantResult.RecordMissing                                                             => EditDormancyResult.PlantMissing
           case ReadPlantResult.ReadFailed(reason)                                                        => reportDormancyEditFailure(reason)
@@ -138,7 +138,7 @@ object PlantManager:
             dormancy.listPeriods(plant) match
               case ListDormancyPeriodsResult.Read(periods)      => changeDormancy(storedPlant, periods, edit)
               case ListDormancyPeriodsResult.ReadFailed(reason) => reportDormancyEditFailure(reason)
-      result.tap:
+      dormancyEditResult.tap:
         case _: EditDormancyResult.Edited =>
           log.info(s"dormancy edited ${plant.value}")
           refreshAttention()
@@ -190,15 +190,15 @@ object PlantManager:
         !period.startedAt.isAfter(now) &&
         period.maybeEndedAt.forall(end => !end.isBefore(period.startedAt) && !end.isAfter(now))
 
-    private def toDormancyEditResult(result: WriteDormancyResult, periods: Vector[DormancyPeriod]) = result match
+    private def toDormancyEditResult(writeResult: WriteDormancyResult, periods: Vector[DormancyPeriod]) = writeResult match
       case WriteDormancyResult.Written             => EditDormancyResult.Edited(periods)
       case WriteDormancyResult.WriteFailed(reason) => reportDormancyEditFailure(reason)
 
     private def pairPlantIdWithDisplayName(plant: Plant) =
       plant.id -> plant.details.maybeNickname.map(_.value).getOrElse(plant.details.species.value)
 
-    override def archivePlant(plant: PlantId): ArchivePlantResult =
-      val result = lock.exclusively:
+    override def archive(plant: PlantId): ArchivePlantResult =
+      val archiveResult = lock.exclusively:
         store.read(plant) match
           case ReadPlantResult.RecordMissing                                                             => ArchivePlantResult.PlantMissing
           case ReadPlantResult.ReadFailed(reason)                                                        => ArchivePlantResult.ArchiveFailed(reason)
@@ -210,14 +210,14 @@ object PlantManager:
               case UpdatePlantResult.PlantMissing         => ArchivePlantResult.PlantMissing
               case UpdatePlantResult.TransitionRejected   => ArchivePlantResult.PlantArchived
               case UpdatePlantResult.UpdateFailed(reason) => ArchivePlantResult.ArchiveFailed(reason)
-      result.tap:
+      archiveResult.tap:
         case ArchivePlantResult.Archived =>
           log.info(s"plant archived ${plant.value}")
           refreshAttention()
         case ArchivePlantResult.ArchiveFailed(reason) => log.error("archive plant", reason)
         case _                                        => ()
 
-    override def editPlant(plant: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate)
+    override def edit(plant: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate)
         : EditPlantResult = lock.exclusively:
       val editResult =
         for

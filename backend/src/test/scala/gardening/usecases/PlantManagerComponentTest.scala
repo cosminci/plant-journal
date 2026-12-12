@@ -9,7 +9,7 @@ import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import gardening.ports.PlantStore.{AddPlantResult, CountArchivedPlantsResult, ListPlantsResult, ReadPlantResult, UpdatePlantResult}
 import gardening.ports.SubstrateStore.{AddSubstrateComponentResult, DeleteSubstrateMixResult, GetSubstrateComponentsResult, GetSubstrateMixesResult}
-import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditDormancyResult, EditPlantResult, GetDormancyHistoryResult}
+import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditDormancyResult, EditPlantResult, ReadDormancyHistoryResult}
 import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult, FindUnavailableComponentsResult}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.autoRefine
@@ -33,9 +33,9 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val refs         = Refs()
     val manager      = buildPlantManager(refs, addResult = AddPlantResult.Added, componentCheck = available, now = registeredAt, nextId = id)
 
-    val result = manager.createPlant(details.species, details.maybeNickname, details.location, substrate)
+    val createResult = manager.create(details.species, details.maybeNickname, details.location, substrate)
 
-    assertEquals(result, CreatePlantResult.Created(expected))
+    assertEquals(createResult, CreatePlantResult.Created(expected))
     assertEquals(refs.createdPlants.get(), Vector(expected))
     assertEquals(refs.checkedComponents.get(), Vector(Set(perlite)))
     assertEquals(refs.plantUpdatesAtRefresh.get(), Vector.empty)
@@ -56,9 +56,9 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val manager   =
       buildPlantManager(refs, plantReadResult = ReadPlantResult.Found(plant), updateResult = UpdatePlantResult.Updated, componentCheck = available)
 
-    val result = manager.editPlant(plant.id, species, maybeNickname = None, location, substrate)
+    val editResult = manager.edit(plant.id, species, maybeNickname = None, location, substrate)
 
-    assertEquals(result, EditPlantResult.Edited(expected))
+    assertEquals(editResult, EditPlantResult.Edited(expected))
     assertEquals(refs.updatedPlants.get(), Vector(expected))
     assertEquals(refs.checkedComponents.get(), Vector(Set(leca)))
     assertEquals(refs.plantUpdatesAtRefresh.get(), Vector.empty)
@@ -68,9 +68,9 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val refs     = Refs()
     val manager  = buildPlantManager(refs, plantReadResult = ReadPlantResult.Found(plant), updateResult = UpdatePlantResult.Updated)
 
-    val result = manager.archivePlant(plant.id)
+    val archiveResult = manager.archive(plant.id)
 
-    assertEquals(result, ArchivePlantResult.Archived)
+    assertEquals(archiveResult, ArchivePlantResult.Archived)
     assertEquals(refs.updatedPlants.get(), Vector(archived))
     assertEquals(refs.plantUpdatesAtRefresh.get(), Vector(Vector(archived)))
 
@@ -118,9 +118,9 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val manager = buildPlantManager(refs, plantReadResult = ReadPlantResult.Found(plant), historyRead = ListDormancyPeriodsResult.Read(Vector.empty))
 
-    val result = manager.getDormancyHistory(plant.id)
+    val historyResult = manager.readDormancyHistory(plant.id)
 
-    assertEquals(result, GetDormancyHistoryResult.Read(Vector.empty))
+    assertEquals(historyResult, ReadDormancyHistoryResult.Listed(Vector.empty))
 
   test("should start dormancy on the day the previous period ended"):
     val start    = LocalDate.of(1970, 1, 1)
@@ -214,7 +214,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     )
 
     val dormancyResult = manager.editDormancy(plant.id, DormancyEdit.Start)
-    val archiveResult  = manager.archivePlant(plant.id)
+    val archiveResult  = manager.archive(plant.id)
 
     assertEquals(dormancyResult, EditDormancyResult.Edited(Vector(period)))
     assertEquals(archiveResult, ArchivePlantResult.Archived)
@@ -238,8 +238,8 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       val refs      = Refs()
       val manager   = buildPlantManager(refs, plantReadResult = ReadPlantResult.Found(plant), componentCheck = scenario.check)
 
-      val createResult = manager.createPlant(details.species, details.maybeNickname, details.location, substrate)
-      val editResult   = manager.editPlant(plant.id, details.species, details.maybeNickname, details.location, substrate)
+      val createResult = manager.create(details.species, details.maybeNickname, details.location, substrate)
+      val editResult   = manager.edit(plant.id, details.species, details.maybeNickname, details.location, substrate)
 
       assertEquals(createResult, scenario.registration)
       assertEquals(editResult, scenario.edit)
@@ -255,9 +255,9 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val refs      = Refs()
     val manager   = buildPlantManager(refs, addResult = AddPlantResult.AddFailed(failure), componentCheck = available, now = now, nextId = nextId)
 
-    val result = manager.createPlant(details.species, details.maybeNickname, details.location, details.substrate)
+    val createResult = manager.create(details.species, details.maybeNickname, details.location, details.substrate)
 
-    assertEquals(result, CreatePlantResult.CreateFailed(failure))
+    assertEquals(createResult, CreatePlantResult.CreateFailed(failure))
     assertEquals(refs.createdPlants.get(), Vector(expected))
     assertEquals(refs.plantUpdatesAtRefresh.get(), Vector.empty)
 
@@ -275,8 +275,8 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       val refs      = Refs()
       val manager   = buildPlantManager(refs, plantReadResult = scenario.plantReadResult)
 
-      val editResult    = manager.editPlant(plant.id, details.species, details.maybeNickname, details.location, substrate)
-      val archiveResult = manager.archivePlant(plant.id)
+      val editResult    = manager.edit(plant.id, details.species, details.maybeNickname, details.location, substrate)
+      val archiveResult = manager.archive(plant.id)
 
       assertEquals(editResult, scenario.edit)
       assertEquals(archiveResult, scenario.archive)
@@ -300,8 +300,8 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       val refs      = Refs()
       val manager = buildPlantManager(refs, plantReadResult = ReadPlantResult.Found(plant), updateResult = scenario.write, componentCheck = available)
 
-      val editResult    = manager.editPlant(plant.id, details.species, details.maybeNickname, details.location, details.substrate)
-      val archiveResult = manager.archivePlant(plant.id)
+      val editResult    = manager.edit(plant.id, details.species, details.maybeNickname, details.location, details.substrate)
+      val archiveResult = manager.archive(plant.id)
 
       assertEquals(editResult, scenario.edit)
       assertEquals(archiveResult, scenario.archive)
@@ -315,10 +315,10 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val manager =
       buildPlantManager(refs, plantReadResult = ReadPlantResult.Found(archivedPlant), historyRead = ListDormancyPeriodsResult.Read(Vector(period)))
 
-    val historyResult = manager.getDormancyHistory(plant.id)
+    val historyResult = manager.readDormancyHistory(plant.id)
     val editResult    = manager.editDormancy(plant.id, DormancyEdit.Start)
 
-    assertEquals(historyResult, GetDormancyHistoryResult.Read(Vector(period)))
+    assertEquals(historyResult, ReadDormancyHistoryResult.Listed(Vector(period)))
     assertEquals(editResult, EditDormancyResult.PlantArchived)
     assertEquals(refs.plantUpdatesAtRefresh.get(), Vector.empty)
 
@@ -362,11 +362,11 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       assertEquals(result, EditDormancyResult.InvalidDates)
       assertEquals(refs.plantUpdatesAtRefresh.get(), Vector.empty)
 
-  final private case class UnreadablePlant(plantReadResult: ReadPlantResult, history: GetDormancyHistoryResult, edit: EditDormancyResult)
-  private val missingPlant    = UnreadablePlant(ReadPlantResult.RecordMissing, GetDormancyHistoryResult.PlantMissing, EditDormancyResult.PlantMissing)
+  final private case class UnreadablePlant(plantReadResult: ReadPlantResult, history: ReadDormancyHistoryResult, edit: EditDormancyResult)
+  private val missingPlant = UnreadablePlant(ReadPlantResult.RecordMissing, ReadDormancyHistoryResult.PlantMissing, EditDormancyResult.PlantMissing)
   private val failedPlantRead = UnreadablePlant(
     ReadPlantResult.ReadFailed(plantOffline),
-    GetDormancyHistoryResult.ReadFailed(plantOffline),
+    ReadDormancyHistoryResult.ReadFailed(plantOffline),
     EditDormancyResult.EditFailed(plantOffline)
   )
   List(missingPlant, failedPlantRead).foreach: scenario =>
@@ -374,7 +374,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       val refs    = Refs()
       val manager = buildPlantManager(refs, plantReadResult = scenario.plantReadResult)
 
-      val historyResult = manager.getDormancyHistory(plant.id)
+      val historyResult = manager.readDormancyHistory(plant.id)
       val editResult    = manager.editDormancy(plant.id, DormancyEdit.Start)
 
       assertEquals(historyResult, scenario.history)
@@ -386,10 +386,10 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val refs    = Refs()
     val manager = buildPlantManager(refs, plantReadResult = ReadPlantResult.Found(plant), historyRead = ListDormancyPeriodsResult.ReadFailed(offline))
 
-    val historyResult = manager.getDormancyHistory(plant.id)
+    val historyResult = manager.readDormancyHistory(plant.id)
     val editResult    = manager.editDormancy(plant.id, DormancyEdit.Start)
 
-    assertEquals(historyResult, GetDormancyHistoryResult.ReadFailed(offline))
+    assertEquals(historyResult, ReadDormancyHistoryResult.ReadFailed(offline))
     assertEquals(editResult, EditDormancyResult.EditFailed(offline))
     assertEquals(refs.plantUpdatesAtRefresh.get(), Vector.empty)
 

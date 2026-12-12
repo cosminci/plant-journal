@@ -19,10 +19,10 @@ import language.experimental.captureChecking
 import scala.util.chaining.scalaUtilChainingOps
 
 trait PhotoManager:
-  def addPhoto(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult
-  def removePhoto(photo: PhotoId): RemovePhotoResult
-  def getPhotos(plant: PlantId, window: PhotoWindow): ListPhotosResult
-  def getPhotoContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult
+  def add(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult
+  def remove(photo: PhotoId): RemovePhotoResult
+  def list(plant: PlantId, window: PhotoWindow): ListPhotosResult
+  def readContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult
 
 object PhotoManager:
 
@@ -56,22 +56,22 @@ object PhotoManager:
       clock: Clock^
   )(using log: Logger^) extends PhotoManager:
 
-    override def addPhoto(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult =
+    override def add(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult =
       val addResult =
         for
-          _       <- rejectExistingIntent(plant, idempotencyKey)
-          derived <- deriveThumbnail(content)
-          result  <- persistNewPhoto(plant, content, derived, idempotencyKey)
-        yield result
+          _             <- rejectExistingIntent(plant, idempotencyKey)
+          derived       <- deriveThumbnail(content)
+          persistResult <- persistNewPhoto(plant, content, derived, idempotencyKey)
+        yield persistResult
       addResult.merge
 
     private def persistNewPhoto(plant: PlantId, content: PhotoContent, derived: PhotoContent, key: String) =
       val photo = PlantPhoto(PhotoId(ids.nextId()), plant, clock.now())
       for
-        _      <- recordIntent(key, photo)
-        _      <- writeContent(photo, content, derived, key)
-        result <- persistMetadata(photo, key)
-      yield result
+        _              <- recordIntent(key, photo)
+        _              <- writeContent(photo, content, derived, key)
+        metadataResult <- persistMetadata(photo, key)
+      yield metadataResult
 
     private def rejectExistingIntent(plant: PlantId, key: String) =
       journal.findByKey(key) match
@@ -120,13 +120,13 @@ object PhotoManager:
           logJournalFailure("discard photo write intent")(journal.discard(key))
           compensateContentDeleteAfterAddFailed(photo.id, reason).asLeft
 
-    override def removePhoto(photo: PhotoId): RemovePhotoResult =
+    override def remove(photo: PhotoId): RemovePhotoResult =
       val removalResult =
         for
-          key     <- recordRemoveIntent(photo)
-          removed <- removeMetadata(photo, key)
-          result  <- deleteContent(removed, key)
-        yield result
+          key          <- recordRemoveIntent(photo)
+          removed      <- removeMetadata(photo, key)
+          deleteResult <- deleteContent(removed, key)
+        yield deleteResult
       removalResult.merge
 
     private def recordRemoveIntent(photo: PhotoId) =
@@ -155,17 +155,17 @@ object PhotoManager:
           logJournalFailure("discard photo write intent")(journal.discard(key))
           compensateMetadataRestore(removed, reason).asLeft
 
-    override def getPhotos(plant: PlantId, window: PhotoWindow): ListPhotosResult =
+    override def list(plant: PlantId, window: PhotoWindow): ListPhotosResult =
       photos.list(plant, window).tap:
         case ListPhotosResult.ReadFailed(reason) => log.error("get photos", reason)
         case _                                   => ()
 
-    override def getPhotoContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
+    override def readContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
       photoFiles.read(photo, variant).tap:
         case PhotoReadResult.ReadFailed(reason) => log.error("get photo content", reason)
         case _                                  => ()
 
-    private def logJournalFailure(operation: String)(result: PhotoJournalWriteResult) = result match
+    private def logJournalFailure(operation: String)(writeResult: PhotoJournalWriteResult) = writeResult match
       case PhotoJournalWriteResult.RecordFailed(reason) => log.error(operation, reason)
       case PhotoJournalWriteResult.IntentMissing        => log.error(s"$operation: photo write intent is missing")
       case PhotoJournalWriteResult.Recorded             => ()

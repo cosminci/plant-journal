@@ -63,12 +63,12 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
       keyConflictKey      -> AddPhotoResult.KeyConflict
     )
     val photos = new PhotoManager:
-      override def addPhoto(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult =
+      override def add(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult =
         observedUploads.updateAndGet(_ :+ UploadCall(content, idempotencyKey))
         addResultsByIdempotencyKey.getOrElse(idempotencyKey, sys.error(s"unexpected upload key: $idempotencyKey"))
-      override def removePhoto(photo: PhotoId): RemovePhotoResult                          = sys.error("not exercised by upload scenarios")
-      override def getPhotos(plant: PlantId, window: PhotoWindow): ListPhotosResult        = sys.error("not exercised by upload scenarios")
-      override def getPhotoContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
+      override def remove(photo: PhotoId): RemovePhotoResult                           = sys.error("not exercised by upload scenarios")
+      override def list(plant: PlantId, window: PhotoWindow): ListPhotosResult         = sys.error("not exercised by upload scenarios")
+      override def readContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
         sys.error("not exercised by upload scenarios")
 
     supervised:
@@ -144,7 +144,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val photo     = PlantPhoto(PhotoId(photoUuid), plantId, date)
     val pageJson  = s"""{"photos":[{"id":"$photoUuid","capturedAt":"$date"}],"hasNextPage":false}"""
     val refs      = Refs()
-    val server    = buildPhotoApi(refs, getPhotosResult = ListPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
+    val server    = buildPhotoApi(refs, photoListResult = ListPhotosResult.Read(PhotoPage(Vector(photo), hasNextPage = false)))
 
     val response = sendGetRequest(path = s"/plants/${plantId.value}/photos", server)
 
@@ -158,7 +158,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val date      = Instant.parse("2026-01-01T00:00:00Z")
     val photo     = PlantPhoto(photoId, plantId, date)
     val refs      = Refs()
-    val server    = buildPhotoApi(refs, removePhotoResult = RemovePhotoResult.Removed(photo))
+    val server    = buildPhotoApi(refs, removeResult = RemovePhotoResult.Removed(photo))
 
     val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
 
@@ -173,8 +173,8 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val pngContent  = PhotoContent(ByteVector(pngBytes), Png)
 
     val refs       = Refs()
-    val jpegServer = buildPhotoApi(refs, getContentResult = PhotoReadResult.Read(jpegContent))
-    val pngServer  = buildPhotoApi(refs, getContentResult = PhotoReadResult.Read(pngContent))
+    val jpegServer = buildPhotoApi(refs, contentReadResult = PhotoReadResult.Read(jpegContent))
+    val pngServer  = buildPhotoApi(refs, contentReadResult = PhotoReadResult.Read(pngContent))
 
     val jpegResponse = sendGetRequest(path = s"/photos/${photoUuid}/content", jpegServer)
     val pngResponse  = sendGetRequest(path = s"/photos/${photoUuid}/content", pngServer)
@@ -188,7 +188,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val photoUuid     = buildUuid(21)
     val jpegBytes     = Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)
     val refs          = Refs()
-    val defaultServer = buildPhotoApi(refs, getContentResult = PhotoReadResult.Read(PhotoContent(ByteVector(jpegBytes), Jpeg)))
+    val defaultServer = buildPhotoApi(refs, contentReadResult = PhotoReadResult.Read(PhotoContent(ByteVector(jpegBytes), Jpeg)))
 
     val _ = sendGetRequest(path = s"/photos/${photoUuid}/content", defaultServer)
     val _ = sendGetRequest(path = s"/photos/${photoUuid}/content?variant=original", defaultServer)
@@ -199,7 +199,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
   test("should pass listing parameters to the photo manager"):
     val plantId = PlantId("p1")
     val refs    = Refs()
-    val server  = buildPhotoApi(refs, getPhotosResult = ListPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
+    val server  = buildPhotoApi(refs, photoListResult = ListPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)))
 
     val _ = sendGetRequest(path = s"/plants/${plantId.value}/photos?offset=5&pageSize=10", server)
 
@@ -252,7 +252,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val photoUuid = buildUuid(21)
     val photoId   = PhotoId(photoUuid)
     val refs      = Refs()
-    val server    = buildPhotoApi(refs, removePhotoResult = RemovePhotoResult.PhotoMissing)
+    val server    = buildPhotoApi(refs, removeResult = RemovePhotoResult.PhotoMissing)
 
     val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
 
@@ -263,7 +263,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
     val photoUuid         = buildUuid(21)
     val photoId           = PhotoId(photoUuid)
     val refs              = Refs()
-    val server            = buildPhotoApi(refs, removePhotoResult = RemovePhotoResult.RemoveFailed(RuntimeException("store down")))
+    val server            = buildPhotoApi(refs, removeResult = RemovePhotoResult.RemoveFailed(RuntimeException("store down")))
     val removeFailureBody = parseJson("""{"message":"photo could not be removed"}""")
 
     val response = sendDeleteRequest(path = s"/photos/${photoUuid}", server)
@@ -274,7 +274,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
   test("should return 500 when listing photos fails"):
     val plantId = PlantId("p1")
     val refs    = Refs()
-    val server  = buildPhotoApi(refs, getPhotosResult = ListPhotosResult.ReadFailed(RuntimeException("store down")))
+    val server  = buildPhotoApi(refs, photoListResult = ListPhotosResult.ReadFailed(RuntimeException("store down")))
 
     val response = sendGetRequest(path = s"/plants/${plantId.value}/photos", server)
 
@@ -284,7 +284,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
   test("should return 404 when photo content is missing"):
     val photoUuid = buildUuid(21)
     val refs      = Refs()
-    val server    = buildPhotoApi(refs, getContentResult = PhotoReadResult.ContentMissing)
+    val server    = buildPhotoApi(refs, contentReadResult = PhotoReadResult.ContentMissing)
 
     val response = sendGetRequest(path = s"/photos/${photoUuid}/content", server)
 
@@ -294,7 +294,7 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
   test("should return 500 when reading photo content fails"):
     val photoUuid       = buildUuid(21)
     val refs            = Refs()
-    val server          = buildPhotoApi(refs, getContentResult = PhotoReadResult.ReadFailed(RuntimeException("store down")))
+    val server          = buildPhotoApi(refs, contentReadResult = PhotoReadResult.ReadFailed(RuntimeException("store down")))
     val readFailureBody = parseJson("""{"message":"photo content could not be read"}""")
 
     val response = sendGetRequest(path = s"/photos/${photoUuid}/content", server)
@@ -312,27 +312,27 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
   private def buildPhotoManagerStub(
       refs: Refs,
-      removePhotoResult: RemovePhotoResult,
-      getPhotosResult: ListPhotosResult,
-      getContentResult: PhotoReadResult
+      removeResult: RemovePhotoResult,
+      photoListResult: ListPhotosResult,
+      contentReadResult: PhotoReadResult
   ) =
     new PhotoManager:
-      override def addPhoto(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult =
+      override def add(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult =
         sys.error("not exercised by stub scenarios")
-      override def removePhoto(photo: PhotoId): RemovePhotoResult =
-        refs.removedIds.updateAndGet(_ :+ photo).pipe(_ => removePhotoResult)
-      override def getPhotos(plant: PlantId, window: PhotoWindow): ListPhotosResult =
-        refs.requestedWindows.updateAndGet(_ :+ window).pipe(_ => getPhotosResult)
-      override def getPhotoContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
-        refs.requestedVariants.updateAndGet(_ :+ variant).pipe(_ => getContentResult)
+      override def remove(photo: PhotoId): RemovePhotoResult =
+        refs.removedIds.updateAndGet(_ :+ photo).pipe(_ => removeResult)
+      override def list(plant: PlantId, window: PhotoWindow): ListPhotosResult =
+        refs.requestedWindows.updateAndGet(_ :+ window).pipe(_ => photoListResult)
+      override def readContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
+        refs.requestedVariants.updateAndGet(_ :+ variant).pipe(_ => contentReadResult)
 
   private def buildPhotoApi(
       refs: Refs,
-      removePhotoResult: RemovePhotoResult = RemovePhotoResult.PhotoMissing,
-      getPhotosResult: ListPhotosResult = ListPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)),
-      getContentResult: PhotoReadResult = PhotoReadResult.ContentMissing
+      removeResult: RemovePhotoResult = RemovePhotoResult.PhotoMissing,
+      photoListResult: ListPhotosResult = ListPhotosResult.Read(PhotoPage(Vector.empty, hasNextPage = false)),
+      contentReadResult: PhotoReadResult = PhotoReadResult.ContentMissing
   ) =
-    val photos = buildPhotoManagerStub(refs, removePhotoResult, getPhotosResult, getContentResult)
+    val photos = buildPhotoManagerStub(refs, removeResult, photoListResult, contentReadResult)
     TapirStubInterpreter(SttpBackendStub.synchronous)
       .whenServerEndpointsRunLogic(PhotoApi.serverEndpoints(1.mebibytes)(using photos))
       .backend()

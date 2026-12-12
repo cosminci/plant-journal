@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OperationForm } from "../../src/app/OperationForm";
 import { initialSubstrateParts } from "../../src/app/SubstrateFields";
 import * as Journal from "../../src/domain/Journal";
-import { buildCareOperation, buildRepotOperation } from "./JournalTestSupport";
 
 const perliteId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003");
 const pineBarkId = Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000004");
@@ -147,9 +146,13 @@ describe("OperationForm", () => {
     let cancelled = false;
     Testing.render(() => (
       <Form
-        initial={
-          buildCareOperation({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" }).details
-        }
+        initial={{
+          kind: "care",
+          actions: new Set(["watered"]),
+          pesticides: new Set(),
+          moisture: "wet",
+          maybeNote: null,
+        }}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
         onAddSubstrateComponent={() => undefined}
@@ -194,12 +197,20 @@ describe("OperationForm", () => {
     expect(cancelled).toBe(true);
   });
 
+  const repot: Journal.OperationDetails = {
+    kind: "repot",
+    substrate: Journal.makeSubstrate([
+      { component: perliteId, share: Journal.parsePercentage(100) },
+    ]),
+    maybeNote: null,
+  };
+
   it("should require distinct substrate components with shares totaling at most 100", async () => {
     const user = userEvent.setup();
     const submitted: Journal.OperationDetails[] = [];
     Testing.render(() => (
       <Form
-        initial={buildRepotOperation("o1", "2026-01-01T00:00:00Z").details}
+        initial={repot}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
         onAddSubstrateComponent={() => undefined}
@@ -279,7 +290,7 @@ describe("OperationForm", () => {
     const user = userEvent.setup();
     Testing.render(() => (
       <Form
-        initial={buildRepotOperation("o1", "2026-01-01T00:00:00Z").details}
+        initial={repot}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
         onAddSubstrateComponent={() => undefined}
@@ -539,9 +550,13 @@ describe("OperationForm", () => {
     let deletions = 0;
     Testing.render(() => (
       <Form
-        initial={
-          buildCareOperation({ id: "o1", date: "2026-01-01T00:00:00Z", moisture: "wet" }).details
-        }
+        initial={{
+          kind: "care",
+          actions: new Set(["watered"]),
+          pesticides: new Set(),
+          moisture: "wet",
+          maybeNote: null,
+        }}
         substrateComponents={substrateComponents}
         pesticides={pesticides}
         onAddSubstrateComponent={() => undefined}

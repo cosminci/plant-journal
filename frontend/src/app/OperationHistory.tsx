@@ -1,7 +1,7 @@
 import { For, Match, Show, Switch, createEffect, createSignal, on } from "solid-js";
 import type { Component } from "solid-js";
 import * as Journal from "../domain/Journal";
-import { recentOperationCount } from "../usecases/JournalLoader";
+import { recentOperationPageSize } from "../usecases/JournalLoader";
 import * as Labels from "./JournalLabels";
 import { buildEditOperationControlId } from "./ControlIds";
 import { OperationCell } from "./OperationCell";
@@ -53,7 +53,7 @@ export const OperationHistory: Component<OperationHistoryProps> = (props) => {
     setState({ kind: "loading" });
     const outcome = await props
       .getOperations({
-        offset: Journal.parseNonNegativeInt(recentOperationCount + (page - 1) * historyPageSize),
+        offset: Journal.parseNonNegativeInt(recentOperationPageSize + (page - 1) * historyPageSize),
         size: historyPageSize,
       })
       .then(

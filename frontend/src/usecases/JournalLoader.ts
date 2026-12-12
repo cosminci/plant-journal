@@ -3,7 +3,7 @@ import type { OperationClient } from "../domain/Operation";
 import type { PesticideClient } from "../domain/PesticideCatalog";
 import type { PlantClient } from "../domain/Plant";
 import type { SubstrateClient } from "../domain/SubstrateCatalog";
-import { isAttentionProjectionValid } from "./AttentionProjection";
+import { hasUniqueKnownPlantIds } from "./AttentionProjection";
 
 export const findOpenDormancyPeriod = (
   periods: readonly Journal.DormancyPeriod[],
@@ -23,11 +23,11 @@ export interface CemeteryHistory {
   readonly page: Journal.OperationPage;
 }
 
-export const recentOperationCount = Journal.parsePositiveInt(3);
-const recentWindow = { offset: Journal.parseNonNegativeInt(0), size: recentOperationCount };
+export const recentOperationPageSize = Journal.parsePositiveInt(3);
+const recentWindow = { offset: Journal.parseNonNegativeInt(0), size: recentOperationPageSize };
 
 type LoadResult =
-  | { kind: "garden"; histories: readonly GardenHistory[]; count: Journal.NonNegativeInt }
+  | { kind: "garden"; histories: readonly GardenHistory[]; archivedCount: Journal.NonNegativeInt }
   | { kind: "cemetery"; histories: readonly CemeteryHistory[] }
   | { kind: "failed" };
 
@@ -67,7 +67,7 @@ export const createJournalLoader = (ports: JournalReads, updates: JournalUpdates
   };
 
   return {
-    cancel: () => {
+    ignorePendingLoadResults: () => {
       ++loadVersion;
     },
     activeIds: () => activeIds,
@@ -105,7 +105,7 @@ export const createJournalLoader = (ports: JournalReads, updates: JournalUpdates
         const maybeAttention = updates.attention();
         if (
           maybeAttention !== undefined &&
-          !isAttentionProjectionValid(maybeAttention, gardenPlantIds, updates.recentlyArchived())
+          !hasUniqueKnownPlantIds(maybeAttention, gardenPlantIds, updates.recentlyArchived())
         ) {
           publishLoadFailure();
           return;
@@ -146,7 +146,7 @@ export const createJournalLoader = (ports: JournalReads, updates: JournalUpdates
               periods: maybePeriods,
             });
           }
-          updates.publish({ kind: "garden", histories, count: archivedCountResult.count });
+          updates.publish({ kind: "garden", histories, archivedCount: archivedCountResult.count });
         });
       }),
     loadCemetery: () =>

@@ -40,7 +40,11 @@ describe("JournalLoader", () => {
 
     expect(gardenRefs.updates).toEqual([
       { components: [], mixes: [], pesticides: [] },
-      { kind: "garden", histories: [{ kind: "garden", plant, page, periods: [] }], count: 1 },
+      {
+        kind: "garden",
+        histories: [{ kind: "garden", plant, page, periods: [] }],
+        archivedCount: 1,
+      },
     ]);
     expect(cemeteryRefs.updates).toEqual([
       {
@@ -79,7 +83,7 @@ describe("JournalLoader", () => {
 
     expect(refs.updates).toEqual([
       { components: [], mixes: [], pesticides: [] },
-      { kind: "garden", histories: [{ kind: "garden", plant, page, periods }], count: 1 },
+      { kind: "garden", histories: [{ kind: "garden", plant, page, periods }], archivedCount: 1 },
     ]);
     expect(loader.activeIds()).toEqual(new Set([plant.id]));
   });
@@ -156,7 +160,7 @@ describe("JournalLoader", () => {
     }
   });
 
-  it("should fail an invalid projection without replacing active IDs", async () => {
+  it("should reject an unknown plant ID without replacing active IDs", async () => {
     const samples: Journal.AttentionProjection["plants"][number][] = [];
     const refs: Refs = {
       updates: [],
@@ -224,7 +228,7 @@ describe("JournalLoader", () => {
         );
       });
 
-      loader.cancel();
+      loader.ignorePendingLoadResults();
       finishRead(readResult);
       await load;
 

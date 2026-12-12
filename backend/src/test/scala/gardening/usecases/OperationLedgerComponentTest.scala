@@ -2,7 +2,7 @@ package gardening.usecases
 
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult, InvalidOperationReferences}
 import gardening.ports.PesticideStore.{GetPesticidesResult, AddPesticideResult}
-import gardening.ports.PlantStore.{GetPlantResult, GetPlantsResult, AddPlantResult, ArchivedCountResult, UpdatePlantResult}
+import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
 import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
 import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
 import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
@@ -305,7 +305,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
     val details       = PlantDetails(Species("Ficus"), maybeNickname = none, Location("Office"), substrate, PlantStatus.Archived)
     val archivedPlant = Plant(plantId, details, registeredAt = Instant.EPOCH)
     val refs          = Refs()
-    val ledger        = buildOperationLedger(refs, getPlantResult = GetPlantResult.Read(archivedPlant))
+    val ledger        = buildOperationLedger(refs, plantReadResult = ReadPlantResult.Found(archivedPlant))
 
     assertEquals(ledger.logOperation(plantId, date, care), LogOperationResult.PlantArchived)
     assertEquals(ledger.logOperation(plantId, date, repot), LogOperationResult.PlantArchived)
@@ -314,14 +314,14 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
   test("should preserve missing and unreadable plant outcomes without recording an operation"):
     val failure = RuntimeException("plant unavailable")
     val cases   = List(
-      (response = GetPlantResult.RecordMissing, expected = LogOperationResult.PlantMissing),
-      (response = GetPlantResult.ReadFailed(failure), expected = LogOperationResult.LoggingFailed(failure))
+      (response = ReadPlantResult.RecordMissing, expected = LogOperationResult.PlantMissing),
+      (response = ReadPlantResult.ReadFailed(failure), expected = LogOperationResult.LoggingFailed(failure))
     )
     val refs = Refs()
 
     cases.foreach: scenario =>
       val callsBefore = refs.recordedOperations.get()
-      val ledger      = buildOperationLedger(refs, getPlantResult = scenario.response)
+      val ledger      = buildOperationLedger(refs, plantReadResult = scenario.response)
 
       assertEquals(ledger.logOperation(plantId, date, care), scenario.expected)
       assertEquals(refs.recordedOperations.get(), callsBefore)
@@ -461,7 +461,7 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
 
   private def buildOperationLedger(
       refs: Refs,
-      getPlantResult: GetPlantResult = GetPlantResult.Read(activePlant),
+      plantReadResult: ReadPlantResult = ReadPlantResult.Found(activePlant),
       getOperationsResult: GetOperationsResult = GetOperationsResult.Read(OperationPage(Vector.empty, hasNextPage = false)),
       operationDateRangeResult: GetOperationDateRangeResult = GetOperationDateRangeResult.Read(OperationDateRange.Empty),
       getLatestRepotResult: GetLatestRepotResult = GetLatestRepotResult.NotRecorded,
@@ -480,11 +480,11 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       def incrementSubstrateComponent(component: SubstrateComponentId): Unit = ()
       def incrementPesticide(pesticide: PesticideId): Unit                   = ()
     val plantStore = new PlantStore:
-      override def addPlant(plant: Plant): AddPlantResult          = fail("operations must not add plants")
-      override def getPlants(status: PlantStatus): GetPlantsResult = fail("operations must not list plants")
-      override def getArchivedCount: ArchivedCountResult           = fail("operations must not count plants")
-      override def getPlant(plant: PlantId): GetPlantResult        = getPlantResult
-      override def updatePlant(plant: Plant): UpdatePlantResult    = fail("operations must not update plants")
+      override def add(plant: Plant): AddPlantResult           = fail("operations must not add plants")
+      override def list(status: PlantStatus): ListPlantsResult = fail("operations must not list plants")
+      override def countArchived: CountArchivedPlantsResult    = fail("operations must not count plants")
+      override def read(plant: PlantId): ReadPlantResult       = plantReadResult
+      override def update(plant: Plant): UpdatePlantResult     = fail("operations must not update plants")
     val store = new OperationStore:
       override def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult =
         refs.requestedOperationWindows.updateAndGet(_ :+ (plant -> window)).pipe(_ => getOperationsResult)

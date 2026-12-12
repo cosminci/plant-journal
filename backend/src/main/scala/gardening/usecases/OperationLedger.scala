@@ -2,7 +2,7 @@ package gardening.usecases
 
 import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult}
 import gardening.ports.OperationStore.{InvalidOperationReferences, EditOperationResult}
-import gardening.ports.PlantStore.GetPlantResult
+import gardening.ports.PlantStore.ReadPlantResult
 import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
 import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 import OperationLedger.{LogOperationResult, DeleteOperationResult}
@@ -75,12 +75,12 @@ object OperationLedger:
         case _                                              => ()
 
     override def logOperation(plant: PlantId, date: Instant, details: OperationDetails): LogOperationResult = lock.exclusively:
-      plantStore.getPlant(plant) match
-        case GetPlantResult.RecordMissing      => LogOperationResult.PlantMissing
-        case GetPlantResult.ReadFailed(reason) =>
+      plantStore.read(plant) match
+        case ReadPlantResult.RecordMissing      => LogOperationResult.PlantMissing
+        case ReadPlantResult.ReadFailed(reason) =>
           LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
-        case GetPlantResult.Read(found) if found.details.status === PlantStatus.Archived => LogOperationResult.PlantArchived
-        case _: GetPlantResult.Read                                                      =>
+        case ReadPlantResult.Found(storedPlant) if storedPlant.details.status === PlantStatus.Archived => LogOperationResult.PlantArchived
+        case _: ReadPlantResult.Found                                                                  =>
           logAfterValidatingDetails(Operation(OperationId(ids.nextId().toString), plant, date, details))
 
     private def logAfterValidatingDetails(operation: Operation) =

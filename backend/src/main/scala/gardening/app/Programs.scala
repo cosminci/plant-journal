@@ -77,8 +77,8 @@ object Programs:
         plantLock,
         () => attention.refreshAll().discard
       )
-    plants.getPlants(PlantStatus.Active).discard
-    plants.getPlants(PlantStatus.Archived).discard
+    plants.list(PlantStatus.Active).discard
+    plants.list(PlantStatus.Archived).discard
     Programs(
       plants,
       PhotoManager.make(using photos, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock),

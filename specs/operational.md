@@ -24,7 +24,7 @@ Opening the cemetery loads archived histories, so its cost grows with that histo
 
 `application.conf` defines defaults. Settings do not require overrides. Invalid settings prevent startup and identify the failing field.
 
-The service needs a writable SQLite journal and a separate writable photo directory. See the [schema consolidation procedure](../unraid/README.md#schema-consolidation) before replacing a journal with the previous migration history.
+The service needs a writable SQLite journal and a separate writable photo directory.
 
 ## Local data and refresh
 
@@ -37,3 +37,13 @@ Refresh takes a consistent SQLite snapshot without stopping NAS writes. It does 
 Run one container with no replicas. `unraid/plant-journal.xml` owns the container settings. Include the journal in Appdata Backup; back up the separate photo directory independently.
 
 Follow the [Unraid runbook](../unraid/README.md) for deployment and [security guidance](../SECURITY.md) for exposure.
+
+## Schema consolidation
+
+1. Fold the final schema into a schema-only V1 and remove superseded migrations. Verify that V1 creates the same schema as the full migration chain.
+2. Pause WUD before [publishing](../ci/specs/operational.md#publishing). Start the new image with an empty database and a separate photo directory, then stop it.
+3. On the NAS, confirm that all old migrations ran and resolve pending photo writes with the old image. Stop the app, take a SQLite `.backup`, and retain the old image and photo directory.
+4. Import all application rows from the backup in one transaction, using explicit column lists and copying parent tables first. Keep the new Flyway history.
+5. Before swapping the database, verify that all rows match, `PRAGMA integrity_check` returns `ok`, and `PRAGMA foreign_key_check` returns no rows. Deploy the new image, check startup and journal reads, then resume WUD.
+
+If deployment fails, keep WUD paused and stop the app. Preserve any post-cutover writes before restoring the backup and old image together.

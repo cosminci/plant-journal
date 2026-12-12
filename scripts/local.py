@@ -102,7 +102,7 @@ def validate_snapshot(path: Path) -> None:
             connection.execute(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank"
             ).fetchall() == [("1",)],
-            "NAS snapshot has incompatible migration history. Follow unraid/README.md#schema-consolidation first.",
+            "NAS snapshot has incompatible migration history. See specs/operational.md#schema-consolidation.",
         )
 
 

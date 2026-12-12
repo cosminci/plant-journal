@@ -4,8 +4,23 @@ import * as Vitest from "vitest";
 import { PlantPhotosSheet } from "../../src/app/PlantPhotosSheet";
 import * as Journal from "../../src/domain/Journal";
 import type { PlantPhotoClient } from "../../src/domain/PlantPhoto";
-import { buildFicus } from "./JournalTestSupport";
 
+const fern: Journal.Plant = {
+  id: Journal.parsePlantId("p1"),
+  registeredAt: Journal.parseInstant("2026-02-01T00:00:00Z"),
+  details: {
+    species: Journal.parseSpecies("Ficus lyrata"),
+    maybeNickname: Journal.parseNickname("Fern"),
+    location: Journal.parseLocation("Balcony"),
+    substrate: Journal.makeSubstrate([
+      {
+        component: Journal.parseSubstrateComponentId("00000000-0000-4000-8000-000000000003"),
+        share: Journal.parsePercentage(100),
+      },
+    ]),
+    status: "active",
+  },
+};
 const photo1: Journal.PlantPhoto = {
   id: Journal.parsePhotoId("00000000-0000-4000-8000-000000000031"),
   capturedAt: Journal.parseInstant("2026-05-15T10:00:00Z"),
@@ -57,7 +72,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   Vitest.it("should load the first page on open and focus the dialog", async () => {
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1, photo2])] });
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
 
     const dialog = Testing.screen.getByRole("dialog", { name: /Photos for/ });
@@ -89,7 +104,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       };
 
       Testing.render(() => (
-        <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+        <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
       ));
 
       // Wait for page 1 to load
@@ -146,7 +161,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     client.addPhoto = () => addPromise;
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
     await Testing.screen.findByAltText(/Photo from/);
 
@@ -199,7 +214,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       });
 
       Testing.render(() => (
-        <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+        <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
       ));
 
       // Page 1 loads
@@ -229,7 +244,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     client.getPhotos = () => Promise.reject(new Error("network down"));
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
 
     Vitest.expect(await Testing.screen.findByRole("alert")).toHaveTextContent(
@@ -240,7 +255,7 @@ Vitest.describe("PlantPhotosSheet", () => {
   Vitest.it("should show empty state when first page has no photos", async () => {
     const client = buildPhotoClient({ getPhotosResults: [photosPage([])] });
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
 
     Vitest.expect(await Testing.screen.findByText("No photos yet.")).toBeInTheDocument();
@@ -260,7 +275,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       });
 
       Testing.render(() => (
-        <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+        <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
       ));
       await Testing.screen.findByAltText(/Photo from/);
 
@@ -291,7 +306,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     client.addPhoto = addPhotoSpy;
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
     await Testing.screen.findByText("No photos yet.");
 
@@ -316,7 +331,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       if (rejected) client.addPhoto = () => Promise.reject(new Error("offline"));
 
       Testing.render(() => (
-        <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+        <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
       ));
       await Testing.screen.findByAltText(/Photo from/);
 
@@ -348,7 +363,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     });
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
     await Testing.screen.findByText("No photos yet.");
 
@@ -383,7 +398,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       };
 
       Testing.render(() => (
-        <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+        <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
       ));
       Vitest.expect(Testing.screen.getByText("Loading photos…")).toBeInTheDocument();
 
@@ -411,7 +426,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1])] });
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
 
     const thumbnail = await Testing.screen.findByRole("button", {
@@ -449,7 +464,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1])] });
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
 
     await user.click(await Testing.screen.findByAltText(/Photo from/));
@@ -465,7 +480,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1])] });
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
 
     await user.click(await Testing.screen.findByAltText(/Photo from/));
@@ -489,7 +504,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     });
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
 
     await Testing.screen.findAllByAltText(/Photo from/);
@@ -538,7 +553,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     };
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
     await Testing.screen.findAllByAltText(/Photo from/);
 
@@ -586,7 +601,7 @@ Vitest.describe("PlantPhotosSheet", () => {
       });
 
       Testing.render(() => (
-        <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+        <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
       ));
       await Testing.screen.findAllByAltText(/Photo from/);
 
@@ -613,7 +628,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     });
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
 
     await Testing.screen.findAllByAltText(/Photo from/);
@@ -650,7 +665,7 @@ Vitest.describe("PlantPhotosSheet", () => {
         client.removePhoto = () => Promise.reject(new Error("offline"));
 
       Testing.render(() => (
-        <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+        <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
       ));
 
       await Testing.screen.findByAltText(/Photo from/);
@@ -675,7 +690,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     const client = buildPhotoClient({ getPhotosResults: [photosPage([])] });
 
     const { unmount } = Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={onCancel} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={onCancel} />
     ));
     await Testing.screen.findByText("No photos yet.");
 
@@ -692,9 +707,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     const onCancel = Vitest.vi.fn();
     const client = buildPhotoClient({ getPhotosResults: [photosPage([photo1])] });
 
-    Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={onCancel} />
-    ));
+    Testing.render(() => <PlantPhotosSheet plant={fern} photos={client} onCancel={onCancel} />);
 
     // Overlay open: Escape closes the overlay, not the sheet
     await user.click(await Testing.screen.findByAltText(/Photo from/));
@@ -726,9 +739,7 @@ Vitest.describe("PlantPhotosSheet", () => {
         finishUpload = resolve;
       });
 
-    Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={onCancel} />
-    ));
+    Testing.render(() => <PlantPhotosSheet plant={fern} photos={client} onCancel={onCancel} />);
     await Testing.screen.findByText("No photos yet.");
 
     const fileInput = Testing.screen.getByLabelText("Choose a photo to upload");
@@ -749,7 +760,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     const client = buildPhotoClient({ getPhotosResults: [photosPage([])] });
 
     const { unmount } = Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={onCancel} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={onCancel} />
     ));
     await Testing.screen.findByText("No photos yet.");
 
@@ -768,7 +779,7 @@ Vitest.describe("PlantPhotosSheet", () => {
     client.addPhoto = addPhotoSpy;
 
     Testing.render(() => (
-      <PlantPhotosSheet plant={buildFicus()} photos={client} onCancel={() => undefined} />
+      <PlantPhotosSheet plant={fern} photos={client} onCancel={() => undefined} />
     ));
     await Testing.screen.findByText("No photos yet.");
 

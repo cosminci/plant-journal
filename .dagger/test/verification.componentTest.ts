@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { selectAffected } from "../src/selection";
+import type { Selection } from "../src/domain";
 import { verifySelection } from "../src/verification";
 
 function buildRecordingGates() {
@@ -22,18 +22,15 @@ function buildRecordingGates() {
 }
 
 describe("verifySelection", () => {
-  it.each([
-    [[], []],
-    [["backend/a.scala"], ["backend", "contract"]],
-    [["frontend/a.ts"], ["frontend"]],
-    [["scripts/local.py"], ["pipeline"]],
-    [
-      ["contract/openapi.yaml", "dagger.toml"],
-      ["backend", "contract", "frontend", "pipeline"],
-    ],
-  ])("should run only the required gates for %j", async (paths, expected) => {
+  it.each<{ selection: Selection; expected: string[] }>([
+    { selection: { kind: "none" }, expected: [] },
+    { selection: { kind: "some", components: ["backend"] }, expected: ["backend", "contract"] },
+    { selection: { kind: "some", components: ["frontend"] }, expected: ["frontend"] },
+    { selection: { kind: "some", components: ["pipeline"] }, expected: ["pipeline"] },
+    { selection: { kind: "all" }, expected: ["backend", "contract", "frontend", "pipeline"] },
+  ])("should run only the required gates for $selection", async ({ selection, expected }) => {
     const { calls, gates } = buildRecordingGates();
-    const result = await verifySelection(selectAffected(paths), gates);
+    const result = await verifySelection(selection, gates);
     expect(calls).toEqual(expected);
     expect(result).toBe(
       expected.length ? `verify: ${expected.join(", ")} ok` : "verify: nothing affected",

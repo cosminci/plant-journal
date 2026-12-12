@@ -92,6 +92,7 @@ Vitest.describe("changing the journal", () => {
     const archivePlant = Vitest.vi.fn(() => Promise.resolve({ kind: "archived" as const }));
     const journal = {
       ...JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       }),
@@ -132,6 +133,7 @@ Vitest.describe("changing the journal", () => {
       });
       const deletedOperationIds: Journal.OperationId[] = [];
       const journal = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: {
           p1: [
@@ -186,6 +188,7 @@ Vitest.describe("changing the journal", () => {
     const deleteOperation = Vitest.vi.fn(() => Promise.resolve({ kind: "deleted" as const }));
     const journal = {
       ...JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult([existing])] },
       }),
@@ -237,6 +240,7 @@ Vitest.describe("changing the journal", () => {
       const deleteOperation = Vitest.vi.fn(() => Promise.resolve({ kind: "deleted" as const }));
       const journal = {
         ...JournalFixtures.buildJournal({
+          getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
           attentionProjection: unavailableFicusAttention,
           getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult([existing])] },
         }),
@@ -354,6 +358,7 @@ Vitest.describe("changing the journal", () => {
         moisture: "wet",
       });
       const base = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult([existing])] },
         deleteOperationResult: { kind: "deleted" },
@@ -577,6 +582,7 @@ Vitest.describe("changing the journal", () => {
     ];
     for (const { outcome, message } of cases) {
       const base = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
@@ -618,6 +624,7 @@ Vitest.describe("changing the journal", () => {
     async () => {
       const user = userEvent.setup();
       const base = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
@@ -738,6 +745,7 @@ Vitest.describe("changing the journal", () => {
       details: Journal.OperationDetails;
     }[] = [];
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: {
         p1: [
@@ -980,6 +988,7 @@ Vitest.describe("changing the journal", () => {
   Vitest.it("should trap Tab and close the operation editor with Escape", async () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1040,6 +1049,7 @@ Vitest.describe("changing the journal", () => {
       maybeInfo: null,
     };
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       componentAddResult: {
@@ -1127,6 +1137,7 @@ Vitest.describe("changing the journal", () => {
     }[] = [];
     const deletedMixes: Journal.SubstrateMixId[] = [];
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       getSubstrateMixesResult: { kind: "read", entries: [existingMix] },
@@ -1235,6 +1246,7 @@ Vitest.describe("changing the journal", () => {
       };
       const journal = {
         ...JournalFixtures.buildJournal({
+          getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
           attentionProjection: unavailableFicusAttention,
           getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
           getSubstrateMixesResult: { kind: "read", entries: [existingMix] },
@@ -1303,6 +1315,7 @@ Vitest.describe("changing the journal", () => {
   Vitest.it("should keep the operation open after a collapsed pesticide editor saves", async () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1409,6 +1422,7 @@ Vitest.describe("changing the journal", () => {
       pesticides: new Set([neemId]),
     });
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: {
         p1: [JournalFixtures.buildOperationsReadResult([existingOperation])],
@@ -1532,6 +1546,7 @@ Vitest.describe("changing the journal", () => {
       };
       const archivedPesticides: Journal.PesticideId[] = [];
       const journal = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         getPesticidesResult: {
@@ -1609,6 +1624,7 @@ Vitest.describe("changing the journal", () => {
     async () => {
       const user = userEvent.setup();
       const journal = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         componentArchiveResult: {
@@ -1677,6 +1693,7 @@ Vitest.describe("changing the journal", () => {
     );
     const journal = {
       ...JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         getPesticidesResult: { kind: "read", entries: [neem] },
@@ -1719,6 +1736,7 @@ Vitest.describe("changing the journal", () => {
       const user = userEvent.setup();
       const archivedComponents: Journal.SubstrateComponentId[] = [];
       const journal = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         archivedComponents,
@@ -1763,6 +1781,7 @@ Vitest.describe("changing the journal", () => {
       const user = userEvent.setup();
       const neemId = Journal.parsePesticideId("00000000-0000-4000-8001-000000000003");
       const journal = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         getPesticidesResult: {
@@ -1812,6 +1831,7 @@ Vitest.describe("changing the journal", () => {
     async () => {
       const user = userEvent.setup();
       const journal = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
@@ -1989,6 +2009,7 @@ Vitest.describe("changing the journal", () => {
     ];
     for (const { journalOpts, openEditor } of cases) {
       const journal = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         ...journalOpts,
@@ -2063,6 +2084,7 @@ Vitest.describe("changing the journal", () => {
     ];
     for (const { journalOpts, openEditor } of cases) {
       const journal = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
         ...journalOpts,

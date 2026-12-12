@@ -53,7 +53,7 @@ describe("plant search filtering", () => {
     );
     const unrelated = buildGardenHistory({ species: Journal.parseSpecies("Fern") }, "unrelated");
 
-    const matched = filterHistoriesBySearch([bySpecies, byNickname, byLocation, unrelated], "mon");
+    const matched = filterHistoriesBySearch([bySpecies, byNickname, byLocation, unrelated], "MoN");
 
     expect(matched.map((h) => h.plant.id)).toEqual(["species", "nickname"]);
   });

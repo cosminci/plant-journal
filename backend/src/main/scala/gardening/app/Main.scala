@@ -36,8 +36,7 @@ object Main:
 
     val registry          = (new PrometheusRegistry).tap(JvmMetrics.builder().register(_))
     val prometheusMetrics = PrometheusMetrics[Identity](namespace = "gardening", registry = registry).addRequestsTotal().addRequestsDuration()
-    val feedHeartbeats    = ConnectionHeartbeats.make(staleness = config.attention.feedStalenessThreshold)(using SystemClock)
-    PrometheusAttentionFeedMetrics.register(registry, () => feedHeartbeats.liveCount)
+    val feedMetrics       = PrometheusAttentionFeedMetrics.make(registry, staleness = config.attention.feedStalenessThreshold)(using SystemClock)
     PrometheusStorageMetrics.register(registry, Paths.get(config.storage.dbPath), config.storage.photosDir)
 
     val serverResult = Using.resource(AppResources.acquire(SqliteLocation.File(config.storage.dbPath), config.storage.lockTimeout)): resources =>
@@ -46,7 +45,7 @@ object Main:
         val programs  = Programs.make(resources, config, registry)
         val endpoints = List(HealthApi.serverEndpoint, prometheusMetrics.metricsEndpoint) ++
           PlantApi.serverEndpoints(using programs.plants) ++
-          AttentionApi.serverEndpoints(using programs.plantAttentionMonitor, feedHeartbeats) ++
+          AttentionApi.serverEndpoints(using programs.plantAttentionMonitor, feedMetrics) ++
           OperationApi.serverEndpoints(using programs.operations) ++
           SubstrateApi.serverEndpoints(using programs.substrateCatalog) ++
           PhotoApi.serverEndpoints(config.photo.maxUploadSize)(using programs.photos) ++

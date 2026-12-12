@@ -173,6 +173,7 @@ describe("browsing the journal", () => {
     ];
     const substrates = makeHttpSubstrateClient(stubHttpResponses([buildJsonResponse(catalog)]));
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -206,6 +207,7 @@ describe("browsing the journal", () => {
     async (staleRead) => {
       const user = userEvent.setup();
       const base = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
@@ -475,6 +477,7 @@ describe("browsing the journal", () => {
     }));
     const journal = {
       ...JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       }),
@@ -715,6 +718,7 @@ describe("browsing the journal", () => {
 
   it("should identify a journal containing one active plant", async () => {
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -734,6 +738,7 @@ describe("browsing the journal", () => {
   it("should open and close the photos sheet for an active plant", async () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -757,6 +762,7 @@ describe("browsing the journal", () => {
   it("should open the photos sheet for an archived plant from the cemetery", async () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -773,6 +779,7 @@ describe("browsing the journal", () => {
   it("should select the cemetery from its focusable control", async () => {
     const user = userEvent.setup();
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -794,6 +801,7 @@ describe("browsing the journal", () => {
     const user = userEvent.setup();
     window.history.replaceState(null, "", "/?from=bookmark#journal");
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -827,6 +835,7 @@ describe("browsing the journal", () => {
   it("should report an unavailable cemetery when its bookmarked URL cannot load", async () => {
     window.history.replaceState(null, "", "/?view=cemetery");
     const base = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1013,6 +1022,7 @@ describe("browsing the journal", () => {
   it("should report an unreadable cemetery list rather than showing partial cards", async () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1040,6 +1050,7 @@ describe("browsing the journal", () => {
       rejectArchived = reject;
     });
     const base = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1077,6 +1088,7 @@ describe("browsing the journal", () => {
       finishHistory = resolve;
     });
     const base = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1119,6 +1131,7 @@ describe("browsing the journal", () => {
   it("should show a failed archived count read instead of a guessed number", async () => {
     const journal = {
       ...JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       }),
@@ -1161,6 +1174,7 @@ describe("browsing the journal", () => {
 
   it("should show the attention feed connection state indicator", async () => {
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1281,6 +1295,7 @@ describe("browsing the journal", () => {
   it("should keep the plant sheet open when plant creation is rejected", async () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1318,6 +1333,7 @@ describe("browsing the journal", () => {
     async ({ expectedFocus }) => {
       const user = userEvent.setup();
       const base = JournalFixtures.buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       });
@@ -1354,6 +1370,7 @@ describe("browsing the journal", () => {
       ]),
     };
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
       getSubstrateMixesResult: { kind: "read", entries: [existingMix] },
@@ -1378,6 +1395,7 @@ describe("browsing the journal", () => {
   it("should edit an active plant's details without logging an operation and refocus the edit control", async () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1408,6 +1426,7 @@ describe("browsing the journal", () => {
   it("should report an edited plant whose garden reload rejects", async () => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1450,6 +1469,7 @@ describe("browsing the journal", () => {
   ])("should keep the plant sheet open when editing reports %o", async (outcome, message) => {
     const user = userEvent.setup();
     const base = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1523,6 +1543,7 @@ describe("browsing the journal", () => {
 
   it("should stop displaying stale attention until the next valid projection", async () => {
     const journal = JournalFixtures.buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
@@ -1567,6 +1588,7 @@ describe("browsing the journal", () => {
     };
     const journal = JournalFixtures.buildJournal({
       attentionProjection: ficusOnlyProjection,
+      getPlantsResults: [{ kind: "read", plants: [ficusPlant] }],
       getOperationsByPlantId: { p1: [JournalFixtures.buildOperationsReadResult()] },
     });
 
@@ -1641,6 +1663,7 @@ describe("browsing the journal", () => {
       "operation history readFailed",
       () =>
         JournalFixtures.buildJournal({
+          getPlantsResults: [{ kind: "read", plants: [JournalFixtures.buildFicus()] }],
           attentionProjection: unavailableFicusAttention,
           getOperationsByPlantId: {
             p1: [{ kind: "readFailed" as const, reason: new Error("private details") }],

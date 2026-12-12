@@ -2,11 +2,15 @@ package gardening.adapters.system
 
 import gardening.capabilities.Clock
 
+import java.time.Instant
+
 class SystemClockSeamIntegrationTest extends munit.FunSuite:
 
-  private val clock: Clock = SystemClock
+  test("should sample the system wall clock"):
+    val clock: Clock = SystemClock
+    val before       = Instant.now()
 
-  test("should sample instants in non-decreasing order"):
-    val first  = clock.now()
-    val second = clock.now()
-    assert(second.compareTo(first) >= 0, "a later sample must not predate an earlier one")
+    val sampled = clock.now()
+    val after   = Instant.now()
+
+    assert(!sampled.isBefore(before) && !sampled.isAfter(after))

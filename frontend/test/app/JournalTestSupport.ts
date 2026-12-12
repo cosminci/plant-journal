@@ -190,11 +190,7 @@ export const buildJournal = ({
     setAttentionConnection(state: FeedConnectionState): void;
   } => {
   let plantReads = 0;
-  const defaultPlants = [buildFicus(), buildMonstera()].filter(
-    (plant) =>
-      attentionProjection === undefined ||
-      attentionProjection.plants.some((sample) => sample.plant === plant.id),
-  );
+  const defaultPlants = [buildFicus(), buildMonstera()];
   const plantResponses = getPlantsResults ?? ([{ kind: "read", plants: defaultPlants }] as const);
   const operationReads = new Map<string, number>();
   const listeners: ((event: FeedEvent) => void)[] = [];

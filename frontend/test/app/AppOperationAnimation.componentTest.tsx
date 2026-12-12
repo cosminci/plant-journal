@@ -47,6 +47,7 @@ Vitest.describe("animating operation changes", () => {
       finishRefresh = resolve;
     });
     const base = buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
       logOperationResult: { kind: "logged", id: parseOperationId("new") },
@@ -105,6 +106,7 @@ Vitest.describe("animating operation changes", () => {
       value: startViewTransition,
     });
     const base = buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
       logOperationResult: { kind: "logged", id: parseOperationId("new") },

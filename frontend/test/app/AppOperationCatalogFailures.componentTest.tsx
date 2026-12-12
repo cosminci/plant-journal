@@ -66,6 +66,7 @@ Vitest.describe("catalog archive failures", () => {
       {
         makeJournal: () =>
           buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             getPesticidesResult: { kind: "read" as const, entries: pesticides },
@@ -76,6 +77,7 @@ Vitest.describe("catalog archive failures", () => {
       {
         makeJournal: () =>
           buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             getPesticidesResult: { kind: "read" as const, entries: pesticides },
@@ -86,6 +88,7 @@ Vitest.describe("catalog archive failures", () => {
       {
         makeJournal: () =>
           buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             getPesticidesResult: { kind: "read" as const, entries: pesticides },
@@ -99,6 +102,7 @@ Vitest.describe("catalog archive failures", () => {
       {
         makeJournal: () => ({
           ...buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             getPesticidesResult: { kind: "read" as const, entries: pesticides },
@@ -143,6 +147,7 @@ Vitest.describe("catalog archive failures", () => {
         {
           makeJournal: () =>
             buildJournal({
+              getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
               attentionProjection: unavailableFicusAttention,
               getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
               componentArchiveResult: { kind: "componentMissing" as const },
@@ -152,6 +157,7 @@ Vitest.describe("catalog archive failures", () => {
         {
           makeJournal: () =>
             buildJournal({
+              getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
               attentionProjection: unavailableFicusAttention,
               getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
               componentArchiveResult: { kind: "alreadyArchived" as const },
@@ -161,6 +167,7 @@ Vitest.describe("catalog archive failures", () => {
         {
           makeJournal: () =>
             buildJournal({
+              getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
               attentionProjection: unavailableFicusAttention,
               getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
               componentArchiveResult: {
@@ -173,6 +180,7 @@ Vitest.describe("catalog archive failures", () => {
         {
           makeJournal: () => ({
             ...buildJournal({
+              getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
               attentionProjection: unavailableFicusAttention,
               getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             }),

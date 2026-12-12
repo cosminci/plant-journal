@@ -4,6 +4,7 @@ import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
+import gardening.ports.AttentionFeedMetricsApi
 import gardening.usecases.PlantAttentionMonitor
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
@@ -15,6 +16,7 @@ import sttp.model.{StatusCode, Uri}
 import sttp.tapir.server.stub.TapirStubInterpreter
 
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration.*
 
@@ -61,17 +63,15 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
     val date         = Instant.parse("2026-01-01T00:00:00Z")
     val initial      = AttentionProjection(measuredAt = date, plants = Vector.empty)
     val changed      = AttentionProjection(measuredAt = date.plusSeconds(1), plants = Vector.empty)
-    val heartbeats   = buildHeartbeats(now = date)
-    val attention    = buildAttention(projections = Vector(initial, initial, changed), onRead = () => assertEquals(heartbeats.liveCount, 1))
+    val attention    = buildAttention(projections = Vector(initial, initial, changed))
     val pollInterval = 1.milli
 
     val pushed = supervised:
       val stillConnected = Flow.tick(1.hour, "still connected")
-      AttentionApi.buildAttentionFeed(attention, pollInterval, heartbeats)(stillConnected).take(2).runToList()
+      AttentionApi.buildAttentionFeed(attention, pollInterval, metrics)(stillConnected).take(2).runToList()
 
     val expectedPushed = List(initial, changed)
     assertEquals(pushed, expectedPushed)
-    assertEquals(heartbeats.liveCount, 0)
 
   test("should push the current projection immediately to every newly connected browser"):
     val date           = Instant.parse("2026-01-01T00:00:00Z")
@@ -83,13 +83,12 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
     )
     val projection   = AttentionProjection(measuredAt = date, plants = plantAttention)
     val pollInterval = 1.milli
-    val heartbeats   = buildHeartbeats(now = date)
 
     val pushedByConnection = supervised:
       val tick = Flow.tick(1.hour, "connected")
       List.fill(2):
         val attention = buildAttention(projections = Vector(projection))
-        AttentionApi.buildAttentionFeed(attention, pollInterval, heartbeats)(tick).take(1).runToList()
+        AttentionApi.buildAttentionFeed(attention, pollInterval, metrics)(tick).take(1).runToList()
 
     assertEquals(pushedByConnection, List.fill(2)(List(projection)))
 
@@ -97,20 +96,18 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
     val date       = Instant.parse("2026-01-01T00:00:00Z")
     val projection = AttentionProjection(measuredAt = date, plants = Vector.empty)
     val attention  = buildAttention(projections = Vector(projection))
-    val heartbeats = buildHeartbeats(now = date)
 
-    val endpoints = AttentionApi.serverEndpoints(using attention, heartbeats)
+    val endpoints = AttentionApi.serverEndpoints(using attention, metrics)
 
     val describedEndpoints = endpoints.map: server =>
       s"${server.endpoint.method.getOrElse(fail("endpoint without a method"))} ${server.endpoint.showPathTemplate()}"
     val expectedEndpoints = List("GET /attention", "GET /attention/feed")
     assertEquals(describedEndpoints, expectedEndpoints)
 
-  private def buildAttention(projections: Vector[AttentionProjection], onRead: () => Unit = () => ()) =
+  private def buildAttention(projections: Vector[AttentionProjection]) =
     val projectionIndex = AtomicInteger(0)
     new PlantAttentionMonitor:
       override def current: AttentionProjection =
-        onRead()
         projections.lift(projectionIndex.getAndIncrement()).orElse(projections.lastOption).getOrElse(fail("missing attention projection"))
       override def refreshAll(): RefreshAttentionResult = fail("attention must not be refreshed by a read path")
 
@@ -118,7 +115,9 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
     val attention = buildAttention(projections)
     TapirStubInterpreter(SttpBackendStub.synchronous).whenServerEndpointsRunLogic(List(AttentionApi.httpServerEndpoint(using attention))).backend()
 
-  private def buildHeartbeats(now: Instant) = ConnectionHeartbeats.make(staleness = 5.seconds)(using () => now)
+  private given metrics: AttentionFeedMetricsApi with
+    def touch(connection: UUID): Unit  = ()
+    def remove(connection: UUID): Unit = ()
 
   private def decodeJsonBody(response: Response[Either[String, String]]) = parse(response.body.merge).fold(error => fail(error.message), identity)
   private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)

@@ -2,7 +2,6 @@ package gardening.adapters.sqlite
 
 import gardening.TestIds.buildUuid
 import gardening.ports.OperationStore.{GetOperationsResult, AddOperationResult}
-import gardening.ports.PlantAttentionReader.ListAttentionPlantsResult
 import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
 import cats.syntax.option.*
 import gardening.domain.*
@@ -198,7 +197,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
         case UpdatePlantResult.UpdateFailed(_) => ()
         case other                             => fail(s"expected UpdateFailed, got $other")
 
-  test("should return read failures for plants, attention samples, and archived count when the schema is unavailable"):
+  test("should report plant read and write failures when the schema is unavailable"):
     Using.resource(Sqlite.make(SqliteHelpers.lockTimeout).connect(SqliteLocation.InMemory(UUID.randomUUID().toString))): connection =>
       val plantStore = SqlitePlantStore.make(connection.transactor)
       plantStore.add(Plant(PlantId("new"), defaultPlantDetails, Instant.EPOCH)) match
@@ -210,9 +209,6 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       plantStore.list(PlantStatus.Active) match
         case ListPlantsResult.ReadFailed(_) => ()
         case other                          => fail(s"expected ReadFailed, got $other")
-      plantStore.listActivePlants() match
-        case ListAttentionPlantsResult.ReadFailed(_) => ()
-        case other                                   => fail(s"expected ReadFailed, got $other")
       plantStore.countArchived match
         case CountArchivedPlantsResult.ReadFailed(_) => ()
         case other                                   => fail(s"expected ReadFailed, got $other")

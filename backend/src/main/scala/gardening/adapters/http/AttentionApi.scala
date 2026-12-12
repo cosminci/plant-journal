@@ -1,6 +1,7 @@
 package gardening.adapters.http
 
 import gardening.domain.attention.*
+import gardening.ports.AttentionFeedMetricsApi
 import gardening.usecases.PlantAttentionMonitor
 import io.circe.derivation.ConfiguredCodec
 import io.circe.{Codec, Decoder, Encoder}
@@ -53,24 +54,24 @@ object AttentionApi:
 
   def serverEndpoints(using
       attention: PlantAttentionMonitor,
-      heartbeats: ConnectionHeartbeats
+      metrics: AttentionFeedMetricsApi
   ): List[ServerEndpoint[OxStreams & WebSockets, Identity]] =
     // tapir-sttp-stub-server can't run an OxStreams endpoint's logic, so this dispatch isn't seam-tested; `buildAttentionFeed` is exercised directly.
     // $COVERAGE-OFF$
-    List(httpServerEndpoint, attentionFeedEndpoint.handleSuccess(_ => buildAttentionFeed(attention, feedPollInterval, heartbeats)))
+    List(httpServerEndpoint, attentionFeedEndpoint.handleSuccess(_ => buildAttentionFeed(attention, feedPollInterval, metrics)))
     // $COVERAGE-ON$
 
   private[http] def buildAttentionFeed(
       monitor: PlantAttentionMonitor,
       pollInterval: FiniteDuration,
-      heartbeats: ConnectionHeartbeats
+      metrics: AttentionFeedMetricsApi
   ): OxStreams.Pipe[String, AttentionProjection] = incoming =>
     val connection = UUID.randomUUID()
     Flow.tick(pollInterval)
-      .map(_ => heartbeats.touch(connection).pipe(_ => monitor.current))
+      .map(_ => metrics.touch(connection).pipe(_ => monitor.current))
       .debounceBy(_.measuredAt)
       .merge(incoming.drain(), propagateDoneRight = true)
-      .onComplete(heartbeats.remove(connection))
+      .onComplete(metrics.remove(connection))
 
   // Types appear only in response bodies; no request decodes them here.
   // $COVERAGE-OFF$

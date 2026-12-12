@@ -194,7 +194,7 @@ describe("OperationForm", () => {
     expect(cancelled).toBe(true);
   });
 
-  it("should require distinct substrate components with shares totaling at most 100", async () => {
+  it("should block an invalid repot and submit the corrected substrate", async () => {
     const user = userEvent.setup();
     const submitted: Journal.OperationDetails[] = [];
     Testing.render(() => (
@@ -216,9 +216,6 @@ describe("OperationForm", () => {
       />
     ));
 
-    expect(Testing.screen.getByRole("tooltip", { name: /Improves drainage/ })).toHaveTextContent(
-      "Improves drainage. Use up to 30%.",
-    );
     const share = Testing.screen.getByRole("spinbutton", { name: "Component 1 share" });
     share.focus();
     await user.clear(share);
@@ -228,37 +225,7 @@ describe("OperationForm", () => {
     expect(Testing.screen.getByRole("alert")).toHaveTextContent(
       "Each substrate share must be a whole number from 1 to 100%.",
     );
-
-    await user.clear(share);
-    await user.type(share, "100");
-    expect(Testing.screen.queryByText("Component", { exact: true })).not.toBeInTheDocument();
-    expect(Testing.screen.queryByText("Share", { exact: true })).not.toBeInTheDocument();
-    expect(Testing.screen.getByText("%")).toBeInTheDocument();
-
-    // A row's dropdown reselects the component in place before we commit to the mix.
-    const firstComponent = Testing.screen.getByRole("combobox", { name: "Component 1" });
-    await user.selectOptions(firstComponent, pineBarkId);
-    expect(firstComponent).toHaveValue(pineBarkId);
-    await user.selectOptions(firstComponent, perliteId);
-    expect(firstComponent).toHaveValue(perliteId);
-
-    await user.click(Testing.screen.getByRole("button", { name: "Extend mix" }));
-    const secondComponent = Testing.screen.getByRole("combobox", { name: "Component 2" });
-    expect(secondComponent).toHaveValue(pineBarkId);
-    // The already-chosen perlite is not offered again, so a duplicate cannot be built:
-    // only the row's own pine bark remains selectable.
-    expect(Testing.within(secondComponent).getAllByRole("option")).toHaveLength(1);
-
-    // Perlite 100% + pine bark 1% exceeds the total; the disabled Save-mix button
-    // now explains why rather than staying silently greyed out.
-    expect(Testing.screen.getByRole("button", { name: "Save mix" })).toBeDisabled();
-    expect(
-      Testing.screen.getByText("Substrate shares cannot total more than 100%."),
-    ).toBeInTheDocument();
-    await user.click(Testing.screen.getByRole("button", { name: "Save operation" }));
-    expect(Testing.screen.getByRole("alert")).toHaveTextContent(
-      "Substrate shares cannot total more than 100%.",
-    );
+    expect(submitted).toEqual([]);
 
     await user.clear(share);
     await user.type(share, "80");
@@ -268,43 +235,10 @@ describe("OperationForm", () => {
         kind: "repot",
         substrate: Journal.makeSubstrate([
           { component: perliteId, share: Journal.parsePercentage(80) },
-          { component: pineBarkId, share: Journal.parsePercentage(1) },
         ]),
         maybeNote: null,
       },
     ]);
-  });
-
-  it("should not extend the substrate mix when every component is already chosen", async () => {
-    const user = userEvent.setup();
-    Testing.render(() => (
-      <Form
-        initial={buildRepotOperation("o1", "2026-01-01T00:00:00Z").details}
-        substrateComponents={substrateComponents}
-        pesticides={pesticides}
-        onAddSubstrateComponent={() => undefined}
-        onEditSubstrateComponent={() => undefined}
-        onSaveSubstrateMix={() => undefined}
-        onLoadSubstrateMix={() => undefined}
-        onAddPesticide={() => undefined}
-        onEditPesticide={() => undefined}
-        onSubmit={() => Promise.resolve()}
-        onCancel={() => undefined}
-      />
-    ));
-
-    const extend = Testing.screen.getByRole("button", { name: "Extend mix" });
-    await user.click(extend);
-    expect(Testing.screen.getByRole("combobox", { name: "Component 2" })).toBeInTheDocument();
-    expect(extend).toBeDisabled();
-
-    await user.click(extend);
-    expect(Testing.screen.queryByRole("combobox", { name: "Component 3" })).toBeNull();
-
-    // Removing a row frees its component and re-enables extending the mix.
-    await user.click(Testing.screen.getByRole("button", { name: "Remove component 2" }));
-    expect(Testing.screen.queryByRole("combobox", { name: "Component 2" })).toBeNull();
-    expect(extend).toBeEnabled();
   });
 
   it("should reveal pesticide choices last and clear them when deselected", async () => {

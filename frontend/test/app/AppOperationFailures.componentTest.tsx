@@ -44,6 +44,7 @@ Vitest.describe("operation failures", () => {
       {
         makeJournal: () =>
           buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
             logOperationResult: {
@@ -55,6 +56,7 @@ Vitest.describe("operation failures", () => {
       {
         makeJournal: () => ({
           ...buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
           }),
@@ -92,6 +94,7 @@ Vitest.describe("operation failures", () => {
     async () => {
       const user = userEvent.setup();
       const journal = buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
         logOperationResult: { kind: "plantArchived" },
@@ -124,6 +127,7 @@ Vitest.describe("operation failures", () => {
   Vitest.it("should report when the journal cannot refresh after saving", async () => {
     const user = userEvent.setup();
     const base = buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
       logOperationResult: { kind: "logged", id: parseOperationId("new") },
@@ -175,6 +179,7 @@ Vitest.describe("operation failures", () => {
     ];
     for (const { result, message } of cases) {
       const journal = buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
         editOperationResult: result,
@@ -210,6 +215,7 @@ Vitest.describe("operation failures", () => {
     const user = userEvent.setup();
     const existing = buildRepotOperation("o1", "2026-03-03T00:00:00Z");
     const base = buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: {
         p1: [buildOperationsReadResult([existing]), buildOperationsReadResult([existing])],
@@ -257,6 +263,7 @@ Vitest.describe("operation failures", () => {
       });
       const existing = buildRepotOperation("o1", "2026-03-03T00:00:00Z");
       const base = buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
         editOperationResult: { kind: "edited", operation: existing },
@@ -325,6 +332,7 @@ Vitest.describe("operation failures", () => {
       {
         makeJournal: () =>
           buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
             deleteOperationResult: { kind: "operationMissing" as const },
@@ -334,6 +342,7 @@ Vitest.describe("operation failures", () => {
       {
         makeJournal: () =>
           buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
             deleteOperationResult: { kind: "cannotDeleteLatestRepot" as const },
@@ -343,6 +352,7 @@ Vitest.describe("operation failures", () => {
       {
         makeJournal: () =>
           buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
             deleteOperationResult: {
@@ -355,6 +365,7 @@ Vitest.describe("operation failures", () => {
       {
         makeJournal: () => ({
           ...buildJournal({
+            getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
             attentionProjection: unavailableFicusAttention,
             getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
           }),
@@ -398,6 +409,7 @@ Vitest.describe("operation failures", () => {
       moisture: "wet",
     });
     const base = buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [buildOperationsReadResult([existing])] },
       deleteOperationResult: { kind: "deleted" },
@@ -453,6 +465,7 @@ Vitest.describe("operation failures", () => {
         finishOperations = resolve;
       });
       const base = buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
       });
@@ -519,6 +532,7 @@ Vitest.describe("operation failures", () => {
       finishSaving = resolve;
     });
     const base = buildJournal({
+      getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
       attentionProjection: unavailableFicusAttention,
       getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
     });
@@ -573,6 +587,7 @@ Vitest.describe("operation failures", () => {
         rejectGarden = reject;
       });
       const base = buildJournal({
+        getPlantsResults: [{ kind: "read", plants: [buildFicus()] }],
         attentionProjection: unavailableFicusAttention,
         getOperationsByPlantId: { p1: [buildOperationsReadResult()] },
         logOperationResult: { kind: "logged", id: parseOperationId("new") },

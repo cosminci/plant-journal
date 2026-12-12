@@ -96,12 +96,13 @@ def validate_snapshot(path: Path) -> None:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         require(
             {"plant", "operation", "pesticide", "substrate_component", "flyway_schema_history", "dormancy_period"} <= tables,
-            "NAS snapshot is not a migrated gardening journal. Apply the dormancy migration on the NAS first.",
+            "NAS snapshot is not a migrated gardening journal.",
         )
         require(
-            not connection.execute("SELECT 1 FROM plant WHERE registered_at IS NULL LIMIT 1").fetchone()
-            and not connection.execute("SELECT 1 FROM operation WHERE is_watering IS NULL LIMIT 1").fetchone(),
-            "NAS snapshot is missing the dormancy backfill. Complete it on the NAS first.",
+            connection.execute(
+                "SELECT version FROM flyway_schema_history WHERE success = 1 AND version IS NOT NULL ORDER BY installed_rank"
+            ).fetchall() == [("1",)],
+            "NAS snapshot has incompatible migration history. Follow unraid/README.md#schema-consolidation first.",
         )
 
 

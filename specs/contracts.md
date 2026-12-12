@@ -14,6 +14,6 @@ The client reconnects after a close or a failed connection attempt until it unsu
 
 ## Stored data
 
-Migrations advance the journal schema. An older image may not read a newer journal.
+V1 creates the complete journal schema. Databases with the previous V1–V5 history require the [schema consolidation procedure](../unraid/README.md#schema-consolidation). An older image may not read a newer journal.
 
 The journal stores photo records in SQLite and content separately. On startup the service attempts to reconcile interrupted photo writes. This is not a check for missing files after an independent restore.

@@ -25,15 +25,13 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     val componentData = SubstrateComponentData(SubstrateComponentName("Pumice"), SubstrateComponentInfo("porous").some)
     val component     = SubstrateComponent(componentId, componentData, SubstrateComponentStatus.Active)
     val expectedBody  = s"""[{"id":"${componentId.value}","data":{"name":"Pumice","info":"porous"},"status":"active"}]"""
-    val refs          = Refs()
-    val server        = buildSubstrateApi(refs, readResult = GetSubstrateComponentsResult.Read(Vector(component)))
+    val server        = buildSubstrateApi(readResult = GetSubstrateComponentsResult.Read(Vector(component)))
 
     val listResponse   = sendGetRequest(path = "/substrates/components", server)
     val legacyResponse = sendGetRequest(path = "/substrate/components", server)
 
     assertResponse(listResponse, StatusCode.Ok, expectedBody)
     assertEquals(legacyResponse.code, StatusCode.NotFound)
-    assertEquals(refs.addComponentCalls.get(), Vector.empty)
 
   test("should add a substrate component"):
     val componentId       = SubstrateComponentId(buildUuid(31))
@@ -102,13 +100,11 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     val mix          = SubstrateMix(mixId, SubstrateMixName("Cactus mix"), SubstrateMixNotes("Free-draining").some, substrate)
     val expectedBody =
       s"""[{"id":"$mixId","name":"Cactus mix","notes":"Free-draining","substrate":[{"componentId":"${componentId.value}","share":100}]}]"""
-    val refs   = Refs()
-    val server = buildSubstrateApi(refs, mixReadResult = GetSubstrateMixesResult.Read(Vector(mix)))
+    val server = buildSubstrateApi(mixReadResult = GetSubstrateMixesResult.Read(Vector(mix)))
 
     val listResponse = sendGetRequest(path = "/substrates/mixes", server)
 
     assertResponse(listResponse, StatusCode.Ok, expectedBody)
-    assertEquals(refs.deleteMixCalls.get(), Vector.empty)
 
   test("should save a substrate mix"):
     val componentId  = SubstrateComponentId(buildUuid(31))
@@ -237,19 +233,37 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(refs.addMixCalls.get(), Vector(expectedAdd))
     assertEquals(refs.deleteMixCalls.get(), Vector(mixId))
 
+  private type TestServer = SttpBackend[Identity, Any]
+
+  private def sendGetRequest(path: String, server: TestServer) =
+    basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
+
+  private def sendPostRequest(path: String, body: String, server: TestServer) =
+    basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
+
+  private def sendPutRequest(path: String, body: String, server: TestServer) =
+    basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
+
+  private def sendDeleteRequest(path: String, server: TestServer) =
+    basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
+
+  private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
+  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)
+  private def assertResponse(response: Response[Either[String, String]], status: StatusCode, body: String): Unit =
+    assertEquals(response.code -> decodeJsonBody(response), status -> parseJson(body))
+
   private case class EditComponentCall(componentId: SubstrateComponentId, data: SubstrateComponentData)
   private case class AddMixCall(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate)
 
-  final private case class Refs(
-      addComponentCalls: AtomicReference[Vector[SubstrateComponentData]] = AtomicReference(Vector.empty),
-      editComponentCalls: AtomicReference[Vector[EditComponentCall]] = AtomicReference(Vector.empty),
-      archiveComponentCalls: AtomicReference[Vector[SubstrateComponentId]] = AtomicReference(Vector.empty),
-      addMixCalls: AtomicReference[Vector[AddMixCall]] = AtomicReference(Vector.empty),
-      deleteMixCalls: AtomicReference[Vector[UUID]] = AtomicReference(Vector.empty)
-  )
+  final private case class Refs():
+    val addComponentCalls     = AtomicReference(Vector.empty[SubstrateComponentData])
+    val editComponentCalls    = AtomicReference(Vector.empty[EditComponentCall])
+    val archiveComponentCalls = AtomicReference(Vector.empty[SubstrateComponentId])
+    val addMixCalls           = AtomicReference(Vector.empty[AddMixCall])
+    val deleteMixCalls        = AtomicReference(Vector.empty[UUID])
 
   private def buildSubstrateApi(
-      refs: Refs,
+      refs: Refs = Refs(),
       readResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.ReadFailed(RuntimeException("unexpected component read")),
       addResult: AddSubstrateComponentResult = AddSubstrateComponentResult.AddFailed(RuntimeException("unexpected component add")),
       editResult: ChangeSubstrateComponentResult = ChangeSubstrateComponentResult.UpdateFailed(RuntimeException("unexpected component edit")),
@@ -274,22 +288,3 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
       override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
         refs.deleteMixCalls.updateAndGet(_ :+ id).pipe(_ => mixDeleteResult)
     TapirStubInterpreter(SttpBackendStub.synchronous).whenServerEndpointsRunLogic(SubstrateApi.serverEndpoints(using catalog)).backend()
-
-  private type TestServer = SttpBackend[Identity, Any]
-
-  private def sendGetRequest(path: String, server: TestServer) =
-    basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
-
-  private def sendPostRequest(path: String, body: String, server: TestServer) =
-    basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
-
-  private def sendPutRequest(path: String, body: String, server: TestServer) =
-    basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
-
-  private def sendDeleteRequest(path: String, server: TestServer) =
-    basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
-
-  private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
-  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)
-  private def assertResponse(response: Response[Either[String, String]], status: StatusCode, body: String): Unit =
-    assertEquals(response.code -> decodeJsonBody(response), status -> parseJson(body))

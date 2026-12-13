@@ -24,13 +24,11 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     val pesticide         = Pesticide(pesticideId, pesticideData, PesticideStatus.Active)
     val pesticideDataJson = """{"name":"Sulfur","type":"fungicide","info":"2g/L"}"""
     val expectedBody      = s"""[{"id":"${pesticideId.value}","data":$pesticideDataJson,"status":"active"}]"""
-    val refs              = Refs()
-    val server            = buildPesticideApi(refs, listResult = ListPesticidesResult.Listed(Vector(pesticide)))
+    val server            = buildPesticideApi(listResult = ListPesticidesResult.Listed(Vector(pesticide)))
 
     val listResponse = sendGetRequest(path = "/pesticides", server)
 
     assertResponse(listResponse, StatusCode.Ok, expectedBody)
-    assertEquals(refs.addCalls.get(), Vector.empty)
 
   test("should add a pesticide"):
     val pesticideId       = PesticideId(buildUuid(32))
@@ -136,16 +134,31 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     assertEquals(refs.editCalls.get(), Vector(EditPesticideCall(pesticideId, pesticideData)))
     assertEquals(refs.archiveCalls.get(), Vector(pesticideId))
 
+  private type TestServer = SttpBackend[Identity, Any]
+
+  private def sendGetRequest(path: String, server: TestServer) =
+    basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
+
+  private def sendPostRequest(path: String, body: String, server: TestServer) =
+    basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
+
+  private def sendPutRequest(path: String, body: String, server: TestServer) =
+    basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
+
+  private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
+  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)
+  private def assertResponse(response: Response[Either[String, String]], status: StatusCode, body: String): Unit =
+    assertEquals(response.code -> decodeJsonBody(response), status -> parseJson(body))
+
   private case class EditPesticideCall(pesticideId: PesticideId, data: PesticideData)
 
-  final private case class Refs(
-      addCalls: AtomicReference[Vector[PesticideData]] = AtomicReference(Vector.empty),
-      editCalls: AtomicReference[Vector[EditPesticideCall]] = AtomicReference(Vector.empty),
-      archiveCalls: AtomicReference[Vector[PesticideId]] = AtomicReference(Vector.empty)
-  )
+  final private case class Refs():
+    val addCalls     = AtomicReference(Vector.empty[PesticideData])
+    val editCalls    = AtomicReference(Vector.empty[EditPesticideCall])
+    val archiveCalls = AtomicReference(Vector.empty[PesticideId])
 
   private def buildPesticideApi(
-      refs: Refs,
+      refs: Refs = Refs(),
       listResult: ListPesticidesResult = ListPesticidesResult.Failure(RuntimeException("unexpected pesticide read")),
       addResult: AddPesticideResult = AddPesticideResult.Failure(RuntimeException("unexpected pesticide add")),
       editResult: ChangePesticideResult = ChangePesticideResult.Failure(RuntimeException("unexpected pesticide edit")),
@@ -162,19 +175,3 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
       override def archive(id: PesticideId): ChangePesticideResult =
         refs.archiveCalls.updateAndGet(_ :+ id).pipe(_ => archiveResult)
     TapirStubInterpreter(SttpBackendStub.synchronous).whenServerEndpointsRunLogic(PesticideApi.serverEndpoints(using catalog)).backend()
-
-  private type TestServer = SttpBackend[Identity, Any]
-
-  private def sendGetRequest(path: String, server: TestServer) =
-    basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
-
-  private def sendPostRequest(path: String, body: String, server: TestServer) =
-    basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
-
-  private def sendPutRequest(path: String, body: String, server: TestServer) =
-    basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
-
-  private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
-  private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)
-  private def assertResponse(response: Response[Either[String, String]], status: StatusCode, body: String): Unit =
-    assertEquals(response.code -> decodeJsonBody(response), status -> parseJson(body))

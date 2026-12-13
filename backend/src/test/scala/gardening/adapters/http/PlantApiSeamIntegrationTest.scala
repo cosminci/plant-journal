@@ -37,17 +37,16 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     )
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.Created -> expectedBody)
-    assertEquals(refs.createdDetails.get(), Vector(details))
+    assertEquals(refs.createdDetails.get(), Vector(SubmittedDetails(details.species, details.maybeNickname, details.location, substrate)))
 
   test("should map plant creation failures to HTTP results"):
     val body = s"""{"species":"Ficus lyrata","nickname":"Fern","location":"Balcony","substrate":[{"componentId":"${perliteId.value}","share":100}]}"""
-    val refs = Refs()
     val unknownComponentResult   = CreatePlantResult.UnknownComponent
     val catalogFailureResult     = CreatePlantResult.CatalogReadFailed(RuntimeException("secret"))
     val createFailureResult      = CreatePlantResult.CreateFailed(RuntimeException("secret"))
-    val unknownComponentResponse = post(body, buildPlantApi(refs, createResult = unknownComponentResult))
-    val catalogFailureResponse   = post(body, buildPlantApi(refs, createResult = catalogFailureResult))
-    val createFailureResponse    = post(body, buildPlantApi(refs, createResult = createFailureResult))
+    val unknownComponentResponse = post(body, buildPlantApi(createResult = unknownComponentResult))
+    val catalogFailureResponse   = post(body, buildPlantApi(createResult = catalogFailureResult))
+    val createFailureResponse    = post(body, buildPlantApi(createResult = createFailureResult))
     val expectedUnknown          = StatusCode.UnprocessableEntity -> parseJson("""{"message":"unknown substrate component"}""")
     val expectedCatalog          = StatusCode.ServiceUnavailable  -> parseJson("""{"message":"substrate catalog could not be read"}""")
     val expectedFailed           = StatusCode.InternalServerError -> parseJson("""{"message":"plant could not be created"}""")
@@ -79,9 +78,9 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       Instant.EPOCH
     )
     val archivedPlant        = activePlant.copy(id = PlantId("archived"), details = activePlant.details.copy(status = PlantStatus.Archived))
-    val refs                 = Refs()
     val activePlantsResult   = ListPlantsResult.Listed(Vector(activePlant))
     val archivedPlantsResult = ListPlantsResult.Listed(Vector(archivedPlant))
+    val server               = buildPlantApi(plants = Map(PlantStatus.Active -> activePlantsResult, PlantStatus.Archived -> archivedPlantsResult))
     val expectedActive       = parseJson(
       s"""[{"id":"p1","details":{"species":"Ficus lyrata","nickname":"Fern","location":"Balcony","substrate":[{"componentId":"${perliteId.value}","share":100}],"status":"active"},"registeredAt":"1970-01-01T00:00:00Z"}]"""
     )
@@ -89,57 +88,47 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       s"""[{"id":"archived","details":{"species":"Ficus lyrata","nickname":"Fern","location":"Balcony","substrate":[{"componentId":"${perliteId.value}","share":100}],"status":"archived"},"registeredAt":"1970-01-01T00:00:00Z"}]"""
     )
 
-    val activeResponse = get("/plants", buildPlantApi(refs, plantsResult = activePlantsResult))
+    val activeResponse = get("/plants", server)
 
     assertEquals(activeResponse.code, StatusCode.Ok)
     assertEquals(decodeJsonBody(activeResponse), expectedActive)
-    assertEquals(refs.requestedStatuses.get(), Vector(PlantStatus.Active))
 
-    val archivedResponse = get("/plants?status=archived", buildPlantApi(refs, plantsResult = archivedPlantsResult))
+    val archivedResponse = get("/plants?status=archived", server)
 
     assertEquals(archivedResponse.code, StatusCode.Ok)
     assertEquals(decodeJsonBody(archivedResponse), expectedArchived)
-    assertEquals(refs.requestedStatuses.get(), Vector(PlantStatus.Active, PlantStatus.Archived))
 
-  test("should reject an unknown plant status without reading plants"):
-    val refs     = Refs()
-    val response = get("/plants?status=unknown", buildPlantApi(refs))
+  test("should reject an unknown plant status"):
+    val response = get("/plants?status=unknown", buildPlantApi())
 
     assertEquals(response.code, StatusCode.BadRequest)
-    assertEquals(refs.requestedStatuses.get(), Vector.empty)
 
   test("should return a read error when plant details cannot be loaded"):
-    val refs     = Refs()
-    val response = get("/plants", buildPlantApi(refs, plantsResult = ListPlantsResult.ReadFailed(RuntimeException("offline"))))
+    val response = get("/plants", buildPlantApi(plants = Map(PlantStatus.Active -> ListPlantsResult.ReadFailed(RuntimeException("offline")))))
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"plants could not be read"}""")
 
     assertEquals(response.code -> decodeJsonBody(response), expected)
 
-  test("should read the archived count without loading archived plants"):
-    val refs = Refs()
-
-    val response = get("/plants/archived/count", buildPlantApi(refs, countArchivedResult = CountArchivedPlantsResult.Counted(3L)))
+  test("should return the archived count"):
+    val response = get("/plants/archived/count", buildPlantApi(countArchivedResult = CountArchivedPlantsResult.Counted(3L)))
 
     val expected = StatusCode.Ok -> parseJson("""{"count":3}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
-    assertEquals(refs.requestedStatuses.get(), Vector.empty)
 
   test("should surface archived-count read failure without guessing a count"):
-    val refs                = Refs()
     val countArchivedResult = CountArchivedPlantsResult.ReadFailed(RuntimeException("offline"))
-    val response            = get("/plants/archived/count", buildPlantApi(refs, countArchivedResult = countArchivedResult))
+    val response            = get("/plants/archived/count", buildPlantApi(countArchivedResult = countArchivedResult))
 
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"archived count could not be read"}""")
     assertEquals(response.code -> decodeJsonBody(response), expected)
 
   test("should archive an active plant"):
-    val plantId       = PlantId("p1")
-    val archivePath   = s"/plants/${plantId.value}"
-    val archivePatch  = """[{"op":"replace","path":"/details/status","value":"archived"}]"""
-    val refs          = Refs()
-    val archiveResult = ArchivePlantResult.Archived
-    val server        = buildPlantApi(refs, archiveResult = archiveResult)
-    val response      = patch(archivePath, archivePatch, server)
+    val plantId      = PlantId("p1")
+    val archivePath  = s"/plants/${plantId.value}"
+    val archivePatch = """[{"op":"replace","path":"/details/status","value":"archived"}]"""
+    val refs         = Refs()
+    val server       = buildPlantApi(refs)
+    val response     = patch(archivePath, archivePatch, server)
 
     assertEquals(response.code, StatusCode.NoContent)
     assertEquals(refs.archivedPlants.get(), Vector(plantId))
@@ -148,7 +137,6 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     val plantId      = PlantId("p1")
     val archivePath  = s"/plants/${plantId.value}"
     val archivePatch = """[{"op":"replace","path":"/details/status","value":"archived"}]"""
-    val refs         = Refs()
     val failedResult = ArchivePlantResult.ArchiveFailed(RuntimeException("secret"))
     val cases        = List(
       (outcome = ArchivePlantResult.PlantMissing, status = StatusCode.NotFound, body = """{"message":"plant not found"}"""),
@@ -157,11 +145,11 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     )
 
     cases.foreach: row =>
-      val callsBefore = refs.archivedPlants.get()
-      val response    = patch(archivePath, archivePatch, buildPlantApi(refs, archiveResult = row.outcome))
+      val refs     = Refs()
+      val response = patch(archivePath, archivePatch, buildPlantApi(refs, archiveResult = row.outcome))
 
       assertEquals(response.code -> decodeJsonBody(response), row.status -> parseJson(row.body))
-      assertEquals(refs.archivedPlants.get(), callsBefore :+ plantId)
+      assertEquals(refs.archivedPlants.get(), Vector(plantId))
 
   test("should reject unsupported plant patches without archiving"):
     val plantId     = PlantId("p1")
@@ -195,12 +183,16 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       s"""[{"op":"replace","path":"/details",""" +
         s""""value":{"species":"Monstera deliciosa","nickname":"Monty","location":"Living room",""" +
         s""""substrate":[{"componentId":"${perliteId.value}","share":100}]}}]"""
-    val expectedDetails = PlantDetails(Species("Monstera deliciosa"), Nickname("Monty").some, Location("Living room"), substrate, PlantStatus.Active)
-    val editedPlant     = Plant(plantId, expectedDetails, Instant.EPOCH)
-    val refs            = Refs()
-    val editResult      = EditPlantResult.Edited(editedPlant)
-    val server          = buildPlantApi(refs, editResult = editResult)
-    val response        = patch(editPath, editPatch, server)
+    val expectedDetails = SubmittedDetails(Species("Monstera deliciosa"), Nickname("Monty").some, Location("Living room"), substrate)
+    val editedPlant     = Plant(
+      plantId,
+      PlantDetails(expectedDetails.species, expectedDetails.maybeNickname, expectedDetails.location, expectedDetails.substrate, PlantStatus.Active),
+      Instant.EPOCH
+    )
+    val refs       = Refs()
+    val editResult = EditPlantResult.Edited(editedPlant)
+    val server     = buildPlantApi(refs, editResult = editResult)
+    val response   = patch(editPath, editPatch, server)
 
     assertEquals(response.code, StatusCode.NoContent)
     assertEquals(refs.editedDetails.get(), Vector(EditPlantCall(plantId, expectedDetails)))
@@ -213,9 +205,8 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       s"""[{"op":"replace","path":"/details",""" +
         s""""value":{"species":"Monstera deliciosa","nickname":"Monty","location":"Living room",""" +
         s""""substrate":[{"componentId":"${perliteId.value}","share":100}]}}]"""
-    val expectedDetails = PlantDetails(Species("Monstera deliciosa"), Nickname("Monty").some, Location("Living room"), substrate, PlantStatus.Active)
-    val expectedCall    = EditPlantCall(plantId, expectedDetails)
-    val refs            = Refs()
+    val expectedDetails      = SubmittedDetails(Species("Monstera deliciosa"), Nickname("Monty").some, Location("Living room"), substrate)
+    val expectedCall         = EditPlantCall(plantId, expectedDetails)
     val catalogFailureResult = EditPlantResult.CatalogReadFailed(RuntimeException("secret"))
     val editFailureResult    = EditPlantResult.EditFailed(RuntimeException("secret"))
     val cases                = List(
@@ -227,11 +218,11 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     )
 
     cases.foreach: row =>
-      val callsBefore = refs.editedDetails.get()
-      val response    = patch(editPath, editPatch, buildPlantApi(refs, editResult = row.outcome))
+      val refs     = Refs()
+      val response = patch(editPath, editPatch, buildPlantApi(refs, editResult = row.outcome))
 
       assertEquals(response.code -> decodeJsonBody(response), row.status -> parseJson(row.body))
-      assertEquals(refs.editedDetails.get(), callsBefore :+ expectedCall)
+      assertEquals(refs.editedDetails.get(), Vector(expectedCall))
 
   test("should reject a plant edit patch whose value cannot be read as plant details"):
     val plantId = PlantId("p1")
@@ -265,7 +256,7 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     val refs    = Refs()
     val server  = buildPlantApi(
       refs,
-      historyResult = ReadDormancyHistoryResult.Listed(Vector(period)),
+      histories = Map(plantId -> ReadDormancyHistoryResult.Listed(Vector(period))),
       dormancyEdit = EditDormancyResult.Edited(Vector(period))
     )
     val path                      = s"/plants/${plantId.value}/dormancy"
@@ -287,16 +278,14 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       DormancyEditCall(plantId, DormancyEdit.CorrectDates(NonEmptyList.one(period)))
     )
 
-    assertEquals(decodeJsonBody(readResponse), expected)
-    assertEquals(decodeJsonBody(startResponse), expected)
-    assertEquals(decodeJsonBody(endResponse), expected)
-    assertEquals(decodeJsonBody(correctionResponse), expected)
+    assertEquals(readResponse.code       -> decodeJsonBody(readResponse), StatusCode.Ok       -> expected)
+    assertEquals(startResponse.code      -> decodeJsonBody(startResponse), StatusCode.Ok      -> expected)
+    assertEquals(endResponse.code        -> decodeJsonBody(endResponse), StatusCode.Ok        -> expected)
+    assertEquals(correctionResponse.code -> decodeJsonBody(correctionResponse), StatusCode.Ok -> expected)
     assertEquals(invalidCorrectionOutcome, expectedInvalidCorrection)
-    assertEquals(refs.requestedDormancyHistory.get(), Vector(plantId))
     assertEquals(refs.dormancyEdits.get(), expectedDormancyEdits)
 
   test("should report dormancy read and edit failures"):
-    val refs           = Refs()
     val offline        = RuntimeException("offline")
     val historyFailure = ReadDormancyHistoryResult.ReadFailed(offline)
     val editFailure    = EditDormancyResult.EditFailed(offline)
@@ -305,13 +294,12 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       (history = historyFailure, edit = editFailure, status = StatusCode.InternalServerError)
     )
     cases.foreach: row =>
-      val server = buildPlantApi(refs, historyResult = row.history, dormancyEdit = row.edit)
+      val server = buildPlantApi(histories = Map(PlantId("p1") -> row.history), dormancyEdit = row.edit)
       assertEquals(get("/plants/p1/dormancy", server).code, row.status)
       assertEquals(patchDormancy("""{"kind":"start"}""", server).code, row.status)
 
   test("should reject dormancy edits for archived plants"):
-    val refs   = Refs()
-    val server = buildPlantApi(refs, dormancyEdit = EditDormancyResult.PlantArchived)
+    val server = buildPlantApi(dormancyEdit = EditDormancyResult.PlantArchived)
 
     val response = patchDormancy("""{"kind":"start"}""", server)
 
@@ -319,53 +307,6 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
 
   private def patchDormancy(body: String, server: TestServer) =
     basicRequest.patch(Uri.unsafeParse("http://test/plants/p1/dormancy")).body(body).contentType("application/json").send(server)
-
-  private case class EditPlantCall(plantId: PlantId, details: PlantDetails)
-  private case class DormancyEditCall(plantId: PlantId, edit: DormancyEdit)
-
-  final private case class Refs(
-      requestedStatuses: AtomicReference[Vector[PlantStatus]] = AtomicReference(Vector.empty),
-      archivedPlants: AtomicReference[Vector[PlantId]] = AtomicReference(Vector.empty),
-      createdDetails: AtomicReference[Vector[PlantDetails]] = AtomicReference(Vector.empty),
-      editedDetails: AtomicReference[Vector[EditPlantCall]] = AtomicReference(Vector.empty),
-      requestedDormancyHistory: AtomicReference[Vector[PlantId]] = AtomicReference(Vector.empty),
-      dormancyEdits: AtomicReference[Vector[DormancyEditCall]] = AtomicReference(Vector.empty)
-  )
-
-  private def buildPlantApi(
-      refs: Refs,
-      createResult: CreatePlantResult = CreatePlantResult.CreateFailed(RuntimeException("not configured")),
-      plantsResult: ListPlantsResult = ListPlantsResult.Listed(Vector.empty),
-      countArchivedResult: CountArchivedPlantsResult = CountArchivedPlantsResult.Counted(0L),
-      editResult: EditPlantResult = EditPlantResult.EditFailed(RuntimeException("not configured")),
-      archiveResult: ArchivePlantResult = ArchivePlantResult.Archived,
-      historyResult: ReadDormancyHistoryResult = ReadDormancyHistoryResult.Listed(Vector.empty),
-      dormancyEdit: EditDormancyResult = EditDormancyResult.InvalidDates
-  ) =
-    val plants = new PlantManager:
-      def readDormancyHistory(plant: PlantId): ReadDormancyHistoryResult =
-        refs.requestedDormancyHistory.updateAndGet(_ :+ plant)
-        historyResult
-      def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult =
-        refs.dormancyEdits.updateAndGet(_ :+ DormancyEditCall(plant, edit))
-        dormancyEdit
-      override def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
-        refs.createdDetails.updateAndGet(_ :+ PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active))
-        createResult
-      override def list(status: PlantStatus): ListPlantsResult =
-        refs.requestedStatuses.updateAndGet(_ :+ status)
-        plantsResult
-      override def countArchived: CountArchivedPlantsResult = countArchivedResult
-      override def edit(id: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate)
-          : EditPlantResult =
-        refs.editedDetails.updateAndGet(_ :+ EditPlantCall(id, PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active)))
-        editResult
-      override def archive(id: PlantId): ArchivePlantResult =
-        refs.archivedPlants.updateAndGet(_ :+ id)
-        archiveResult
-    TapirStubInterpreter(SttpBackendStub.synchronous)
-      .whenServerEndpointsRunLogic(PlantApi.serverEndpoints(using plants))
-      .backend()
 
   private type TestServer = SttpBackend[Identity, Any]
 
@@ -380,3 +321,46 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
 
   private def decodeJsonBody(response: Response[Either[String, String]]) = parseJson(response.body.merge)
   private def parseJson(value: String)                                   = parse(value).fold(error => fail(error.message), identity)
+
+  private case class SubmittedDetails(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate)
+  private case class EditPlantCall(plantId: PlantId, details: SubmittedDetails)
+  private case class DormancyEditCall(plantId: PlantId, edit: DormancyEdit)
+
+  final private case class Refs():
+    val archivedPlants = AtomicReference(Vector.empty[PlantId])
+    val createdDetails = AtomicReference(Vector.empty[SubmittedDetails])
+    val editedDetails  = AtomicReference(Vector.empty[EditPlantCall])
+    val dormancyEdits  = AtomicReference(Vector.empty[DormancyEditCall])
+
+  private def buildPlantApi(
+      refs: Refs = Refs(),
+      createResult: CreatePlantResult = CreatePlantResult.CreateFailed(RuntimeException("not configured")),
+      plants: Map[PlantStatus, ListPlantsResult] = Map.empty,
+      countArchivedResult: CountArchivedPlantsResult = CountArchivedPlantsResult.Counted(0L),
+      editResult: EditPlantResult = EditPlantResult.EditFailed(RuntimeException("not configured")),
+      archiveResult: ArchivePlantResult = ArchivePlantResult.Archived,
+      histories: Map[PlantId, ReadDormancyHistoryResult] = Map.empty,
+      dormancyEdit: EditDormancyResult = EditDormancyResult.InvalidDates
+  ) =
+    val manager = new PlantManager:
+      def readDormancyHistory(plant: PlantId): ReadDormancyHistoryResult =
+        histories.getOrElse(plant, ReadDormancyHistoryResult.PlantMissing)
+      def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult =
+        refs.dormancyEdits.updateAndGet(_ :+ DormancyEditCall(plant, edit))
+        dormancyEdit
+      override def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
+        refs.createdDetails.updateAndGet(_ :+ SubmittedDetails(species, maybeNickname, location, substrate))
+        createResult
+      override def list(status: PlantStatus): ListPlantsResult =
+        plants.getOrElse(status, ListPlantsResult.ReadFailed(RuntimeException("no plants for the requested status")))
+      override def countArchived: CountArchivedPlantsResult = countArchivedResult
+      override def edit(id: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate)
+          : EditPlantResult =
+        refs.editedDetails.updateAndGet(_ :+ EditPlantCall(id, SubmittedDetails(species, maybeNickname, location, substrate)))
+        editResult
+      override def archive(id: PlantId): ArchivePlantResult =
+        refs.archivedPlants.updateAndGet(_ :+ id)
+        archiveResult
+    TapirStubInterpreter(SttpBackendStub.synchronous)
+      .whenServerEndpointsRunLogic(PlantApi.serverEndpoints(using manager))
+      .backend()

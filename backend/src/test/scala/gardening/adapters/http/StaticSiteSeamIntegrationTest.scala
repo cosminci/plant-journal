@@ -22,11 +22,11 @@ class StaticSiteSeamIntegrationTest extends munit.FunSuite:
       val response = supervised:
         val binding = NettySyncServer().modifyConfig(_.noGracefulShutdown).host("127.0.0.1").port(0)
           .addEndpoint(StaticSite.endpoint(directory.toString)).start()
-        try {
+        try
           val backend = HttpClientSyncBackend()
           try basicRequest.get(uri"http://127.0.0.1:${binding.port}/index.html").send(backend)
           finally backend.close()
-        } finally binding.stop()
+        finally binding.stop()
 
       assertEquals(response.code, StatusCode.Ok)
       assertEquals(response.body, html.asRight)

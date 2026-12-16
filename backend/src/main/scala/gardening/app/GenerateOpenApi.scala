@@ -2,8 +2,7 @@ package gardening.app
 
 import gardening.adapters.http.OpenApiDocs
 
-import java.nio.file.Files
-import java.nio.file.Path
+import java.nio.file.{Files, Path}
 import scala.util.chaining.*
 
 // Build-time contract generator entry point.

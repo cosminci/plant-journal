@@ -40,15 +40,14 @@ object FilePhotoContentStore:
             val path = directory.resolve(buildThumbnailFilename(id))
             if !Files.exists(path) then PhotoReadResult.ContentMissing
             else PhotoReadResult.Read(PhotoContent(ByteVector(Files.readAllBytes(path)), PhotoMediaType.Jpeg))
-          case PhotoVariant.Original =>
-            PhotoMediaType.values.collectFirst:
-              case mediaType if Files.exists(directory.resolve(buildOriginalFilename(id, mediaType))) => mediaType
-            match
-              case None            => PhotoReadResult.ContentMissing
-              case Some(mediaType) =>
-                val bytes = ByteVector(Files.readAllBytes(directory.resolve(buildOriginalFilename(id, mediaType))))
-                PhotoReadResult.Read(PhotoContent(bytes, mediaType))
+          case PhotoVariant.Original => readOriginal(id)
       catch case error: IOException => PhotoReadResult.ReadFailed(error)
+
+    private def readOriginal(id: PhotoId) =
+      PhotoMediaType.values.iterator.map(mediaType => mediaType -> directory.resolve(buildOriginalFilename(id, mediaType)))
+        .find { case (_, path) => Files.exists(path) } match
+        case None                    => PhotoReadResult.ContentMissing
+        case Some((mediaType, path)) => PhotoReadResult.Read(PhotoContent(ByteVector(Files.readAllBytes(path)), mediaType))
 
     override def delete(id: PhotoId): PhotoWriteResult =
       try

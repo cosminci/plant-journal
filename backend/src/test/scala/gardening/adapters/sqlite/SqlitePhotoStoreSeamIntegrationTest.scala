@@ -1,11 +1,11 @@
 package gardening.adapters.sqlite
 
+import com.augustnagro.magnum.Transactor
 import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.PlantId
 import gardening.domain.plants.*
-import gardening.ports.PhotoStore.{DeletePhotoResult, ListPhotosResult, InsertPhotoResult}
-import com.augustnagro.magnum.Transactor
+import gardening.ports.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

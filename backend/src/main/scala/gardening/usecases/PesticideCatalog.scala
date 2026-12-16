@@ -1,15 +1,15 @@
 package gardening.usecases
 
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult, ReadPesticideResult, UpdatePesticideResult}
-import PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.eq.*
-import gardening.domain.*
-import gardening.ports.{PesticideStore, PesticideCatalogMetricsApi}
 import gardening.capabilities.{IdGenerator, Logger}
-
-import language.experimental.captureChecking
+import gardening.domain.*
+import gardening.ports.PesticideStore.*
+import gardening.ports.{PesticideCatalogMetricsApi, PesticideStore}
 
 import scala.util.chaining.scalaUtilChainingOps
+
+import PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
+import language.experimental.captureChecking
 
 trait PesticideCatalog:
   def list: ListPesticidesResult

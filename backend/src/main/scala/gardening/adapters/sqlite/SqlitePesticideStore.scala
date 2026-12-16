@@ -1,10 +1,10 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult, ReadPesticideResult, UpdatePesticideResult}
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.ports.PesticideStore
+import gardening.ports.PesticideStore.*
 
 import scala.util.Try
 

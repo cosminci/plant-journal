@@ -1,7 +1,8 @@
 package gardening.ports
 
-import PhotoThumbnailGenerator.ThumbnailDerivationResult
 import gardening.domain.plants.PhotoContent
+
+import PhotoThumbnailGenerator.ThumbnailDerivationResult
 
 trait PhotoThumbnailGenerator:
   def derive(original: PhotoContent): ThumbnailDerivationResult

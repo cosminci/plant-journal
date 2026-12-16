@@ -1,12 +1,12 @@
 package gardening.adapters.sqlite
 
+import com.augustnagro.magnum.Transactor
 import gardening.TestIds.buildUuid
-import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult, RecordAddResult}
+import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoWriteJournal
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
-import com.augustnagro.magnum.Transactor
+import gardening.ports.PhotoWriteJournal.*
 import munit.FunSuite
 import org.flywaydb.core.Flyway
 

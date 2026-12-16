@@ -1,28 +1,28 @@
 package gardening.usecases
 
-import gardening.ports.DormancyStore.ListDormancyPeriodsResult
-import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
-import PlantAttentionMonitor.RefreshAttentionResult
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
 import cats.syntax.traverse.*
+import gardening.capabilities.{Clock, Logger}
 import gardening.domain.*
 import gardening.domain.attention.*
-import gardening.ports.{DormancyStore, PlantAttentionReader, PlantAttentionMonitorMetricsApi}
+import gardening.domain.attention.WateringHistory.*
 import gardening.domain.plants.DormancyDay
+import gardening.ports.DormancyStore.ListDormancyPeriodsResult
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.{DormancyStore, PlantAttentionMonitorMetricsApi, PlantAttentionReader}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.Positive
-import gardening.capabilities.{Clock, Logger}
-import gardening.domain.attention.WateringHistory.*
-
-import language.experimental.captureChecking
 
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicReference
 import scala.concurrent.duration.*
 import scala.util.chaining.scalaUtilChainingOps
+
+import PlantAttentionMonitor.RefreshAttentionResult
+import language.experimental.captureChecking
 
 trait PlantAttentionMonitor:
   def current: AttentionProjection

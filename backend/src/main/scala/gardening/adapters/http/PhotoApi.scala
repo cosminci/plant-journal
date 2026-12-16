@@ -1,21 +1,20 @@
 package gardening.adapters.http
 
-import gardening.ports.PhotoContentStore.PhotoReadResult
-import gardening.ports.PhotoStore.ListPhotosResult
-import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.plants.*
+import gardening.ports.PhotoContentStore.PhotoReadResult
+import gardening.ports.PhotoStore.ListPhotosResult
 import gardening.usecases.PhotoManager
+import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import io.circe.{Codec, Decoder, Encoder}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.{GreaterEqual, Interval}
 import scodec.bits.ByteVector
 import squants.information.Information
-import sttp.model.{Header, HeaderNames, StatusCode}
-import sttp.model.Part
+import sttp.model.{headers as _, *}
 import sttp.shared.Identity
 import sttp.tapir.*
 import sttp.tapir.Codec as TapirCodec

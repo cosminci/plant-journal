@@ -1,7 +1,5 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
-import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.traverse.*
@@ -9,11 +7,14 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.{PlantStore, PlantAttentionReader}
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantStore.*
+import gardening.ports.{PlantAttentionReader, PlantStore}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.GreaterEqual
+
 import java.time.Instant
 import scala.util.Try
 

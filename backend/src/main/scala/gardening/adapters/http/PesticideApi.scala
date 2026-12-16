@@ -1,10 +1,10 @@
 package gardening.adapters.http
 
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult}
-import gardening.usecases.PesticideCatalog.ChangePesticideResult
 import cats.syntax.either.*
 import gardening.domain.*
+import gardening.ports.PesticideStore.{AddPesticideResult, ListPesticidesResult}
 import gardening.usecases.PesticideCatalog
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
 import io.circe.derivation.{Configuration as CirceConfiguration, ConfiguredCodec, ConfiguredEnumCodec}
 import io.circe.{Codec, Decoder, Encoder}
 import sttp.model.StatusCode

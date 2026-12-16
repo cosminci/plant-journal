@@ -1,6 +1,5 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult, RecordAddResult, RecordRemoveResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.traverse.*
@@ -8,6 +7,7 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoWriteJournal
+import gardening.ports.PhotoWriteJournal.*
 
 import java.time.Instant
 import java.util.UUID

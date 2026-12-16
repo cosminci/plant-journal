@@ -1,12 +1,12 @@
 package gardening.adapters.sqlite
 
-import gardening.TestIds.buildUuid
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult, ReadPesticideResult, UpdatePesticideResult}
 import cats.syntax.option.*
 import com.augustnagro.magnum.Transactor
+import gardening.TestIds.buildUuid
+import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.*
 import gardening.ports.PesticideStore
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
+import gardening.ports.PesticideStore.*
 import org.flywaydb.core.Flyway
 
 import java.util.UUID

@@ -1,31 +1,31 @@
 package gardening.usecases
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult, InvalidOperationReferences}
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult}
-import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
-import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
-import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
-import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
-import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.option.*
+import gardening.capabilities.{ExclusiveLock, TestImplicits}
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.domain.operations.OperationDetails.{Care, Repot}
-import gardening.domain.operations.ActionType.{Watered, Pesticide, NoAction}
+import gardening.domain.operations.ActionType.{NoAction, Pesticide, Watered}
 import gardening.domain.operations.MoistureLevel.Wet
+import gardening.domain.operations.OperationDetails.{Care, Repot}
 import gardening.domain.plants.*
+import gardening.ports.OperationStore.*
+import gardening.ports.PesticideStore.{AddPesticideResult, ListPesticidesResult}
+import gardening.ports.PlantStore.*
+import gardening.ports.SubstrateStore.*
 import gardening.ports.{OperationLedgerMetricsApi, OperationStore, PlantStore}
-import gardening.capabilities.{ExclusiveLock, TestImplicits}
+import gardening.usecases.OperationLedger.{DeleteOperationResult, LogOperationResult}
+import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
+import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult, FindUnavailableComponentsResult}
 import io.github.iltotore.iron.autoRefine
-
-import language.experimental.captureChecking
 
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.{MILLISECONDS, SECONDS}
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
-import java.util.concurrent.CountDownLatch
 import scala.util.chaining.scalaUtilChainingOps
+
+import language.experimental.captureChecking
 
 class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
 

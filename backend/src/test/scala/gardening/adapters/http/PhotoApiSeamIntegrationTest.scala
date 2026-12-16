@@ -3,28 +3,28 @@ package gardening.adapters.http
 import cats.syntax.either.*
 import cats.syntax.option.*
 import gardening.TestIds.buildUuid
-import gardening.ports.PhotoContentStore.PhotoReadResult
-import gardening.ports.PhotoStore.ListPhotosResult
-import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.usecases.PhotoManager
 import gardening.domain.plants.PhotoMediaType.*
+import gardening.ports.PhotoContentStore.PhotoReadResult
+import gardening.ports.PhotoStore.ListPhotosResult
+import gardening.usecases.PhotoManager
+import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import ox.supervised
 import scodec.bits.ByteVector
 import squants.information.InformationConversions.*
+import sttp.client3.*
 import sttp.client3.testing.SttpBackendStub
-import sttp.client3.{HttpClientSyncBackend, Response, SttpBackend, UriContext, basicRequest, multipart}
 import sttp.model.{HeaderNames, StatusCode, Uri}
 import sttp.shared.Identity
 import sttp.tapir.server.ServerEndpoint
 import sttp.tapir.server.netty.sync.{NettySyncServer, NettySyncServerOptions}
 import sttp.tapir.server.stub.TapirStubInterpreter
 
-import java.time.Instant
 import java.nio.file.Path
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.*

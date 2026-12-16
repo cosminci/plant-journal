@@ -1,9 +1,9 @@
 package gardening.app
 
 import gardening.adapters.http.OpenApiDocs
-import scala.util.chaining._
 
 import java.nio.file.{Files, Path}
+import scala.util.chaining.*
 
 // Build-time contract generator entry point.
 // $COVERAGE-OFF$

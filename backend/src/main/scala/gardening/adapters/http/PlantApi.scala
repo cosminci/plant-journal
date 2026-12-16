@@ -1,23 +1,22 @@
 package gardening.adapters.http
 
-import gardening.ports.PlantStore.{ListPlantsResult, CountArchivedPlantsResult}
-import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, ReadDormancyHistoryResult, EditDormancyResult}
+import cats.data.NonEmptyList
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
-import cats.data.NonEmptyList
 import gardening.domain.*
 import gardening.domain.plants.*
+import gardening.ports.PlantStore.{CountArchivedPlantsResult, ListPlantsResult}
 import gardening.usecases.PlantManager
+import gardening.usecases.PlantManager.*
+import io.circe.*
 import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
-import io.circe.{Codec, Decoder, Encoder, Json}
 import sttp.model.{MediaType, StatusCode}
 import sttp.shared.Identity
-import sttp.tapir.*
-import sttp.tapir.Codec as TapirCodec
 import sttp.tapir.generic.auto.*
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.ServerEndpoint
+import sttp.tapir.{Codec as TapirCodec, *}
 
 import Codecs.given
 
@@ -131,31 +130,35 @@ object PlantApi:
         plants.countArchived match
           case CountArchivedPlantsResult.Counted(count) => ArchivedPlantCount(count).asRight
           case _: CountArchivedPlantsResult.ReadFailed  => (StatusCode.InternalServerError, ApiError("archived count could not be read")).asLeft,
-      patchPlantEndpoint.handle: (plantId, maybeContentType, patch) =>
-        val isJsonPatch =
-          maybeContentType.exists(mediaType => mediaType.mainType === "application" && mediaType.subType === "json-patch+json")
-        if !isJsonPatch then unsupportedPatchMediaType.asLeft
-        else
-          patch match
-            case Vector(PlantPatchOperation("replace", "/details/status", value)) if value.asString.contains("archived") =>
-              plants.archive(PlantId(plantId)) match
-                case ArchivePlantResult.Archived         => ().asRight
-                case ArchivePlantResult.PlantMissing     => plantMissing.asLeft
-                case ArchivePlantResult.PlantArchived    => plantArchived.asLeft
-                case _: ArchivePlantResult.ArchiveFailed => ApiError("plant could not be archived").asLeft
-            case Vector(PlantPatchOperation("replace", "/details", value)) =>
-              value.as[PlantCreation] match
-                case Left(_)     => unsupportedPlantPatch.asLeft
-                case Right(edit) =>
-                  plants.edit(PlantId(plantId), edit.species, edit.maybeNickname, edit.location, edit.substrate) match
-                    case _: EditPlantResult.Edited            => ().asRight
-                    case EditPlantResult.PlantMissing         => plantMissing.asLeft
-                    case EditPlantResult.PlantArchived        => plantArchived.asLeft
-                    case EditPlantResult.UnknownComponent     => unknownComponent.asLeft
-                    case _: EditPlantResult.CatalogReadFailed => catalogReadFailed.asLeft
-                    case _: EditPlantResult.EditFailed        => plantEditFailed.asLeft
-            case _ => unsupportedPlantPatch.asLeft
+      patchPlantEndpoint.handle((id, maybeContentType, patch) => patchPlant(PlantId(id), maybeContentType, patch))
     )
+
+  private def patchPlant(id: PlantId, maybeContentType: Option[MediaType], patch: Vector[PlantPatchOperation])(using plants: PlantManager) =
+    val isJsonPatch =
+      maybeContentType.exists(mediaType => mediaType.mainType === "application" && mediaType.subType === "json-patch+json")
+    if !isJsonPatch then unsupportedPatchMediaType.asLeft
+    else
+      patch match
+        case Vector(PlantPatchOperation("replace", "/details/status", value)) if value.asString.contains("archived") =>
+          plants.archive(id) match
+            case ArchivePlantResult.Archived         => ().asRight
+            case ArchivePlantResult.PlantMissing     => plantMissing.asLeft
+            case ArchivePlantResult.PlantArchived    => plantArchived.asLeft
+            case _: ArchivePlantResult.ArchiveFailed => ApiError("plant could not be archived").asLeft
+        case Vector(PlantPatchOperation("replace", "/details", value)) => patchDetails(id, value)
+        case _                                                         => unsupportedPlantPatch.asLeft
+
+  private def patchDetails(id: PlantId, value: Json)(using plants: PlantManager) =
+    value.as[PlantCreation] match
+      case Left(_)     => unsupportedPlantPatch.asLeft
+      case Right(edit) =>
+        plants.edit(id, edit.species, edit.maybeNickname, edit.location, edit.substrate) match
+          case _: EditPlantResult.Edited            => ().asRight
+          case EditPlantResult.PlantMissing         => plantMissing.asLeft
+          case EditPlantResult.PlantArchived        => plantArchived.asLeft
+          case EditPlantResult.UnknownComponent     => unknownComponent.asLeft
+          case _: EditPlantResult.CatalogReadFailed => catalogReadFailed.asLeft
+          case _: EditPlantResult.EditFailed        => plantEditFailed.asLeft
 
   private given Schema[Json] = Schema.any
 

@@ -1,25 +1,23 @@
 package gardening.usecases
 
-import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
-
-import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
-import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
-import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
 import cats.data.NonEmptyList
 import cats.syntax.option.*
+import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
 import gardening.ports.{DormancyStore, PlantAttentionMonitorMetricsApi, PlantAttentionReader}
-import gardening.capabilities.TestImplicits
+import gardening.usecases.PlantAttentionMonitor.{RefreshAttentionResult, StartAttentionResult}
 import io.github.iltotore.iron.autoRefine
-
-import language.experimental.captureChecking
 
 import java.time.{Instant, LocalDate}
 import java.util.concurrent.atomic.{AtomicInteger, AtomicLong}
 import scala.concurrent.duration.*
 import scala.jdk.DurationConverters.*
+
+import language.experimental.captureChecking
 
 class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplicits:
 

@@ -1,11 +1,11 @@
 package gardening.adapters.http
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationsResult, EditOperationResult, InvalidOperationReferences}
-import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.either.*
 import gardening.domain.*
 import gardening.domain.operations.*
+import gardening.ports.OperationStore.*
 import gardening.usecases.OperationLedger
+import gardening.usecases.OperationLedger.{DeleteOperationResult, LogOperationResult}
 import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
 import io.circe.{Codec, Decoder, Encoder}
 import io.github.iltotore.iron.*

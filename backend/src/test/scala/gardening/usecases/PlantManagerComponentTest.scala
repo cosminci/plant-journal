@@ -5,14 +5,13 @@ import cats.syntax.option.*
 import gardening.capabilities.{ExclusiveLock, TestImplicits}
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
-import gardening.ports.PlantStore.{AddPlantResult, CountArchivedPlantsResult, ListPlantsResult, ReadPlantResult, UpdatePlantResult}
-import gardening.ports.SubstrateStore.{AddSubstrateComponentResult, DeleteSubstrateMixResult, GetSubstrateComponentsResult, GetSubstrateMixesResult}
-import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditDormancyResult, EditPlantResult, ReadDormancyHistoryResult}
+import gardening.ports.PlantStore.*
+import gardening.ports.SubstrateStore.*
+import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
+import gardening.usecases.PlantManager.*
 import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult, FindUnavailableComponentsResult}
-import io.github.iltotore.iron.*
-import io.github.iltotore.iron.autoRefine
+import io.github.iltotore.iron.{autoRefine, *}
 
 import java.time.{Instant, LocalDate}
 import java.util.UUID

@@ -3,6 +3,7 @@ package gardening.ports
 import cats.data.NonEmptyList
 import gardening.domain.PlantId
 import gardening.domain.plants.*
+
 import DormancyStore.*
 
 trait DormancyStore:

@@ -1,9 +1,10 @@
 package gardening.ports
 
-import SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
 import gardening.domain.*
 
 import java.util.UUID
+
+import SubstrateStore.*
 
 trait SubstrateStore:
   def getSubstrateComponents: GetSubstrateComponentsResult

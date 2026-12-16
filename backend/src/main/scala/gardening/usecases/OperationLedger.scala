@@ -1,24 +1,23 @@
 package gardening.usecases
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult}
-import gardening.ports.OperationStore.{InvalidOperationReferences, EditOperationResult}
-import gardening.ports.PlantStore.ReadPlantResult
-import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
-import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
-import OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
+import gardening.capabilities.{ExclusiveLock, IdGenerator, Logger}
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.ports.{OperationStore, PlantStore, OperationLedgerMetricsApi}
-import gardening.capabilities.{IdGenerator, ExclusiveLock, Logger}
 import gardening.domain.plants.*
-
-import language.experimental.captureChecking
+import gardening.ports.OperationStore.*
+import gardening.ports.PlantStore.ReadPlantResult
+import gardening.ports.{OperationLedgerMetricsApi, OperationStore, PlantStore}
+import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
+import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 
 import java.time.Instant
 import scala.util.chaining.scalaUtilChainingOps
+
+import OperationLedger.{DeleteOperationResult, LogOperationResult}
+import language.experimental.captureChecking
 
 trait OperationLedger:
   def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult
@@ -156,9 +155,10 @@ object OperationLedger:
       operation.details match
         case _: OperationDetails.Care  => ().asRight
         case _: OperationDetails.Repot =>
-          readLatestRepot(operation.plantId).map(_.exists(_.id.value === operation.id.value)) match
-            case Right(true)  => DeleteOperationResult.CannotDeleteLatestRepot.asLeft
-            case Right(false) => ().asRight
+          readLatestRepot(operation.plantId) match
+            case Right(Some(latest)) if latest.id.value === operation.id.value =>
+              DeleteOperationResult.CannotDeleteLatestRepot.asLeft
+            case Right(_)     => ().asRight
             case Left(reason) => DeleteOperationResult.DeleteFailed(reason).asLeft[Unit].tap(_ => log.error("delete operation", reason))
 
     private def deleteOperationRecord(operation: OperationId) =

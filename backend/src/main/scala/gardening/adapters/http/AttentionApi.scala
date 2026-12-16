@@ -18,8 +18,8 @@ import sttp.tapir.server.netty.sync.OxStreams
 import java.time.Instant
 import java.util.UUID
 import scala.concurrent.duration.*
-import scala.util.chaining.*
 import scala.util.Try
+import scala.util.chaining.*
 
 import Codecs.given
 

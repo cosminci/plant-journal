@@ -1,23 +1,23 @@
 package gardening.usecases
 
-import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
-import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
-import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
-import PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, ReadDormancyHistoryResult, EditDormancyResult}
+import cats.data.NonEmptyList
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
-import cats.data.NonEmptyList
+import gardening.capabilities.*
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, PlantStore, PlantManagerMetricsApi}
-import gardening.capabilities.{Clock, IdGenerator, ExclusiveLock, Logger}
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.ports.PlantStore.*
+import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
+import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 import monocle.syntax.all.*
 
-import language.experimental.captureChecking
-
-import scala.util.chaining.scalaUtilChainingOps
 import java.time.LocalDate
+import scala.util.chaining.scalaUtilChainingOps
+
+import PlantManager.*
+import language.experimental.captureChecking
 
 trait PlantManager:
   def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult

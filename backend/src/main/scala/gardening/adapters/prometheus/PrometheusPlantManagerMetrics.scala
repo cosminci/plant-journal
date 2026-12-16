@@ -1,7 +1,7 @@
 package gardening.adapters.prometheus
 
-import gardening.domain.{PlantId, SubstrateComponentId}
 import gardening.domain.plants.PlantStatus
+import gardening.domain.{PlantId, SubstrateComponentId}
 import gardening.ports.PlantManagerMetricsApi
 import io.prometheus.metrics.core.metrics.{Counter, Gauge, GaugeWithCallback}
 import io.prometheus.metrics.model.registry.PrometheusRegistry

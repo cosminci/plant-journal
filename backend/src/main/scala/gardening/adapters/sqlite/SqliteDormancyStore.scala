@@ -1,12 +1,13 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import cats.data.NonEmptyList
 import cats.syntax.eq.*
 import com.augustnagro.magnum.*
 import gardening.domain.PlantId
 import gardening.domain.plants.*
 import gardening.ports.DormancyStore
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+
 import java.time.LocalDate
 import scala.util.Try
 

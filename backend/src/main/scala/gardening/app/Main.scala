@@ -2,8 +2,8 @@ package gardening.app
 
 import cats.syntax.either.*
 import gardening.adapters.http.*
-import gardening.adapters.sqlite.SqliteLocation
 import gardening.adapters.prometheus.{PrometheusAttentionFeedMetrics, PrometheusStorageMetrics}
+import gardening.adapters.sqlite.SqliteLocation
 import gardening.adapters.system.SystemClock
 import gardening.capabilities.Logger
 import io.prometheus.metrics.instrumentation.jvm.JvmMetrics

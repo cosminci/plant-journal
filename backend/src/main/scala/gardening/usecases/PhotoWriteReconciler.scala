@@ -1,12 +1,12 @@
 package gardening.usecases
 
-import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
-import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalListResult}
-import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
+import gardening.capabilities.Logger
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.{PhotoStore, PhotoContentStore, PhotoWriteJournal}
-import gardening.capabilities.Logger
+import gardening.ports.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
+import gardening.ports.PhotoStore.{DeletePhotoResult, InsertPhotoResult}
+import gardening.ports.PhotoWriteJournal.{PhotoJournalListResult, PhotoJournalWriteResult}
+import gardening.ports.{PhotoContentStore, PhotoStore, PhotoWriteJournal}
 
 import language.experimental.captureChecking
 

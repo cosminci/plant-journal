@@ -1,28 +1,17 @@
 package gardening.app
 
-import gardening.adapters.image.ImagePhotoThumbnailGenerator
-
-import gardening.adapters.sqlite.{SqliteDormancyStore, SqliteOperationStore, SqlitePesticideStore, SqlitePhotoStore, SqlitePhotoWriteJournal, SqlitePlantStore, SqliteSubstrateStore}
-import gardening.adapters.prometheus.*
 import gardening.adapters.file.FilePhotoContentStore
-import gardening.domain.plants.PlantStatus
+import gardening.adapters.image.ImagePhotoThumbnailGenerator
+import gardening.adapters.prometheus.*
+import gardening.adapters.sqlite.*
 import gardening.adapters.system.{SystemClock, UuidIdGenerator}
-import gardening.capabilities.{Logger, ExclusiveLock}
-import gardening.usecases.PlantAttentionMonitor
+import gardening.capabilities.{ExclusiveLock, Logger}
+import gardening.domain.plants.PlantStatus
+import gardening.ports.*
+import gardening.usecases.*
 import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
-import gardening.ports.PlantAttentionMonitorMetricsApi
-import gardening.usecases.OperationLedger
-import gardening.ports.OperationLedgerMetricsApi
-import gardening.usecases.PesticideCatalog
-import gardening.ports.PesticideCatalogMetricsApi
-import gardening.usecases.PlantManager
-import gardening.usecases.{PhotoManager, PhotoWriteReconciler}
-import gardening.ports.PlantManagerMetricsApi
-import gardening.usecases.SubstrateCatalog
-import gardening.ports.SubstrateCatalogMetricsApi
 import io.prometheus.metrics.model.registry.PrometheusRegistry
-import ox.{Ox, discard, forkDiscard, sleep}
-import scala.util.chaining.scalaUtilChainingOps
+import ox.*
 
 // Composition of adapters, usecases, and the refresh fiber.
 // $COVERAGE-OFF$

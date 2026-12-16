@@ -1,22 +1,20 @@
 package gardening.usecases
 
-import cats.syntax.eq.*
-
-import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
-import gardening.ports.PhotoStore.{DeletePhotoResult, ListPhotosResult, InsertPhotoResult}
-import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult}
-import PhotoManager.{AddPhotoResult, RemovePhotoResult}
-import gardening.ports.PhotoThumbnailGenerator
-import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
 import cats.syntax.either.*
+import cats.syntax.eq.*
+import gardening.capabilities.{Clock, IdGenerator, Logger}
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.{PhotoStore, PhotoContentStore, PhotoWriteJournal}
-import gardening.capabilities.{IdGenerator, Clock, Logger}
-
-import language.experimental.captureChecking
+import gardening.ports.*
+import gardening.ports.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
+import gardening.ports.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
+import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
+import gardening.ports.PhotoWriteJournal.{PhotoJournalFindResult, PhotoJournalWriteResult}
 
 import scala.util.chaining.scalaUtilChainingOps
+
+import PhotoManager.{AddPhotoResult, RemovePhotoResult}
+import language.experimental.captureChecking
 
 trait PhotoManager:
   def add(plant: PlantId, content: PhotoContent, idempotencyKey: String): AddPhotoResult

@@ -1,15 +1,15 @@
 package gardening.adapters.sqlite
 
-import gardening.TestIds.buildUuid
-import gardening.ports.OperationStore.AddOperationResult
-import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
 import cats.syntax.option.*
+import gardening.TestIds.buildUuid
+import gardening.adapters.sqlite.SqliteHelpers.execute
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.operations.*
 import gardening.domain.plants.PlantStatus
-import gardening.ports.{PlantStore, PlantAttentionReader, OperationStore}
-import gardening.adapters.sqlite.SqliteHelpers.execute
+import gardening.ports.OperationStore.AddOperationResult
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.{OperationStore, PlantAttentionReader, PlantStore}
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

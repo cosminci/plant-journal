@@ -56,7 +56,7 @@ lazy val root = (project in file("."))
       "-Wunused:all",
       "-Wvalue-discard",
       "-java-output-version",
-      "25"
+      sys.props("java.specification.version")
     ),
     semanticdbEnabled      := true,
     semanticdbVersion      := scalafixSemanticdb.revision,

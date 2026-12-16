@@ -1,6 +1,5 @@
 import type { Platform } from "@dagger.io/dagger";
 
-export const JDK_IMAGE = "sbtscala/scala-sbt:eclipse-temurin-25.0.4_7_1.13.0_3.8.4";
 export const NODE_IMAGE = "node:24-slim";
 export const PYTHON_IMAGE = "python:3.14-slim";
 export const GIT_IMAGE = "alpine/git:latest";

@@ -123,7 +123,7 @@ class LocalDevelopmentTest(unittest.TestCase):
 
         with patch.dict(local.os.environ, {"GARDENING_NAS_SSH": "", "GARDENING_NAS_DB_PATH": ""}):
             with patch.object(local.shutil, "which", return_value="/usr/bin/tool"):
-                with patch.object(local.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stderr='openjdk version "25.0.4"')):
+                with patch.object(local.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stderr='openjdk version "26.0.2.1"')):
                     with patch.object(local, "read_backend_port", return_value=18080):
                         with patch.object(local, "ROOT", self.data):
                             with self.assertRaisesRegex(RuntimeError, "GARDENING_NAS_SSH"):

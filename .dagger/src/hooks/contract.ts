@@ -7,7 +7,9 @@ export function buildContractDriftCheck(source: Directory): Container {
   const regeneratedOpenApi = prepareBackendWorkspace(source, "contract")
     .withExec([
       "sbt",
+      "--server",
       "-batch",
+      "-Dsbt.server.autostart=false",
       "-Dsbt.color=false",
       "runMain gardening.app.GenerateOpenApi /out/openapi.yaml",
     ])

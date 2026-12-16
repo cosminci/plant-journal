@@ -6,8 +6,9 @@ import gardening.TestIds.buildUuid
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PlantStore.{CountArchivedPlantsResult, ListPlantsResult}
-import gardening.usecases.PlantManager
-import gardening.usecases.PlantManager.*
+import gardening.usecases.DormancyTracker.{EditDormancyResult, ReadDormancyHistoryResult}
+import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult}
+import gardening.usecases.{DormancyTracker, PlantManager}
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import sttp.client3.testing.SttpBackendStub
@@ -343,11 +344,6 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       dormancyEdit: EditDormancyResult = EditDormancyResult.InvalidDates
   ) =
     val manager = new PlantManager:
-      def readDormancyHistory(plant: PlantId): ReadDormancyHistoryResult =
-        histories.getOrElse(plant, ReadDormancyHistoryResult.PlantMissing)
-      def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult =
-        refs.dormancyEdits.updateAndGet(_ :+ DormancyEditCall(plant, edit))
-        dormancyEdit
       override def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
         refs.createdDetails.updateAndGet(_ :+ SubmittedDetails(species, maybeNickname, location, substrate))
         createResult
@@ -361,6 +357,12 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
       override def archive(id: PlantId): ArchivePlantResult =
         refs.archivedPlants.updateAndGet(_ :+ id)
         archiveResult
+    val tracker = new DormancyTracker:
+      def readHistory(plant: PlantId): ReadDormancyHistoryResult =
+        histories.getOrElse(plant, ReadDormancyHistoryResult.PlantMissing)
+      def edit(plant: PlantId, edit: DormancyEdit): EditDormancyResult =
+        refs.dormancyEdits.updateAndGet(_ :+ DormancyEditCall(plant, edit))
+        dormancyEdit
     TapirStubInterpreter(SttpBackendStub.synchronous)
-      .whenServerEndpointsRunLogic(PlantApi.serverEndpoints(using manager))
+      .whenServerEndpointsRunLogic(PlantApi.serverEndpoints(using manager, tracker))
       .backend()

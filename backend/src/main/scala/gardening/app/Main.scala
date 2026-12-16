@@ -45,7 +45,7 @@ object Main:
         val _         = Flyway.configure().dataSource(resources.dataSource).load().migrate()
         val programs  = Programs.make(resources, config, registry)
         val endpoints = List(HealthApi.serverEndpoint, prometheusMetrics.metricsEndpoint) ++
-          PlantApi.serverEndpoints(using programs.plants) ++
+          PlantApi.serverEndpoints(using programs.plants, programs.dormancy) ++
           AttentionApi.serverEndpoints(using programs.plantAttentionMonitor, feedHeartbeats) ++
           OperationApi.serverEndpoints(using programs.operations) ++
           SubstrateApi.serverEndpoints(using programs.substrateCatalog) ++

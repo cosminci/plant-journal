@@ -7,8 +7,9 @@ import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PlantStore.{CountArchivedPlantsResult, ListPlantsResult}
-import gardening.usecases.PlantManager
-import gardening.usecases.PlantManager.*
+import gardening.usecases.DormancyTracker.{EditDormancyResult, ReadDormancyHistoryResult}
+import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult}
+import gardening.usecases.{DormancyTracker, PlantManager}
 import io.circe.*
 import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
 import sttp.model.{MediaType, StatusCode}
@@ -97,10 +98,10 @@ object PlantApi:
   private[http] val publicEndpoints: List[AnyEndpoint] =
     List(createPlantEndpoint, getPlantsEndpoint, getArchivedCountEndpoint, patchPlantEndpoint, getDormancyEndpoint, patchDormancyEndpoint)
 
-  def serverEndpoints(using plants: PlantManager): List[ServerEndpoint[Any, Identity]] =
+  def serverEndpoints(using plants: PlantManager, dormancy: DormancyTracker): List[ServerEndpoint[Any, Identity]] =
     List(
       getDormancyEndpoint.handle: id =>
-        plants.readDormancyHistory(PlantId(id)) match
+        dormancy.readHistory(PlantId(id)) match
           case ReadDormancyHistoryResult.Listed(periods) => DormancyHistoryBody(periods).asRight
           case ReadDormancyHistoryResult.PlantMissing    => (StatusCode.NotFound, plantMissing).asLeft
           case _: ReadDormancyHistoryResult.ReadFailed   =>
@@ -110,7 +111,7 @@ object PlantApi:
           case DormancyPatchBody.Start                 => DormancyEdit.Start.some
           case DormancyPatchBody.End                   => DormancyEdit.End.some
           case DormancyPatchBody.CorrectDates(periods) => NonEmptyList.fromList(periods).map(DormancyEdit.CorrectDates.apply)
-        maybeEdit.fold[EditDormancyResult](EditDormancyResult.InvalidDates)(edit => plants.editDormancy(PlantId(id), edit)) match
+        maybeEdit.fold[EditDormancyResult](EditDormancyResult.InvalidDates)(edit => dormancy.edit(PlantId(id), edit)) match
           case EditDormancyResult.Edited(periods) => DormancyHistoryBody(periods).asRight
           case EditDormancyResult.PlantMissing    => plantMissing.asLeft
           case EditDormancyResult.PlantArchived   => plantArchived.asLeft

@@ -10,8 +10,7 @@ import gardening.domain.plants.*
 import gardening.ports.OperationStore.*
 import gardening.ports.PlantStore.ReadPlantResult
 import gardening.ports.{OperationLedgerMetricsApi, OperationStore, PlantStore}
-import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
-import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
+import gardening.usecases.OperationReferenceValidator.ValidateReferencesResult
 
 import java.time.Instant
 import scala.util.chaining.scalaUtilChainingOps
@@ -44,21 +43,19 @@ object OperationLedger:
   def make(using
       store: OperationStore^,
       plantStore: PlantStore^,
-      substrateCatalog: SubstrateCatalog^,
-      pesticideCatalog: PesticideCatalog^,
+      referenceValidator: OperationReferenceValidator^,
       ids: IdGenerator^,
       lock: ExclusiveLock^
   )(using
       log: Logger^,
       metrics: OperationLedgerMetricsApi^
-  ): OperationLedger^{store, plantStore, substrateCatalog, pesticideCatalog, ids, lock, log, metrics} =
+  ): OperationLedger^{store, plantStore, referenceValidator, ids, lock, log, metrics} =
     new LiveOperationLedger
 
   final private class LiveOperationLedger(using
       store: OperationStore^,
       plantStore: PlantStore^,
-      substrateCatalog: SubstrateCatalog^,
-      pesticideCatalog: PesticideCatalog^,
+      referenceValidator: OperationReferenceValidator^,
       ids: IdGenerator^,
       lock: ExclusiveLock^
   )(using log: Logger^, metrics: OperationLedgerMetricsApi^) extends OperationLedger:
@@ -83,10 +80,10 @@ object OperationLedger:
           logAfterValidatingDetails(Operation(OperationId(ids.nextId().toString), plant, date, details))
 
     private def logAfterValidatingDetails(operation: Operation) =
-      validateOperationDetails(operation.details, maybePrevious = None) match
-        case Left(ReferenceValidation.Unavailable(reason)) => LogOperationResult.InvalidReferences(reason)
-        case Left(ReferenceValidation.ReadFailed(reason))  => reportOperationLoggingFailure(reason)
-        case Right(_)                                      => recordWithMetrics(operation)
+      referenceValidator.validate(operation.details, maybePrevious = None) match
+        case ValidateReferencesResult.Invalid(reason)    => LogOperationResult.InvalidReferences(reason)
+        case ValidateReferencesResult.ReadFailed(reason) => reportOperationLoggingFailure(reason)
+        case ValidateReferencesResult.Valid              => recordWithMetrics(operation)
 
     private def recordWithMetrics(operation: Operation) =
       recordOperation(operation) match
@@ -112,10 +109,10 @@ object OperationLedger:
         case GetOperationResult.Read(found) => editAfterValidatingDetails(found, details)
 
     private def editAfterValidatingDetails(previous: Operation, details: OperationDetails) =
-      validateOperationDetails(details, previous.details.some) match
-        case Left(ReferenceValidation.Unavailable(reason)) => EditOperationResult.InvalidReferences(reason)
-        case Left(ReferenceValidation.ReadFailed(reason))  => EditOperationResult.EditFailed(reason).tap(_ => log.error("edit operation", reason))
-        case Right(_)                                      =>
+      referenceValidator.validate(details, previous.details.some) match
+        case ValidateReferencesResult.Invalid(reason)    => EditOperationResult.InvalidReferences(reason)
+        case ValidateReferencesResult.ReadFailed(reason) => EditOperationResult.EditFailed(reason).tap(_ => log.error("edit operation", reason))
+        case ValidateReferencesResult.Valid              =>
           persistOperationEdit(previous.copy(details = details)).tap:
             case EditOperationResult.Edited(edited)     => log.info(s"operation edited ${edited.id.value}")
             case EditOperationResult.EditFailed(reason) => log.error("edit operation", reason)
@@ -177,43 +174,6 @@ object OperationLedger:
         case repot: OperationDetails.Repot =>
           metrics.incrementRepot(plant)
           repot.substrate.parts.foreach(part => metrics.incrementSubstrateComponent(part.componentId))
-
-    private enum ReferenceValidation:
-      case Unavailable(reason: InvalidOperationReferences)
-      case ReadFailed(reason: Throwable)
-
-    private def validateOperationDetails(details: OperationDetails, maybePrevious: Option[OperationDetails]) =
-      details match
-        case op: OperationDetails.Care if
-              (op.pesticides.nonEmpty && !op.actions.contains(ActionType.Pesticide)) ||
-                (op.actions.contains(ActionType.NoAction) && op.actions.size > 1) =>
-          ReferenceValidation.Unavailable(InvalidOperationReferences.InvalidCareActions).asLeft
-        case op: OperationDetails.Care =>
-          val retained = maybePrevious.collect { case care: OperationDetails.Care => care.pesticides }.getOrElse(Set.empty)
-          validatePesticides(op.pesticides.diff(retained))
-        case op: OperationDetails.Repot =>
-          val retained = maybePrevious.collect { case repot: OperationDetails.Repot => componentIds(repot.substrate) }.getOrElse(Set.empty)
-          validateSubstrateComponents(componentIds(op.substrate).diff(retained))
-
-    private def componentIds(substrate: Substrate) =
-      substrate.parts.iterator.map(_.componentId).toSet
-
-    private def validatePesticides(selected: Set[PesticideId]) =
-      if selected.isEmpty then ().asRight
-      else
-        pesticideCatalog.findUnavailable(selected) match
-          case FindUnavailablePesticidesResult.Found(unavailable) =>
-            Either.cond(unavailable.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(unavailable)))
-          case FindUnavailablePesticidesResult.Failure(reason) => ReferenceValidation.ReadFailed(reason).asLeft
-
-    private def validateSubstrateComponents(selected: Set[SubstrateComponentId]) =
-      if selected.isEmpty then ().asRight
-      else
-        substrateCatalog.findUnavailableComponents(selected) match
-          case FindUnavailableComponentsResult.Checked(unavailable) =>
-            if unavailable.isEmpty then ().asRight
-            else ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(unavailable)).asLeft
-          case FindUnavailableComponentsResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def readLatestRepot(plant: PlantId) =
       store.getLatestRepot(plant) match

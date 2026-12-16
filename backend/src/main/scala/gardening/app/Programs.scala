@@ -17,6 +17,7 @@ import ox.*
 // $COVERAGE-OFF$
 final case class Programs(
     plants: PlantManager,
+    dormancy: DormancyTracker,
     photos: PhotoManager,
     operations: OperationLedger,
     plantAttentionMonitor: PlantAttentionMonitor,
@@ -54,24 +55,18 @@ object Programs:
         sleep(config.attention.recomputeInterval)
         attention.refreshAll().discard
       refreshes.foreach(identity)
-    val substrateCatalog = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
-    val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
-    val plants           =
-      PlantManager.make(using
-        plantStore,
-        dormancyStore,
-        substrateCatalog,
-        UuidIdGenerator,
-        SystemClock,
-        plantLock,
-        () => attention.refreshAll().discard
-      )
+    val substrateCatalog   = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
+    val pesticideCatalog   = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
+    val referenceValidator = OperationReferenceValidator.make(using substrateCatalog, pesticideCatalog)
+    val refreshAttention   = () => attention.refreshAll().discard
+    val plants             = PlantManager.make(using plantStore, substrateCatalog, UuidIdGenerator, SystemClock, plantLock, refreshAttention)
     plants.list(PlantStatus.Active).discard
     plants.list(PlantStatus.Archived).discard
     Programs(
       plants,
+      DormancyTracker.make(using dormancyStore, plantStore, UuidIdGenerator, SystemClock, plantLock, refreshAttention),
       PhotoManager.make(using photos, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock),
-      OperationLedger.make(using operationStore, plantStore, substrateCatalog, pesticideCatalog, UuidIdGenerator, plantLock),
+      OperationLedger.make(using operationStore, plantStore, referenceValidator, UuidIdGenerator, plantLock),
       attention,
       substrateCatalog.tap(_.getSubstrateComponents.discard),
       pesticideCatalog.tap(_.list.discard)

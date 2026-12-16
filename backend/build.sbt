@@ -31,15 +31,10 @@ val nativeAccessJavaOptions = Seq(
 )
 
 lazy val root = (project in file("."))
-  .enablePlugins(JavaAppPackaging, JlinkPlugin)
+  .enablePlugins(JavaAppPackaging)
   .settings(
     name                := "gardening-backend",
     Compile / mainClass := Some("gardening.app.Main"),
-    // Bundle a minimal jlink runtime (only the modules the app needs) so the image ships a ~60MB
-    // JRE instead of a full 190MB one. Ignore jdeps' missing-optional-dependency errors that a
-    // classpath (non-modular) app on Netty otherwise trips.
-    jlinkIgnoreMissingDependency := JlinkIgnore.everything,
-    jlinkOptions ++= Seq("--no-header-files", "--no-man-pages", "--strip-debug", "--compress=zip-6"),
     // This app is never published as a library, so no one consumes its Scaladoc. `stage` (run for
     // the packaged image) otherwise triggers it regardless, and Scala 3's doc compiler front-end
     // silently drops the semanticdb/wartremover/-Werror flags it doesn't support, spamming

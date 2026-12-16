@@ -3,7 +3,6 @@ import type { Platform } from "@dagger.io/dagger";
 export const NODE_IMAGE = "node:24-slim";
 export const PYTHON_IMAGE = "python:3.14-slim";
 export const GIT_IMAGE = "alpine/git:latest";
-export const RUNTIME_IMAGE = "gcr.io/distroless/java-base-debian12:latest";
 export const TARGET_PLATFORM = "linux/amd64" as Platform;
 
 export const IMAGE_NAME = "plant-journal";

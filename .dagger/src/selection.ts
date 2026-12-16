@@ -20,6 +20,7 @@ export function componentsForPath(path: string): readonly Component[] {
   if (path.startsWith("frontend/")) return ["frontend"];
   if (
     path === ".mise.toml" ||
+    path === "containers/plant-journal/Dockerfile" ||
     path.startsWith(".dagger/") ||
     path.startsWith("scripts/") ||
     path.startsWith(".githooks/") ||

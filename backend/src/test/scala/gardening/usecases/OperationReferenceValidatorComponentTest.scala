@@ -3,7 +3,6 @@ package gardening.usecases
 import cats.syntax.option.*
 import gardening.capabilities.TestImplicits
 import gardening.domain.*
-import gardening.domain.operations.*
 import gardening.domain.operations.ActionType.{NoAction, Pesticide, Watered}
 import gardening.domain.operations.MoistureLevel.Wet
 import gardening.domain.operations.OperationDetails.{Care, Repot}
@@ -32,42 +31,41 @@ class OperationReferenceValidatorComponentTest extends munit.FunSuite with TestI
   private val treatment = care.copy(actions = Set(Pesticide), pesticides = Set(retainedPesticide))
   private val repot     = Repot(substrate, maybeNote = none)
 
-  test("should accept new operations whose selected pesticides and components are available"):
+  test("should accept available additions without rejecting retained references"):
     val validator = buildValidator(
-      pesticideAvailability = Map(Set(retainedPesticide, addedPesticide) -> FindUnavailablePesticidesResult.Found(Set.empty)),
-      componentAvailability = Map(Set(perliteId, addedComponent) -> FindUnavailableComponentsResult.Checked(Set.empty))
+      pesticideAvailability = Map(Set(addedPesticide) -> FindUnavailablePesticidesResult.Found(Set.empty)),
+      componentAvailability = Map(Set(addedComponent) -> FindUnavailableComponentsResult.Checked(Set.empty))
     )
 
-    val pesticides = validator.validate(treatment.copy(pesticides = Set(retainedPesticide, addedPesticide)), maybePrevious = None)
-    val components = validator.validate(Repot(mixed, maybeNote = none), maybePrevious = None)
+    val pesticides = validator.validate(treatment.copy(pesticides = Set(retainedPesticide, addedPesticide)), maybePrevious = treatment.some)
+    val components = validator.validate(Repot(mixed, maybeNote = none), maybePrevious = repot.some)
 
     assertEquals(pesticides, ValidateReferencesResult.Valid)
     assertEquals(components, ValidateReferencesResult.Valid)
 
   test("should reject unavailable references added to a new or edited operation"):
-    val pesticideFound   = FindUnavailablePesticidesResult.Found(Set(addedPesticide))
-    val componentChecked = FindUnavailableComponentsResult.Checked(Set(addedComponent))
-    val pesticides       = Map(Set(retainedPesticide, addedPesticide) -> pesticideFound, Set(addedPesticide) -> pesticideFound)
-    val components       = Map(Set(perliteId, addedComponent) -> componentChecked, Set(addedComponent) -> componentChecked)
-    val validator        = buildValidator(pesticideAvailability = pesticides, componentAvailability = components)
-    val revisedTreatment = treatment.copy(pesticides = Set(retainedPesticide, addedPesticide))
-    val revisedRepot     = Repot(mixed, maybeNote = none)
-    val unknownPesticide = ValidateReferencesResult.Invalid(InvalidOperationReferences.UnknownPesticides(Set(addedPesticide)))
-    val unknownComponent = ValidateReferencesResult.Invalid(InvalidOperationReferences.UnknownSubstrateComponents(Set(addedComponent)))
+    val selectedPesticides = Set(retainedPesticide, addedPesticide)
+    val selectedComponents = Set(perliteId, addedComponent)
+    val pesticides         = List(selectedPesticides, Set(addedPesticide)).map(ids => ids -> FindUnavailablePesticidesResult.Found(ids)).toMap
+    val components         = List(selectedComponents, Set(addedComponent)).map(ids => ids -> FindUnavailableComponentsResult.Checked(ids)).toMap
+    val validator          = buildValidator(pesticideAvailability = pesticides, componentAvailability = components)
+    val revisedTreatment   = treatment.copy(pesticides = selectedPesticides)
+    val revisedRepot       = Repot(mixed, maybeNote = none)
+    val unknownPesticides  = ValidateReferencesResult.Invalid(InvalidOperationReferences.UnknownPesticides(selectedPesticides))
+    val unknownComponents  = ValidateReferencesResult.Invalid(InvalidOperationReferences.UnknownSubstrateComponents(selectedComponents))
+    val unknownPesticide   = ValidateReferencesResult.Invalid(InvalidOperationReferences.UnknownPesticides(Set(addedPesticide)))
+    val unknownComponent   = ValidateReferencesResult.Invalid(InvalidOperationReferences.UnknownSubstrateComponents(Set(addedComponent)))
 
-    assertEquals(validator.validate(revisedTreatment, maybePrevious = None), unknownPesticide)
+    assertEquals(validator.validate(revisedTreatment, maybePrevious = None), unknownPesticides)
     assertEquals(validator.validate(revisedTreatment, maybePrevious = treatment.some), unknownPesticide)
-    assertEquals(validator.validate(revisedRepot, maybePrevious = None), unknownComponent)
+    assertEquals(validator.validate(revisedRepot, maybePrevious = None), unknownComponents)
     assertEquals(validator.validate(revisedRepot, maybePrevious = repot.some), unknownComponent)
 
   test("should accept retained references without reading the catalogs"):
     val validator = buildValidator()
 
-    val treatmentNote = validator.validate(treatment.copy(maybeNote = Note("Corrected note").some), maybePrevious = treatment.some)
-    val repotNote     = validator.validate(repot.copy(maybeNote = Note("Corrected note").some), maybePrevious = repot.some)
-
-    assertEquals(treatmentNote, ValidateReferencesResult.Valid)
-    assertEquals(repotNote, ValidateReferencesResult.Valid)
+    assertEquals(validator.validate(treatment, maybePrevious = treatment.some), ValidateReferencesResult.Valid)
+    assertEquals(validator.validate(repot, maybePrevious = repot.some), ValidateReferencesResult.Valid)
 
   test("should treat references from a different previous operation type as added"):
     val validator = buildValidator(

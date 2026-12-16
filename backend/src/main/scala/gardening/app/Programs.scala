@@ -27,7 +27,7 @@ object Programs:
   )(using log: Logger): List[ServerEndpoint[OxStreams & WebSockets, Identity]] =
     val plantStore     = SqlitePlantStore.make(resources.transactor)
     val dormancyStore  = SqliteDormancyStore.make(resources.transactor)
-    val photos         = SqlitePhotoStore.make(resources.transactor)
+    val photoStore     = SqlitePhotoStore.make(resources.transactor)
     val journal        = SqlitePhotoWriteJournal.make(resources.transactor)
     val operationStore = SqliteOperationStore.make(resources.transactor)
     val photoFiles     = FilePhotoContentStore.make(config.storage.photosDir)
@@ -36,7 +36,7 @@ object Programs:
     val plantLock      = ExclusiveLock.make()
     val thumbnails     = ImagePhotoThumbnailGenerator.make(config.photo.maxThumbnailSize)
 
-    PhotoWriteReconciler.make(using photos, photoFiles, journal).reconcile().discard
+    PhotoWriteReconciler.make(using photoStore, photoFiles, journal).reconcile().discard
 
     given plantsMetrics: PlantManagerMetricsApi = PrometheusPlantManagerMetrics.make(registry)
     given OperationLedgerMetricsApi             = PrometheusOperationLedgerMetrics.make(registry, plantsMetrics.incrementSubstrateComponent)
@@ -59,15 +59,15 @@ object Programs:
     val plants             = PlantManager.make(using plantStore, substrateCatalog, UuidIdGenerator, SystemClock, plantLock, refreshAttention)
     plants.list(PlantStatus.Active).discard
     plants.list(PlantStatus.Archived).discard
-    val dormancy         = DormancyTracker.make(using dormancyStore, plantStore, UuidIdGenerator, SystemClock, plantLock, refreshAttention)
-    val photoManager     = PhotoManager.make(using photos, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock)
-    val operations       = OperationLedger.make(using operationStore, plantStore, referenceValidator, UuidIdGenerator, plantLock)
-    val warmedSubstrates = substrateCatalog.tap(_.getSubstrateComponents.discard)
-    val warmedPesticides = pesticideCatalog.tap(_.list.discard)
+    val dormancy   = DormancyTracker.make(using dormancyStore, plantStore, UuidIdGenerator, SystemClock, plantLock, refreshAttention)
+    val photos     = PhotoManager.make(using photoStore, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock)
+    val operations = OperationLedger.make(using operationStore, plantStore, referenceValidator, UuidIdGenerator, plantLock)
+    substrateCatalog.getSubstrateComponents.discard
+    pesticideCatalog.list.discard
     PlantApi.serverEndpoints(using plants, dormancy) ++
       AttentionApi.serverEndpoints(using attention, feedHeartbeats) ++
       OperationApi.serverEndpoints(using operations) ++
-      SubstrateApi.serverEndpoints(using warmedSubstrates) ++
-      PhotoApi.serverEndpoints(config.photo.maxUploadSize)(using photoManager) ++
-      PesticideApi.serverEndpoints(using warmedPesticides)
+      SubstrateApi.serverEndpoints(using substrateCatalog) ++
+      PhotoApi.serverEndpoints(config.photo.maxUploadSize)(using photos) ++
+      PesticideApi.serverEndpoints(using pesticideCatalog)
 // $COVERAGE-ON$

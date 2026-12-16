@@ -84,44 +84,49 @@ object SubstrateApi:
     )
 
   def serverEndpoints(using catalog: SubstrateCatalog): List[ServerEndpoint[Any, Identity]] =
-    List(
-      listSubstrateComponentsEndpoint.handle: _ =>
-        catalog.getSubstrateComponents match
-          case GetSubstrateComponentsResult.Read(components) => components.asRight
-          case _: GetSubstrateComponentsResult.ReadFailed    => (StatusCode.InternalServerError, componentsReadFailed).asLeft,
-      addSubstrateComponentEndpoint.handle: data =>
-        catalog.addSubstrateComponent(data) match
-          case AddSubstrateComponentResult.Added(component) => component.asRight
-          case _: AddSubstrateComponentResult.AddFailed     => (StatusCode.InternalServerError, componentWriteFailed).asLeft,
-      editSubstrateComponentEndpoint.handle: (encodedId, data) =>
-        SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
-          catalog.editSubstrateComponent(id, data) match
-            case ChangeSubstrateComponentResult.Updated(component) => component.asRight
-            case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
-            case ChangeSubstrateComponentResult.ComponentArchived  => componentArchived.asLeft
-            case _: ChangeSubstrateComponentResult.UpdateFailed    => componentWriteFailed.asLeft,
-      archiveSubstrateComponentEndpoint.handle: encodedId =>
-        SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
-          catalog.archiveSubstrateComponent(id) match
-            case ChangeSubstrateComponentResult.Updated(component) => component.asRight
-            case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
-            case ChangeSubstrateComponentResult.ComponentArchived  => alreadyArchived.asLeft
-            case _: ChangeSubstrateComponentResult.UpdateFailed    => archiveFailed.asLeft,
-      getMixesEndpoint.handle: _ =>
-        catalog.getSubstrateMixes match
-          case GetSubstrateMixesResult.Read(mixes)   => mixes.asRight
-          case _: GetSubstrateMixesResult.ReadFailed => (StatusCode.InternalServerError, mixesReadFailed).asLeft,
-      addMixEndpoint.handle: data =>
-        catalog.addSubstrateMix(data.name, data.maybeNotes, data.substrate) match
-          case AddSubstrateMixResult.Added(mix)         => mix.asRight
-          case AddSubstrateMixResult.DuplicateSubstrate => duplicateSubstrate.asLeft
-          case _: AddSubstrateMixResult.AddFailed       => mixWriteFailed.asLeft,
-      deleteMixEndpoint.handle: encodedId =>
-        Try(UUID.fromString(encodedId)).toOption.fold(invalidMixId.asLeft): id =>
-          catalog.deleteSubstrateMix(id) match
-            case DeleteSubstrateMixResult.Deleted         => ().asRight
-            case _: DeleteSubstrateMixResult.DeleteFailed => mixDeleteFailed.asLeft
-    )
+    componentEndpoints ++ mixEndpoints
+
+  private def componentEndpoints(using catalog: SubstrateCatalog) =
+    val listComponents = listSubstrateComponentsEndpoint.handle: _ =>
+      catalog.getSubstrateComponents match
+        case GetSubstrateComponentsResult.Read(components) => components.asRight
+        case _: GetSubstrateComponentsResult.ReadFailed    => (StatusCode.InternalServerError, componentsReadFailed).asLeft
+    val addComponent = addSubstrateComponentEndpoint.handle: data =>
+      catalog.addSubstrateComponent(data) match
+        case AddSubstrateComponentResult.Added(component) => component.asRight
+        case _: AddSubstrateComponentResult.AddFailed     => (StatusCode.InternalServerError, componentWriteFailed).asLeft
+    val editComponent = editSubstrateComponentEndpoint.handle: (encodedId, data) =>
+      SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
+        catalog.editSubstrateComponent(id, data) match
+          case ChangeSubstrateComponentResult.Updated(component) => component.asRight
+          case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
+          case ChangeSubstrateComponentResult.ComponentArchived  => componentArchived.asLeft
+          case _: ChangeSubstrateComponentResult.UpdateFailed    => componentWriteFailed.asLeft
+    val archiveComponent = archiveSubstrateComponentEndpoint.handle: encodedId =>
+      SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
+        catalog.archiveSubstrateComponent(id) match
+          case ChangeSubstrateComponentResult.Updated(component) => component.asRight
+          case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
+          case ChangeSubstrateComponentResult.ComponentArchived  => alreadyArchived.asLeft
+          case _: ChangeSubstrateComponentResult.UpdateFailed    => archiveFailed.asLeft
+    List(listComponents, addComponent, editComponent, archiveComponent)
+
+  private def mixEndpoints(using catalog: SubstrateCatalog) =
+    val listMixes = getMixesEndpoint.handle: _ =>
+      catalog.getSubstrateMixes match
+        case GetSubstrateMixesResult.Read(mixes)   => mixes.asRight
+        case _: GetSubstrateMixesResult.ReadFailed => (StatusCode.InternalServerError, mixesReadFailed).asLeft
+    val addMix = addMixEndpoint.handle: data =>
+      catalog.addSubstrateMix(data.name, data.maybeNotes, data.substrate) match
+        case AddSubstrateMixResult.Added(mix)         => mix.asRight
+        case AddSubstrateMixResult.DuplicateSubstrate => duplicateSubstrate.asLeft
+        case _: AddSubstrateMixResult.AddFailed       => mixWriteFailed.asLeft
+    val deleteMix = deleteMixEndpoint.handle: encodedId =>
+      Try(UUID.fromString(encodedId)).toOption.fold(invalidMixId.asLeft): id =>
+        catalog.deleteSubstrateMix(id) match
+          case DeleteSubstrateMixResult.Deleted         => ().asRight
+          case _: DeleteSubstrateMixResult.DeleteFailed => mixDeleteFailed.asLeft
+    List(listMixes, addMix, deleteMix)
 
   private case class SubstrateMixData(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate)
 

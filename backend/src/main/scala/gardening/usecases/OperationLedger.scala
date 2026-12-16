@@ -156,9 +156,10 @@ object OperationLedger:
       operation.details match
         case _: OperationDetails.Care  => ().asRight
         case _: OperationDetails.Repot =>
-          readLatestRepot(operation.plantId).map(_.exists(_.id.value === operation.id.value)) match
-            case Right(true)  => DeleteOperationResult.CannotDeleteLatestRepot.asLeft
-            case Right(false) => ().asRight
+          readLatestRepot(operation.plantId) match
+            case Right(Some(latest)) if latest.id.value === operation.id.value =>
+              DeleteOperationResult.CannotDeleteLatestRepot.asLeft
+            case Right(_)     => ().asRight
             case Left(reason) => DeleteOperationResult.DeleteFailed(reason).asLeft[Unit].tap(_ => log.error("delete operation", reason))
 
     private def deleteOperationRecord(operation: OperationId) =

@@ -1,7 +1,7 @@
 package gardening.app
 
 import gardening.adapters.http.OpenApiDocs
-import scala.util.chaining._
+import scala.util.chaining.*
 
 import java.nio.file.{Files, Path}
 

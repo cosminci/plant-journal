@@ -5,13 +5,7 @@ import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.ports.SubstrateStore
-import gardening.ports.SubstrateStore.AddSubstrateComponentResult
-import gardening.ports.SubstrateStore.DeleteSubstrateMixResult
-import gardening.ports.SubstrateStore.GetSubstrateComponentResult
-import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
-import gardening.ports.SubstrateStore.GetSubstrateMixesResult
-import gardening.ports.SubstrateStore.SaveSubstrateMixResult
-import gardening.ports.SubstrateStore.UpdateSubstrateComponentResult
+import gardening.ports.SubstrateStore.*
 import io.circe.parser.decode
 import io.circe.syntax.*
 

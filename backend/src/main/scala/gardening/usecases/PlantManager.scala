@@ -4,33 +4,19 @@ import cats.data.NonEmptyList
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
-import gardening.capabilities.Clock
-import gardening.capabilities.ExclusiveLock
-import gardening.capabilities.IdGenerator
-import gardening.capabilities.Logger
+import gardening.capabilities.*
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.DormancyStore
-import gardening.ports.DormancyStore.ListDormancyPeriodsResult
-import gardening.ports.DormancyStore.WriteDormancyResult
-import gardening.ports.PlantManagerMetricsApi
-import gardening.ports.PlantStore
-import gardening.ports.PlantStore.AddPlantResult
-import gardening.ports.PlantStore.CountArchivedPlantsResult
-import gardening.ports.PlantStore.ListPlantsResult
-import gardening.ports.PlantStore.ReadPlantResult
-import gardening.ports.PlantStore.UpdatePlantResult
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.ports.PlantStore.*
+import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
 import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 import monocle.syntax.all.*
 
 import java.time.LocalDate
 import scala.util.chaining.scalaUtilChainingOps
 
-import PlantManager.ArchivePlantResult
-import PlantManager.CreatePlantResult
-import PlantManager.EditPlantResult
-import PlantManager.ReadDormancyHistoryResult
-import PlantManager.EditDormancyResult
+import PlantManager.*
 import language.experimental.captureChecking
 
 trait PlantManager:

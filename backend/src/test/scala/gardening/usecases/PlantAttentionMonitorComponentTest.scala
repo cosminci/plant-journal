@@ -6,21 +6,14 @@ import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.DormancyStore
-import gardening.ports.DormancyStore.ListDormancyPeriodsResult
-import gardening.ports.DormancyStore.WriteDormancyResult
-import gardening.ports.PlantAttentionMonitorMetricsApi
-import gardening.ports.PlantAttentionReader
-import gardening.ports.PlantAttentionReader.ListAttentionPlantsResult
-import gardening.ports.PlantAttentionReader.ReadWateringsResult
-import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
-import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.{DormancyStore, PlantAttentionMonitorMetricsApi, PlantAttentionReader}
+import gardening.usecases.PlantAttentionMonitor.{RefreshAttentionResult, StartAttentionResult}
 import io.github.iltotore.iron.autoRefine
 
-import java.time.Instant
-import java.time.LocalDate
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
+import java.time.{Instant, LocalDate}
+import java.util.concurrent.atomic.{AtomicInteger, AtomicLong}
 import scala.concurrent.duration.*
 import scala.jdk.DurationConverters.*
 

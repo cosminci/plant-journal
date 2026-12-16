@@ -5,8 +5,7 @@ import gardening.ports.PlantAttentionMonitorMetricsApi
 import io.prometheus.metrics.core.metrics.Gauge
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 
-import scala.concurrent.duration.FiniteDuration
-import scala.concurrent.duration.SECONDS
+import scala.concurrent.duration.{FiniteDuration, SECONDS}
 
 object PrometheusPlantAttentionMonitorMetrics:
 

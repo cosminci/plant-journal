@@ -6,28 +6,17 @@ import cats.syntax.eq.*
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.PlantStore.CountArchivedPlantsResult
-import gardening.ports.PlantStore.ListPlantsResult
+import gardening.ports.PlantStore.{CountArchivedPlantsResult, ListPlantsResult}
 import gardening.usecases.PlantManager
-import gardening.usecases.PlantManager.ArchivePlantResult
-import gardening.usecases.PlantManager.CreatePlantResult
-import gardening.usecases.PlantManager.EditDormancyResult
-import gardening.usecases.PlantManager.EditPlantResult
-import gardening.usecases.PlantManager.ReadDormancyHistoryResult
-import io.circe.Codec
-import io.circe.Decoder
-import io.circe.Encoder
-import io.circe.Json
-import io.circe.derivation.ConfiguredCodec
-import io.circe.derivation.ConfiguredEnumCodec
-import sttp.model.MediaType
-import sttp.model.StatusCode
+import gardening.usecases.PlantManager.*
+import io.circe.*
+import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
+import sttp.model.{MediaType, StatusCode}
 import sttp.shared.Identity
-import sttp.tapir.*
-import sttp.tapir.Codec as TapirCodec
 import sttp.tapir.generic.auto.*
 import sttp.tapir.json.circe.*
 import sttp.tapir.server.ServerEndpoint
+import sttp.tapir.{Codec as TapirCodec, *}
 
 import Codecs.given
 

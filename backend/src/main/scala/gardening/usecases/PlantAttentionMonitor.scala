@@ -4,18 +4,14 @@ import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
 import cats.syntax.traverse.*
-import gardening.capabilities.Clock
-import gardening.capabilities.Logger
+import gardening.capabilities.{Clock, Logger}
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.attention.WateringHistory.*
 import gardening.domain.plants.DormancyDay
-import gardening.ports.DormancyStore
 import gardening.ports.DormancyStore.ListDormancyPeriodsResult
-import gardening.ports.PlantAttentionMonitorMetricsApi
-import gardening.ports.PlantAttentionReader
-import gardening.ports.PlantAttentionReader.ListAttentionPlantsResult
-import gardening.ports.PlantAttentionReader.ReadWateringsResult
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.{DormancyStore, PlantAttentionMonitorMetricsApi, PlantAttentionReader}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.Positive
 

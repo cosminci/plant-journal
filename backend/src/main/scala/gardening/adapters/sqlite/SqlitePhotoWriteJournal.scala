@@ -7,11 +7,7 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoWriteJournal
-import gardening.ports.PhotoWriteJournal.PhotoJournalFindResult
-import gardening.ports.PhotoWriteJournal.PhotoJournalListResult
-import gardening.ports.PhotoWriteJournal.PhotoJournalWriteResult
-import gardening.ports.PhotoWriteJournal.RecordAddResult
-import gardening.ports.PhotoWriteJournal.RecordRemoveResult
+import gardening.ports.PhotoWriteJournal.*
 
 import java.time.Instant
 import java.util.UUID

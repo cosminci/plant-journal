@@ -1,21 +1,11 @@
 package gardening.usecases
 
 import cats.syntax.option.*
-import gardening.capabilities.IdGenerator
-import gardening.capabilities.TestImplicits
+import gardening.capabilities.{IdGenerator, TestImplicits}
 import gardening.domain.*
-import gardening.ports.SubstrateCatalogMetricsApi
-import gardening.ports.SubstrateStore
-import gardening.ports.SubstrateStore.AddSubstrateComponentResult
-import gardening.ports.SubstrateStore.DeleteSubstrateMixResult
-import gardening.ports.SubstrateStore.GetSubstrateComponentResult
-import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
-import gardening.ports.SubstrateStore.GetSubstrateMixesResult
-import gardening.ports.SubstrateStore.SaveSubstrateMixResult
-import gardening.ports.SubstrateStore.UpdateSubstrateComponentResult
-import gardening.usecases.SubstrateCatalog.AddSubstrateMixResult
-import gardening.usecases.SubstrateCatalog.ChangeSubstrateComponentResult
-import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
+import gardening.ports.SubstrateStore.*
+import gardening.ports.{SubstrateCatalogMetricsApi, SubstrateStore}
+import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult, FindUnavailableComponentsResult}
 import io.github.iltotore.iron.autoRefine
 
 import java.util.UUID

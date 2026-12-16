@@ -2,8 +2,7 @@ package gardening.app
 
 import cats.syntax.either.*
 import gardening.adapters.http.*
-import gardening.adapters.prometheus.PrometheusAttentionFeedMetrics
-import gardening.adapters.prometheus.PrometheusStorageMetrics
+import gardening.adapters.prometheus.{PrometheusAttentionFeedMetrics, PrometheusStorageMetrics}
 import gardening.adapters.sqlite.SqliteLocation
 import gardening.adapters.system.SystemClock
 import gardening.capabilities.Logger
@@ -11,12 +10,10 @@ import io.prometheus.metrics.instrumentation.jvm.JvmMetrics
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import org.flywaydb.core.Flyway
 import org.slf4j.LoggerFactory
-import ox.EitherMode
-import ox.supervisedError
+import ox.{EitherMode, supervisedError}
 import sttp.shared.Identity
 import sttp.tapir.server.metrics.prometheus.PrometheusMetrics
-import sttp.tapir.server.netty.sync.NettySyncServer
-import sttp.tapir.server.netty.sync.NettySyncServerOptions
+import sttp.tapir.server.netty.sync.{NettySyncServer, NettySyncServerOptions}
 
 import java.nio.file.Paths
 import scala.util.Using

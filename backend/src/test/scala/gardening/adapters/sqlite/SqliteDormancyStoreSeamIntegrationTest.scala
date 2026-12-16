@@ -5,16 +5,12 @@ import cats.syntax.option.*
 import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.execute
 import gardening.domain.PlantId
-import gardening.domain.plants.DormancyPeriod
-import gardening.domain.plants.DormancyPeriodId
-import gardening.ports.DormancyStore.ListDormancyPeriodsResult
-import gardening.ports.DormancyStore.WriteDormancyResult
+import gardening.domain.plants.{DormancyPeriod, DormancyPeriodId}
+import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import munit.FunSuite
 import org.flywaydb.core.Flyway
 
-import java.time.DateTimeException
-import java.time.Instant
-import java.time.LocalDate
+import java.time.{DateTimeException, Instant, LocalDate}
 import java.util.UUID
 import javax.sql.DataSource
 import scala.util.Using

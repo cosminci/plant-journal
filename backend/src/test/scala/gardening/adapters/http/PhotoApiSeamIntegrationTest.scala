@@ -9,27 +9,18 @@ import gardening.domain.plants.PhotoMediaType.*
 import gardening.ports.PhotoContentStore.PhotoReadResult
 import gardening.ports.PhotoStore.ListPhotosResult
 import gardening.usecases.PhotoManager
-import gardening.usecases.PhotoManager.AddPhotoResult
-import gardening.usecases.PhotoManager.RemovePhotoResult
+import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import ox.supervised
 import scodec.bits.ByteVector
 import squants.information.InformationConversions.*
-import sttp.client3.HttpClientSyncBackend
-import sttp.client3.Response
-import sttp.client3.SttpBackend
-import sttp.client3.UriContext
-import sttp.client3.basicRequest
-import sttp.client3.multipart
+import sttp.client3.*
 import sttp.client3.testing.SttpBackendStub
-import sttp.model.HeaderNames
-import sttp.model.StatusCode
-import sttp.model.Uri
+import sttp.model.{HeaderNames, StatusCode, Uri}
 import sttp.shared.Identity
 import sttp.tapir.server.ServerEndpoint
-import sttp.tapir.server.netty.sync.NettySyncServer
-import sttp.tapir.server.netty.sync.NettySyncServerOptions
+import sttp.tapir.server.netty.sync.{NettySyncServer, NettySyncServerOptions}
 import sttp.tapir.server.stub.TapirStubInterpreter
 
 import java.nio.file.Path

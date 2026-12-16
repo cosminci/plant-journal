@@ -5,11 +5,7 @@ import gardening.domain.plants.*
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.GreaterEqual
 
-import PlantStore.ReadPlantResult
-import PlantStore.ListPlantsResult
-import PlantStore.AddPlantResult
-import PlantStore.CountArchivedPlantsResult
-import PlantStore.UpdatePlantResult
+import PlantStore.*
 
 trait PlantStore:
   def add(plant: Plant): AddPlantResult

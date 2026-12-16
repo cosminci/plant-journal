@@ -2,16 +2,13 @@ package gardening.adapters.file
 
 import gardening.domain.plants.*
 import gardening.ports.PhotoContentStore
-import gardening.ports.PhotoContentStore.PhotoReadResult
-import gardening.ports.PhotoContentStore.PhotoWriteResult
+import gardening.ports.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
 import scodec.bits.ByteVector
 
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardCopyOption.{ATOMIC_MOVE, REPLACE_EXISTING}
 import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.nio.file.{Files, Path}
 import java.util.UUID
 
 object FilePhotoContentStore:

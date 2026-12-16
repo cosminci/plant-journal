@@ -8,8 +8,7 @@ import pureconfig.module.squants.given
 import squants.information.Information
 
 import java.nio.file.Path
-import scala.concurrent.duration.Duration
-import scala.concurrent.duration.FiniteDuration
+import scala.concurrent.duration.{Duration, FiniteDuration}
 
 final case class ServerConfig(host: String, port: Int, staticDir: String) derives ConfigReader
 

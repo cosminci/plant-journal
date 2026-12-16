@@ -8,20 +8,13 @@ import gardening.domain.plants.*
 import gardening.ports.PhotoContentStore.PhotoReadResult
 import gardening.ports.PhotoStore.ListPhotosResult
 import gardening.usecases.PhotoManager
-import gardening.usecases.PhotoManager.AddPhotoResult
-import gardening.usecases.PhotoManager.RemovePhotoResult
-import io.circe.Codec
-import io.circe.Decoder
-import io.circe.Encoder
+import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
+import io.circe.{Codec, Decoder, Encoder}
 import io.github.iltotore.iron.*
-import io.github.iltotore.iron.constraint.numeric.GreaterEqual
-import io.github.iltotore.iron.constraint.numeric.Interval
+import io.github.iltotore.iron.constraint.numeric.{GreaterEqual, Interval}
 import scodec.bits.ByteVector
 import squants.information.Information
-import sttp.model.Header
-import sttp.model.HeaderNames
-import sttp.model.Part
-import sttp.model.StatusCode
+import sttp.model.{headers as _, *}
 import sttp.shared.Identity
 import sttp.tapir.*
 import sttp.tapir.Codec as TapirCodec
@@ -32,8 +25,7 @@ import sttp.tapir.server.interceptor.decodefailure.DefaultDecodeFailureHandler
 import sttp.tapir.server.model.EndpointExtensions.*
 import sttp.tapir.server.model.ValuedEndpointOutput
 
-import java.io.File
-import java.io.IOException
+import java.io.{File, IOException}
 import java.nio.file.Files
 import java.time.Instant
 import java.util.UUID

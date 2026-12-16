@@ -3,32 +3,20 @@ package gardening.usecases
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
-import gardening.capabilities.ExclusiveLock
-import gardening.capabilities.IdGenerator
-import gardening.capabilities.Logger
+import gardening.capabilities.{ExclusiveLock, IdGenerator, Logger}
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
-import gardening.ports.OperationLedgerMetricsApi
-import gardening.ports.OperationStore
-import gardening.ports.OperationStore.AddOperationResult
-import gardening.ports.OperationStore.EditOperationResult
-import gardening.ports.OperationStore.GetLatestRepotResult
-import gardening.ports.OperationStore.GetOperationDateRangeResult
-import gardening.ports.OperationStore.GetOperationResult
-import gardening.ports.OperationStore.GetOperationsResult
-import gardening.ports.OperationStore.InvalidOperationReferences
-import gardening.ports.OperationStore.RemoveOperationResult
-import gardening.ports.PlantStore
+import gardening.ports.OperationStore.*
 import gardening.ports.PlantStore.ReadPlantResult
+import gardening.ports.{OperationLedgerMetricsApi, OperationStore, PlantStore}
 import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
 import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 
 import java.time.Instant
 import scala.util.chaining.scalaUtilChainingOps
 
-import OperationLedger.LogOperationResult
-import OperationLedger.DeleteOperationResult
+import OperationLedger.{DeleteOperationResult, LogOperationResult}
 import language.experimental.captureChecking
 
 trait OperationLedger:

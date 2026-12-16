@@ -8,8 +8,7 @@ import squants.information.InformationConversions.*
 
 import java.awt.Color
 import java.awt.image.BufferedImage
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
 import java.util.Random
 import javax.imageio.ImageIO
 import scala.util.Using

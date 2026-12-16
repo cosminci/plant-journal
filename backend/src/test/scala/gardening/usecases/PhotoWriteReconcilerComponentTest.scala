@@ -4,19 +4,11 @@ import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
-import gardening.ports.PhotoContentStore
-import gardening.ports.PhotoContentStore.PhotoReadResult
-import gardening.ports.PhotoContentStore.PhotoWriteResult
-import gardening.ports.PhotoStore
-import gardening.ports.PhotoStore.DeletePhotoResult
-import gardening.ports.PhotoStore.InsertPhotoResult
-import gardening.ports.PhotoStore.ListPhotosResult
-import gardening.ports.PhotoWriteJournal
-import gardening.ports.PhotoWriteJournal.PhotoJournalFindResult
-import gardening.ports.PhotoWriteJournal.PhotoJournalListResult
-import gardening.ports.PhotoWriteJournal.PhotoJournalWriteResult
-import gardening.usecases.PhotoWriteReconciler.IntentOutcome
-import gardening.usecases.PhotoWriteReconciler.ReconcileResult
+import gardening.ports.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
+import gardening.ports.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
+import gardening.ports.PhotoWriteJournal.{PhotoJournalFindResult, PhotoJournalListResult, PhotoJournalWriteResult}
+import gardening.ports.{PhotoContentStore, PhotoStore, PhotoWriteJournal}
+import gardening.usecases.PhotoWriteReconciler.{IntentOutcome, ReconcileResult}
 import scodec.bits.ByteVector
 
 import java.time.Instant

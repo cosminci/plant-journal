@@ -8,10 +8,8 @@ import scodec.bits.ByteVector
 import squants.information.Information
 
 import java.awt.Color
-import java.awt.image.BufferedImage
-import java.awt.image.ImageObserver
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
+import java.awt.image.{BufferedImage, ImageObserver}
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
 import scala.util.Try
 
 object ImagePhotoThumbnailGenerator:

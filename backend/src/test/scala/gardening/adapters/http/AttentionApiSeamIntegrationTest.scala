@@ -9,11 +9,9 @@ import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import ox.flow.Flow
 import ox.supervised
-import sttp.client3.Response
-import sttp.client3.basicRequest
 import sttp.client3.testing.SttpBackendStub
-import sttp.model.StatusCode
-import sttp.model.Uri
+import sttp.client3.{Response, basicRequest}
+import sttp.model.{StatusCode, Uri}
 import sttp.tapir.server.stub.TapirStubInterpreter
 
 import java.time.Instant

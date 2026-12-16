@@ -6,11 +6,8 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoStore
-import gardening.ports.PhotoStore.DeletePhotoResult
-import gardening.ports.PhotoStore.InsertPhotoResult
-import gardening.ports.PhotoStore.ListPhotosResult
-import org.sqlite.SQLiteErrorCode
-import org.sqlite.SQLiteException
+import gardening.ports.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
+import org.sqlite.{SQLiteErrorCode, SQLiteException}
 
 import java.time.Instant
 import java.util.UUID

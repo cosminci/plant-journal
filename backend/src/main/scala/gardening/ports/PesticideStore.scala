@@ -2,10 +2,7 @@ package gardening.ports
 
 import gardening.domain.*
 
-import PesticideStore.ListPesticidesResult
-import PesticideStore.AddPesticideResult
-import PesticideStore.ReadPesticideResult
-import PesticideStore.UpdatePesticideResult
+import PesticideStore.*
 
 trait PesticideStore:
   def list: ListPesticidesResult

@@ -7,15 +7,9 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.PlantAttentionReader
-import gardening.ports.PlantAttentionReader.ListAttentionPlantsResult
-import gardening.ports.PlantAttentionReader.ReadWateringsResult
-import gardening.ports.PlantStore
-import gardening.ports.PlantStore.AddPlantResult
-import gardening.ports.PlantStore.CountArchivedPlantsResult
-import gardening.ports.PlantStore.ListPlantsResult
-import gardening.ports.PlantStore.ReadPlantResult
-import gardening.ports.PlantStore.UpdatePlantResult
+import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantStore.*
+import gardening.ports.{PlantAttentionReader, PlantStore}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import io.github.iltotore.iron.*

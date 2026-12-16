@@ -4,22 +4,14 @@ import cats.syntax.option.*
 import gardening.TestIds.buildUuid
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.ports.OperationStore.EditOperationResult
-import gardening.ports.OperationStore.GetOperationDateRangeResult
-import gardening.ports.OperationStore.GetOperationsResult
-import gardening.ports.OperationStore.InvalidOperationReferences
+import gardening.ports.OperationStore.*
 import gardening.usecases.OperationLedger
-import gardening.usecases.OperationLedger.DeleteOperationResult
-import gardening.usecases.OperationLedger.LogOperationResult
+import gardening.usecases.OperationLedger.{DeleteOperationResult, LogOperationResult}
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
-import sttp.client3.Response
-import sttp.client3.SttpBackend
-import sttp.client3.UriContext
-import sttp.client3.basicRequest
+import sttp.client3.*
 import sttp.client3.testing.SttpBackendStub
-import sttp.model.StatusCode
-import sttp.model.Uri
+import sttp.model.{StatusCode, Uri}
 import sttp.shared.Identity
 import sttp.tapir.server.stub.TapirStubInterpreter
 

@@ -1,10 +1,7 @@
 package gardening.adapters.prometheus
 
-import gardening.domain.PesticideId
-import gardening.domain.PlantId
-import gardening.domain.SubstrateComponentId
-import gardening.domain.operations.ActionType
-import gardening.domain.operations.MoistureLevel
+import gardening.domain.operations.{ActionType, MoistureLevel}
+import gardening.domain.{PesticideId, PlantId, SubstrateComponentId}
 import gardening.ports.OperationLedgerMetricsApi
 import io.prometheus.metrics.core.metrics.Counter
 import io.prometheus.metrics.model.registry.PrometheusRegistry

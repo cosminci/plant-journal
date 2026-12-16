@@ -4,21 +4,12 @@ import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
-import gardening.ports.PhotoContentStore
-import gardening.ports.PhotoContentStore.PhotoReadResult
-import gardening.ports.PhotoContentStore.PhotoWriteResult
-import gardening.ports.PhotoStore
-import gardening.ports.PhotoStore.DeletePhotoResult
-import gardening.ports.PhotoStore.InsertPhotoResult
-import gardening.ports.PhotoStore.ListPhotosResult
-import gardening.ports.PhotoThumbnailGenerator
+import gardening.ports.*
+import gardening.ports.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
+import gardening.ports.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
 import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
-import gardening.ports.PhotoWriteJournal
-import gardening.ports.PhotoWriteJournal.PhotoJournalFindResult
-import gardening.ports.PhotoWriteJournal.PhotoJournalListResult
-import gardening.ports.PhotoWriteJournal.PhotoJournalWriteResult
-import gardening.usecases.PhotoManager.AddPhotoResult
-import gardening.usecases.PhotoManager.RemovePhotoResult
+import gardening.ports.PhotoWriteJournal.{PhotoJournalFindResult, PhotoJournalListResult, PhotoJournalWriteResult}
+import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import io.github.iltotore.iron.autoRefine
 import scodec.bits.ByteVector
 

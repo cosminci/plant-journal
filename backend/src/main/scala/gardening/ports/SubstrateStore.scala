@@ -4,13 +4,7 @@ import gardening.domain.*
 
 import java.util.UUID
 
-import SubstrateStore.GetSubstrateComponentsResult
-import SubstrateStore.AddSubstrateComponentResult
-import SubstrateStore.GetSubstrateComponentResult
-import SubstrateStore.UpdateSubstrateComponentResult
-import SubstrateStore.GetSubstrateMixesResult
-import SubstrateStore.SaveSubstrateMixResult
-import SubstrateStore.DeleteSubstrateMixResult
+import SubstrateStore.*
 
 trait SubstrateStore:
   def getSubstrateComponents: GetSubstrateComponentsResult

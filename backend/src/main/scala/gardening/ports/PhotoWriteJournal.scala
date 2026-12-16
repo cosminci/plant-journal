@@ -5,11 +5,7 @@ import gardening.domain.plants.*
 
 import java.time.Instant
 
-import PhotoWriteJournal.PhotoJournalWriteResult
-import PhotoWriteJournal.PhotoJournalFindResult
-import PhotoWriteJournal.PhotoJournalListResult
-import PhotoWriteJournal.RecordAddResult
-import PhotoWriteJournal.RecordRemoveResult
+import PhotoWriteJournal.*
 
 trait PhotoWriteJournal:
   def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): RecordAddResult

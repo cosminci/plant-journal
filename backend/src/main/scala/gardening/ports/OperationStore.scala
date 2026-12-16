@@ -1,8 +1,15 @@
 package gardening.ports
 
-import OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult}
 import gardening.domain.*
 import gardening.domain.operations.*
+
+import OperationStore.GetOperationDateRangeResult
+import OperationStore.GetOperationResult
+import OperationStore.GetOperationsResult
+import OperationStore.GetLatestRepotResult
+import OperationStore.AddOperationResult
+import OperationStore.RemoveOperationResult
+import OperationStore.EditOperationResult
 
 trait OperationStore:
   def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult

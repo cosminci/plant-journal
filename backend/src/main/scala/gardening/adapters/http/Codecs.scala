@@ -2,8 +2,11 @@ package gardening.adapters.http
 
 import cats.syntax.option.*
 import gardening.domain.*
-import io.circe.derivation.{Configuration as CirceConfiguration, ConfiguredCodec}
-import io.circe.{Codec, Decoder, Encoder}
+import io.circe.Codec
+import io.circe.Decoder
+import io.circe.Encoder
+import io.circe.derivation.Configuration as CirceConfiguration
+import io.circe.derivation.ConfiguredCodec
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.Interval
 import sttp.tapir.*

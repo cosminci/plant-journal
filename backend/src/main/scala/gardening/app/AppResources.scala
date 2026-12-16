@@ -1,7 +1,9 @@
 package gardening.app
 
 import com.augustnagro.magnum.Transactor
-import gardening.adapters.sqlite.{Sqlite, SqliteConnection, SqliteLocation}
+import gardening.adapters.sqlite.Sqlite
+import gardening.adapters.sqlite.SqliteConnection
+import gardening.adapters.sqlite.SqliteLocation
 
 import javax.sql.DataSource
 import scala.concurrent.duration.FiniteDuration

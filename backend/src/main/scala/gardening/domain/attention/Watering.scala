@@ -2,7 +2,8 @@ package gardening.domain.attention
 
 import cats.Eq
 import io.github.iltotore.iron.*
-import io.github.iltotore.iron.constraint.numeric.{GreaterEqual, Positive}
+import io.github.iltotore.iron.constraint.numeric.GreaterEqual
+import io.github.iltotore.iron.constraint.numeric.Positive
 
 import java.time.Instant
 import scala.concurrent.duration.*

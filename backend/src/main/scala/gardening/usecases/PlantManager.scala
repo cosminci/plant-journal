@@ -1,23 +1,37 @@
 package gardening.usecases
 
-import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
-import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
-import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
-import PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, ReadDormancyHistoryResult, EditDormancyResult}
+import cats.data.NonEmptyList
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
-import cats.data.NonEmptyList
+import gardening.capabilities.Clock
+import gardening.capabilities.ExclusiveLock
+import gardening.capabilities.IdGenerator
+import gardening.capabilities.Logger
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.{DormancyStore, PlantStore, PlantManagerMetricsApi}
-import gardening.capabilities.{Clock, IdGenerator, ExclusiveLock, Logger}
+import gardening.ports.DormancyStore
+import gardening.ports.DormancyStore.ListDormancyPeriodsResult
+import gardening.ports.DormancyStore.WriteDormancyResult
+import gardening.ports.PlantManagerMetricsApi
+import gardening.ports.PlantStore
+import gardening.ports.PlantStore.AddPlantResult
+import gardening.ports.PlantStore.CountArchivedPlantsResult
+import gardening.ports.PlantStore.ListPlantsResult
+import gardening.ports.PlantStore.ReadPlantResult
+import gardening.ports.PlantStore.UpdatePlantResult
+import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 import monocle.syntax.all.*
 
-import language.experimental.captureChecking
-
-import scala.util.chaining.scalaUtilChainingOps
 import java.time.LocalDate
+import scala.util.chaining.scalaUtilChainingOps
+
+import PlantManager.ArchivePlantResult
+import PlantManager.CreatePlantResult
+import PlantManager.EditPlantResult
+import PlantManager.ReadDormancyHistoryResult
+import PlantManager.EditDormancyResult
+import language.experimental.captureChecking
 
 trait PlantManager:
   def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult

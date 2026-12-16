@@ -1,7 +1,10 @@
 package gardening.domain.plants
 
 import cats.data.NonEmptyList
-import java.time.{Instant, LocalDate, ZoneOffset}
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 opaque type DormancyPeriodId = String
 object DormancyPeriodId:

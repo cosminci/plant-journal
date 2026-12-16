@@ -1,15 +1,20 @@
 package gardening.adapters.http
 
-import gardening.TestIds.buildUuid
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult}
-import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.option.*
+import gardening.TestIds.buildUuid
 import gardening.domain.*
+import gardening.ports.PesticideStore.AddPesticideResult
+import gardening.ports.PesticideStore.ListPesticidesResult
 import gardening.usecases.PesticideCatalog
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
+import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
 import io.circe.parser.parse
+import sttp.client3.Response
+import sttp.client3.SttpBackend
+import sttp.client3.basicRequest
 import sttp.client3.testing.SttpBackendStub
-import sttp.client3.{Response, SttpBackend, basicRequest}
-import sttp.model.{StatusCode, Uri}
+import sttp.model.StatusCode
+import sttp.model.Uri
 import sttp.shared.Identity
 import sttp.tapir.server.stub.TapirStubInterpreter
 

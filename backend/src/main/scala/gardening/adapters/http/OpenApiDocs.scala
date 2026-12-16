@@ -1,7 +1,8 @@
 package gardening.adapters.http
 
 import sttp.apispec.openapi.circe.yaml.*
-import sttp.tapir.docs.openapi.{OpenAPIDocsInterpreter, OpenAPIDocsOptions}
+import sttp.tapir.docs.openapi.OpenAPIDocsInterpreter
+import sttp.tapir.docs.openapi.OpenAPIDocsOptions
 
 // Build-time OpenAPI projection.
 // $COVERAGE-OFF$

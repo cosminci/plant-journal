@@ -1,15 +1,22 @@
 package gardening.adapters.sqlite
 
-import gardening.TestIds.buildUuid
-import gardening.ports.OperationStore.{GetOperationsResult, AddOperationResult}
-import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
 import cats.syntax.option.*
+import com.augustnagro.magnum.Transactor
+import gardening.TestIds.buildUuid
+import gardening.adapters.sqlite.SqliteHelpers.execute
+import gardening.adapters.sqlite.SqliteHelpers.makeReadOnly
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
-import gardening.ports.{PlantStore, OperationStore}
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
-import com.augustnagro.magnum.Transactor
+import gardening.ports.OperationStore
+import gardening.ports.OperationStore.AddOperationResult
+import gardening.ports.OperationStore.GetOperationsResult
+import gardening.ports.PlantStore
+import gardening.ports.PlantStore.AddPlantResult
+import gardening.ports.PlantStore.CountArchivedPlantsResult
+import gardening.ports.PlantStore.ListPlantsResult
+import gardening.ports.PlantStore.ReadPlantResult
+import gardening.ports.PlantStore.UpdatePlantResult
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

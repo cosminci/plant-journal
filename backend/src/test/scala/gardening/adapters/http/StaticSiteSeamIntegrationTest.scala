@@ -2,11 +2,14 @@ package gardening.adapters.http
 
 import cats.syntax.either.*
 import ox.supervised
-import sttp.client3.{HttpClientSyncBackend, UriContext, basicRequest}
+import sttp.client3.HttpClientSyncBackend
+import sttp.client3.UriContext
+import sttp.client3.basicRequest
 import sttp.model.StatusCode
 import sttp.tapir.server.netty.sync.NettySyncServer
 
-import java.nio.file.{Files, Path}
+import java.nio.file.Files
+import java.nio.file.Path
 
 class StaticSiteSeamIntegrationTest extends munit.FunSuite:
   test("should serve the built single-page app from a directory"):

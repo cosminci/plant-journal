@@ -3,7 +3,8 @@ package gardening.adapters.http
 import gardening.capabilities.Clock
 import ox.discard
 
-import java.time.{Duration as JavaDuration, Instant}
+import java.time.Duration as JavaDuration
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.concurrent.duration.FiniteDuration

@@ -1,17 +1,19 @@
 package gardening.adapters.http
 
-import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.usecases.PlantAttentionMonitor
+import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import ox.flow.Flow
 import ox.supervised
+import sttp.client3.Response
+import sttp.client3.basicRequest
 import sttp.client3.testing.SttpBackendStub
-import sttp.client3.{Response, basicRequest}
-import sttp.model.{StatusCode, Uri}
+import sttp.model.StatusCode
+import sttp.model.Uri
 import sttp.tapir.server.stub.TapirStubInterpreter
 
 import java.time.Instant

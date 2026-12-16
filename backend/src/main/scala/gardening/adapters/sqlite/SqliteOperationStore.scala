@@ -1,6 +1,5 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.traverse.*
@@ -8,11 +7,22 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.ports.OperationStore
+import gardening.ports.OperationStore.AddOperationResult
 import gardening.ports.OperationStore.AddOperationResult.*
+import gardening.ports.OperationStore.EditOperationResult
 import gardening.ports.OperationStore.EditOperationResult.*
-import io.circe.{Codec, Decoder, DecodingFailure, Encoder}
+import gardening.ports.OperationStore.GetLatestRepotResult
+import gardening.ports.OperationStore.GetOperationDateRangeResult
+import gardening.ports.OperationStore.GetOperationResult
+import gardening.ports.OperationStore.GetOperationsResult
+import gardening.ports.OperationStore.RemoveOperationResult
+import io.circe.Codec
+import io.circe.Decoder
+import io.circe.DecodingFailure
+import io.circe.Encoder
 import io.circe.parser.decode
 import io.circe.syntax.*
+
 import java.time.Instant
 import scala.util.Try
 

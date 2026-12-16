@@ -1,14 +1,16 @@
 package gardening.adapters.file
 
 import gardening.TestIds.buildUuid
-import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
+import gardening.ports.PhotoContentStore.PhotoReadResult
+import gardening.ports.PhotoContentStore.PhotoWriteResult
 import munit.FunSuite
 import scodec.bits.ByteVector
 
 import java.io.IOException
-import java.nio.file.{Files, Path}
+import java.nio.file.Files
+import java.nio.file.Path
 import scala.util.Using
 
 class FilePhotoContentStoreSeamIntegrationTest extends FunSuite:

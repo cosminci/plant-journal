@@ -1,27 +1,39 @@
 package gardening.app
 
-import gardening.adapters.image.ImagePhotoThumbnailGenerator
-
-import gardening.adapters.sqlite.{SqliteDormancyStore, SqliteOperationStore, SqlitePesticideStore, SqlitePhotoStore, SqlitePhotoWriteJournal, SqlitePlantStore, SqliteSubstrateStore}
-import gardening.adapters.prometheus.*
 import gardening.adapters.file.FilePhotoContentStore
+import gardening.adapters.image.ImagePhotoThumbnailGenerator
+import gardening.adapters.prometheus.*
+import gardening.adapters.sqlite.SqliteDormancyStore
+import gardening.adapters.sqlite.SqliteOperationStore
+import gardening.adapters.sqlite.SqlitePesticideStore
+import gardening.adapters.sqlite.SqlitePhotoStore
+import gardening.adapters.sqlite.SqlitePhotoWriteJournal
+import gardening.adapters.sqlite.SqlitePlantStore
+import gardening.adapters.sqlite.SqliteSubstrateStore
+import gardening.adapters.system.SystemClock
+import gardening.adapters.system.UuidIdGenerator
+import gardening.capabilities.ExclusiveLock
+import gardening.capabilities.Logger
 import gardening.domain.plants.PlantStatus
-import gardening.adapters.system.{SystemClock, UuidIdGenerator}
-import gardening.capabilities.{Logger, ExclusiveLock}
+import gardening.ports.OperationLedgerMetricsApi
+import gardening.ports.PesticideCatalogMetricsApi
+import gardening.ports.PlantAttentionMonitorMetricsApi
+import gardening.ports.PlantManagerMetricsApi
+import gardening.ports.SubstrateCatalogMetricsApi
+import gardening.usecases.OperationLedger
+import gardening.usecases.PesticideCatalog
+import gardening.usecases.PhotoManager
+import gardening.usecases.PhotoWriteReconciler
 import gardening.usecases.PlantAttentionMonitor
 import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
-import gardening.ports.PlantAttentionMonitorMetricsApi
-import gardening.usecases.OperationLedger
-import gardening.ports.OperationLedgerMetricsApi
-import gardening.usecases.PesticideCatalog
-import gardening.ports.PesticideCatalogMetricsApi
 import gardening.usecases.PlantManager
-import gardening.usecases.{PhotoManager, PhotoWriteReconciler}
-import gardening.ports.PlantManagerMetricsApi
 import gardening.usecases.SubstrateCatalog
-import gardening.ports.SubstrateCatalogMetricsApi
 import io.prometheus.metrics.model.registry.PrometheusRegistry
-import ox.{Ox, discard, forkDiscard, sleep}
+import ox.Ox
+import ox.discard
+import ox.forkDiscard
+import ox.sleep
+
 import scala.util.chaining.scalaUtilChainingOps
 
 // Composition of adapters, usecases, and the refresh fiber.

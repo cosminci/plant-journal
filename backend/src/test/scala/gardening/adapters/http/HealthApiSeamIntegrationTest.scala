@@ -1,8 +1,9 @@
 package gardening.adapters.http
 
 import cats.syntax.either.*
+import sttp.client3.UriContext
+import sttp.client3.basicRequest
 import sttp.client3.testing.SttpBackendStub
-import sttp.client3.{UriContext, basicRequest}
 import sttp.model.StatusCode
 import sttp.tapir.server.stub.TapirStubInterpreter
 

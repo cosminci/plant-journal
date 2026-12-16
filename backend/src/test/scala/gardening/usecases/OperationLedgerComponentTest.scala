@@ -1,31 +1,58 @@
 package gardening.usecases
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult, EditOperationResult, InvalidOperationReferences}
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult}
-import gardening.ports.PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
-import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateMixesResult, DeleteSubstrateMixResult}
-import gardening.usecases.OperationLedger.{LogOperationResult, DeleteOperationResult}
-import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
-import gardening.usecases.SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.option.*
+import gardening.capabilities.ExclusiveLock
+import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.domain.operations.OperationDetails.{Care, Repot}
-import gardening.domain.operations.ActionType.{Watered, Pesticide, NoAction}
+import gardening.domain.operations.ActionType.NoAction
+import gardening.domain.operations.ActionType.Pesticide
+import gardening.domain.operations.ActionType.Watered
 import gardening.domain.operations.MoistureLevel.Wet
+import gardening.domain.operations.OperationDetails.Care
+import gardening.domain.operations.OperationDetails.Repot
 import gardening.domain.plants.*
-import gardening.ports.{OperationLedgerMetricsApi, OperationStore, PlantStore}
-import gardening.capabilities.{ExclusiveLock, TestImplicits}
+import gardening.ports.OperationLedgerMetricsApi
+import gardening.ports.OperationStore
+import gardening.ports.OperationStore.AddOperationResult
+import gardening.ports.OperationStore.EditOperationResult
+import gardening.ports.OperationStore.GetLatestRepotResult
+import gardening.ports.OperationStore.GetOperationDateRangeResult
+import gardening.ports.OperationStore.GetOperationResult
+import gardening.ports.OperationStore.GetOperationsResult
+import gardening.ports.OperationStore.InvalidOperationReferences
+import gardening.ports.OperationStore.RemoveOperationResult
+import gardening.ports.PesticideStore.AddPesticideResult
+import gardening.ports.PesticideStore.ListPesticidesResult
+import gardening.ports.PlantStore
+import gardening.ports.PlantStore.AddPlantResult
+import gardening.ports.PlantStore.CountArchivedPlantsResult
+import gardening.ports.PlantStore.ListPlantsResult
+import gardening.ports.PlantStore.ReadPlantResult
+import gardening.ports.PlantStore.UpdatePlantResult
+import gardening.ports.SubstrateStore.AddSubstrateComponentResult
+import gardening.ports.SubstrateStore.DeleteSubstrateMixResult
+import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
+import gardening.ports.SubstrateStore.GetSubstrateMixesResult
+import gardening.usecases.OperationLedger.DeleteOperationResult
+import gardening.usecases.OperationLedger.LogOperationResult
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
+import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
+import gardening.usecases.SubstrateCatalog.AddSubstrateMixResult
+import gardening.usecases.SubstrateCatalog.ChangeSubstrateComponentResult
+import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 import io.github.iltotore.iron.autoRefine
-
-import language.experimental.captureChecking
 
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.TimeUnit.{MILLISECONDS, SECONDS}
-import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit.MILLISECONDS
+import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.scalaUtilChainingOps
+
+import language.experimental.captureChecking
 
 class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
 

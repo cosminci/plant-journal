@@ -1,8 +1,11 @@
 package gardening.ports
 
-import PhotoStore.{DeletePhotoResult, ListPhotosResult, InsertPhotoResult}
 import gardening.domain.*
 import gardening.domain.plants.*
+
+import PhotoStore.DeletePhotoResult
+import PhotoStore.ListPhotosResult
+import PhotoStore.InsertPhotoResult
 
 trait PhotoStore:
   def add(photo: PlantPhoto): InsertPhotoResult

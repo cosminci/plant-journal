@@ -1,7 +1,9 @@
 package gardening.ports
 
-import PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
 import gardening.domain.plants.*
+
+import PhotoContentStore.PhotoWriteResult
+import PhotoContentStore.PhotoReadResult
 
 trait PhotoContentStore:
   def store(photo: PhotoId, original: PhotoContent, thumbnail: PhotoContent): PhotoWriteResult

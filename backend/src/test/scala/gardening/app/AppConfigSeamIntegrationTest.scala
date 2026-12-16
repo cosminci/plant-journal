@@ -4,7 +4,8 @@ import cats.syntax.either.*
 import cats.syntax.option.*
 import munit.FunSuite
 import pureconfig.ConfigSource
-import pureconfig.error.{ConfigReaderFailures, ConvertFailure}
+import pureconfig.error.ConfigReaderFailures
+import pureconfig.error.ConvertFailure
 
 import scala.concurrent.duration.*
 

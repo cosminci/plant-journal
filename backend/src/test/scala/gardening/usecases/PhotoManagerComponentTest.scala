@@ -1,25 +1,33 @@
 package gardening.usecases
 
-import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
-import gardening.ports.PhotoStore.{DeletePhotoResult, ListPhotosResult, InsertPhotoResult}
-import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
-import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
-import gardening.ports.PhotoThumbnailGenerator
-import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
+import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
-import gardening.ports.{PhotoStore, PhotoContentStore, PhotoWriteJournal}
-import gardening.capabilities.TestImplicits
+import gardening.ports.PhotoContentStore
+import gardening.ports.PhotoContentStore.PhotoReadResult
+import gardening.ports.PhotoContentStore.PhotoWriteResult
+import gardening.ports.PhotoStore
+import gardening.ports.PhotoStore.DeletePhotoResult
+import gardening.ports.PhotoStore.InsertPhotoResult
+import gardening.ports.PhotoStore.ListPhotosResult
+import gardening.ports.PhotoThumbnailGenerator
+import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
+import gardening.ports.PhotoWriteJournal
+import gardening.ports.PhotoWriteJournal.PhotoJournalFindResult
+import gardening.ports.PhotoWriteJournal.PhotoJournalListResult
+import gardening.ports.PhotoWriteJournal.PhotoJournalWriteResult
+import gardening.usecases.PhotoManager.AddPhotoResult
+import gardening.usecases.PhotoManager.RemovePhotoResult
 import io.github.iltotore.iron.autoRefine
 import scodec.bits.ByteVector
-
-import language.experimental.captureChecking
 
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.scalaUtilChainingOps
+
+import language.experimental.captureChecking
 
 class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
 

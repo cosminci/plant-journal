@@ -3,13 +3,15 @@ package gardening.adapters.sqlite
 import cats.syntax.option.*
 import com.augustnagro.magnum.Transactor
 import gardening.TestIds.buildUuid
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
+import gardening.adapters.sqlite.SqliteHelpers.execute
+import gardening.adapters.sqlite.SqliteHelpers.makeReadOnly
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
 import gardening.ports.OperationStore.*
 import gardening.ports.PlantStore
-import gardening.ports.PlantStore.{ReadPlantResult, UpdatePlantResult}
+import gardening.ports.PlantStore.ReadPlantResult
+import gardening.ports.PlantStore.UpdatePlantResult
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

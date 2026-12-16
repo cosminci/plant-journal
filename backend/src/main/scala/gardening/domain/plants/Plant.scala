@@ -2,6 +2,7 @@ package gardening.domain.plants
 
 import cats.Eq
 import gardening.domain.*
+
 import java.time.Instant
 
 opaque type Species = String

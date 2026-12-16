@@ -1,7 +1,8 @@
 package gardening.ports
 
-import gardening.domain.attention.*
 import gardening.domain.PlantId
+import gardening.domain.attention.*
+
 import PlantAttentionReader.*
 
 trait PlantAttentionReader:

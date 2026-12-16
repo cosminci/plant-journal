@@ -1,14 +1,15 @@
 package gardening.adapters.image
 
-import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
 import gardening.domain.plants.*
+import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
 import munit.FunSuite
 import scodec.bits.ByteVector
 import squants.information.InformationConversions.*
 
 import java.awt.Color
 import java.awt.image.BufferedImage
-import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.util.Random
 import javax.imageio.ImageIO
 import scala.util.Using

@@ -1,12 +1,17 @@
 package gardening.adapters.http
 
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult}
-import gardening.usecases.PesticideCatalog.ChangePesticideResult
 import cats.syntax.either.*
 import gardening.domain.*
+import gardening.ports.PesticideStore.AddPesticideResult
+import gardening.ports.PesticideStore.ListPesticidesResult
 import gardening.usecases.PesticideCatalog
-import io.circe.derivation.{Configuration as CirceConfiguration, ConfiguredCodec, ConfiguredEnumCodec}
-import io.circe.{Codec, Decoder, Encoder}
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
+import io.circe.Codec
+import io.circe.Decoder
+import io.circe.Encoder
+import io.circe.derivation.Configuration as CirceConfiguration
+import io.circe.derivation.ConfiguredCodec
+import io.circe.derivation.ConfiguredEnumCodec
 import sttp.model.StatusCode
 import sttp.shared.Identity
 import sttp.tapir.*

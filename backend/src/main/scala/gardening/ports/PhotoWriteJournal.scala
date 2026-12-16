@@ -1,10 +1,15 @@
 package gardening.ports
 
-import PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult, RecordAddResult, RecordRemoveResult}
 import gardening.domain.PlantId
 import gardening.domain.plants.*
 
 import java.time.Instant
+
+import PhotoWriteJournal.PhotoJournalWriteResult
+import PhotoWriteJournal.PhotoJournalFindResult
+import PhotoWriteJournal.PhotoJournalListResult
+import PhotoWriteJournal.RecordAddResult
+import PhotoWriteJournal.RecordRemoveResult
 
 trait PhotoWriteJournal:
   def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): RecordAddResult

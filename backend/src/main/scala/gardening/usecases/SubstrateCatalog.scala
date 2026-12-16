@@ -1,17 +1,26 @@
 package gardening.usecases
 
-import gardening.ports.SubstrateStore.{GetSubstrateComponentsResult, AddSubstrateComponentResult, GetSubstrateComponentResult, UpdateSubstrateComponentResult, GetSubstrateMixesResult, SaveSubstrateMixResult, DeleteSubstrateMixResult}
-import SubstrateCatalog.{ChangeSubstrateComponentResult, AddSubstrateMixResult, FindUnavailableComponentsResult}
 import cats.syntax.eq.*
+import gardening.capabilities.IdGenerator
+import gardening.capabilities.Logger
 import gardening.domain.*
-import gardening.ports.{SubstrateStore, SubstrateCatalogMetricsApi}
-import gardening.capabilities.{IdGenerator, Logger}
+import gardening.ports.SubstrateCatalogMetricsApi
+import gardening.ports.SubstrateStore
+import gardening.ports.SubstrateStore.AddSubstrateComponentResult
+import gardening.ports.SubstrateStore.DeleteSubstrateMixResult
+import gardening.ports.SubstrateStore.GetSubstrateComponentResult
+import gardening.ports.SubstrateStore.GetSubstrateComponentsResult
+import gardening.ports.SubstrateStore.GetSubstrateMixesResult
+import gardening.ports.SubstrateStore.SaveSubstrateMixResult
+import gardening.ports.SubstrateStore.UpdateSubstrateComponentResult
 
 import java.util.UUID
-
-import language.experimental.captureChecking
-
 import scala.util.chaining.scalaUtilChainingOps
+
+import SubstrateCatalog.ChangeSubstrateComponentResult
+import SubstrateCatalog.AddSubstrateMixResult
+import SubstrateCatalog.FindUnavailableComponentsResult
+import language.experimental.captureChecking
 
 trait SubstrateCatalog:
   def getSubstrateComponents: GetSubstrateComponentsResult

@@ -1,10 +1,15 @@
 package gardening.ports
 
-import PlantStore.{ReadPlantResult, ListPlantsResult, AddPlantResult, CountArchivedPlantsResult, UpdatePlantResult}
-import io.github.iltotore.iron.*
-import io.github.iltotore.iron.constraint.numeric.GreaterEqual
 import gardening.domain.*
 import gardening.domain.plants.*
+import io.github.iltotore.iron.*
+import io.github.iltotore.iron.constraint.numeric.GreaterEqual
+
+import PlantStore.ReadPlantResult
+import PlantStore.ListPlantsResult
+import PlantStore.AddPlantResult
+import PlantStore.CountArchivedPlantsResult
+import PlantStore.UpdatePlantResult
 
 trait PlantStore:
   def add(plant: Plant): AddPlantResult

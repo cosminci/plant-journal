@@ -1,24 +1,35 @@
 package gardening.usecases
 
-import gardening.ports.OperationStore.{GetOperationDateRangeResult, GetOperationResult, GetOperationsResult, GetLatestRepotResult, AddOperationResult, RemoveOperationResult}
-import gardening.ports.OperationStore.{InvalidOperationReferences, EditOperationResult}
-import gardening.ports.PlantStore.ReadPlantResult
-import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
-import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
-import OperationLedger.{LogOperationResult, DeleteOperationResult}
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
+import gardening.capabilities.ExclusiveLock
+import gardening.capabilities.IdGenerator
+import gardening.capabilities.Logger
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.ports.{OperationStore, PlantStore, OperationLedgerMetricsApi}
-import gardening.capabilities.{IdGenerator, ExclusiveLock, Logger}
 import gardening.domain.plants.*
-
-import language.experimental.captureChecking
+import gardening.ports.OperationLedgerMetricsApi
+import gardening.ports.OperationStore
+import gardening.ports.OperationStore.AddOperationResult
+import gardening.ports.OperationStore.EditOperationResult
+import gardening.ports.OperationStore.GetLatestRepotResult
+import gardening.ports.OperationStore.GetOperationDateRangeResult
+import gardening.ports.OperationStore.GetOperationResult
+import gardening.ports.OperationStore.GetOperationsResult
+import gardening.ports.OperationStore.InvalidOperationReferences
+import gardening.ports.OperationStore.RemoveOperationResult
+import gardening.ports.PlantStore
+import gardening.ports.PlantStore.ReadPlantResult
+import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
+import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
 
 import java.time.Instant
 import scala.util.chaining.scalaUtilChainingOps
+
+import OperationLedger.LogOperationResult
+import OperationLedger.DeleteOperationResult
+import language.experimental.captureChecking
 
 trait OperationLedger:
   def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult

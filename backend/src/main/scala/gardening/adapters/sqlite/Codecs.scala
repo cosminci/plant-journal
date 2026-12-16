@@ -2,7 +2,9 @@ package gardening.adapters.sqlite
 
 import cats.syntax.either.*
 import gardening.domain.*
-import io.circe.{Codec, Decoder, Encoder}
+import io.circe.Codec
+import io.circe.Decoder
+import io.circe.Encoder
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.Interval
 

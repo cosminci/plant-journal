@@ -1,11 +1,17 @@
 package gardening.usecases
 
-import gardening.ports.PesticideStore.{ListPesticidesResult, AddPesticideResult, ReadPesticideResult, UpdatePesticideResult}
-import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
 import cats.syntax.option.*
+import gardening.capabilities.IdGenerator
+import gardening.capabilities.TestImplicits
 import gardening.domain.*
-import gardening.ports.{PesticideCatalogMetricsApi, PesticideStore}
-import gardening.capabilities.{IdGenerator, TestImplicits}
+import gardening.ports.PesticideCatalogMetricsApi
+import gardening.ports.PesticideStore
+import gardening.ports.PesticideStore.AddPesticideResult
+import gardening.ports.PesticideStore.ListPesticidesResult
+import gardening.ports.PesticideStore.ReadPesticideResult
+import gardening.ports.PesticideStore.UpdatePesticideResult
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
+import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
 
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference

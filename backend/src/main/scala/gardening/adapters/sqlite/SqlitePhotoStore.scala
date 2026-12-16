@@ -1,14 +1,16 @@
 package gardening.adapters.sqlite
 
-import gardening.ports.PhotoStore.ListPhotosResult
-import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
-import cats.syntax.traverse.*
 import cats.syntax.eq.*
+import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoStore
-import org.sqlite.{SQLiteErrorCode, SQLiteException}
+import gardening.ports.PhotoStore.DeletePhotoResult
+import gardening.ports.PhotoStore.InsertPhotoResult
+import gardening.ports.PhotoStore.ListPhotosResult
+import org.sqlite.SQLiteErrorCode
+import org.sqlite.SQLiteException
 
 import java.time.Instant
 import java.util.UUID

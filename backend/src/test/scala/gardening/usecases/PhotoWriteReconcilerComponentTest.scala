@@ -1,22 +1,29 @@
 package gardening.usecases
 
-import gardening.ports.PhotoContentStore.{PhotoWriteResult, PhotoReadResult}
-import gardening.ports.PhotoStore.ListPhotosResult
-import gardening.ports.PhotoWriteJournal.{PhotoJournalWriteResult, PhotoJournalFindResult, PhotoJournalListResult}
-import gardening.ports.PhotoStore.{InsertPhotoResult, DeletePhotoResult}
+import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
-import gardening.ports.{PhotoStore, PhotoContentStore, PhotoWriteJournal}
-import gardening.capabilities.TestImplicits
-import gardening.usecases.PhotoWriteReconciler.{IntentOutcome, ReconcileResult}
+import gardening.ports.PhotoContentStore
+import gardening.ports.PhotoContentStore.PhotoReadResult
+import gardening.ports.PhotoContentStore.PhotoWriteResult
+import gardening.ports.PhotoStore
+import gardening.ports.PhotoStore.DeletePhotoResult
+import gardening.ports.PhotoStore.InsertPhotoResult
+import gardening.ports.PhotoStore.ListPhotosResult
+import gardening.ports.PhotoWriteJournal
+import gardening.ports.PhotoWriteJournal.PhotoJournalFindResult
+import gardening.ports.PhotoWriteJournal.PhotoJournalListResult
+import gardening.ports.PhotoWriteJournal.PhotoJournalWriteResult
+import gardening.usecases.PhotoWriteReconciler.IntentOutcome
+import gardening.usecases.PhotoWriteReconciler.ReconcileResult
 import scodec.bits.ByteVector
-
-import language.experimental.captureChecking
 
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.scalaUtilChainingOps
+
+import language.experimental.captureChecking
 
 class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicits:
 

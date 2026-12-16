@@ -4,8 +4,10 @@ import io.prometheus.metrics.core.metrics.GaugeWithCallback
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import ox.discard
 
-import java.nio.file.{Files, Path}
-import scala.util.{Try, Using}
+import java.nio.file.Files
+import java.nio.file.Path
+import scala.util.Try
+import scala.util.Using
 
 object PrometheusStorageMetrics:
 

@@ -1,22 +1,31 @@
 package gardening.adapters.http
 
-import gardening.TestIds.buildUuid
-import gardening.ports.PlantStore.{ListPlantsResult, CountArchivedPlantsResult}
-import gardening.usecases.PlantManager.{ArchivePlantResult, CreatePlantResult, EditPlantResult, ReadDormancyHistoryResult, EditDormancyResult}
 import cats.data.NonEmptyList
 import cats.syntax.option.*
+import gardening.TestIds.buildUuid
 import gardening.domain.*
-import gardening.usecases.PlantManager
 import gardening.domain.plants.*
+import gardening.ports.PlantStore.CountArchivedPlantsResult
+import gardening.ports.PlantStore.ListPlantsResult
+import gardening.usecases.PlantManager
+import gardening.usecases.PlantManager.ArchivePlantResult
+import gardening.usecases.PlantManager.CreatePlantResult
+import gardening.usecases.PlantManager.EditDormancyResult
+import gardening.usecases.PlantManager.EditPlantResult
+import gardening.usecases.PlantManager.ReadDormancyHistoryResult
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
+import sttp.client3.Response
+import sttp.client3.SttpBackend
+import sttp.client3.basicRequest
 import sttp.client3.testing.SttpBackendStub
-import sttp.client3.{Response, SttpBackend, basicRequest}
-import sttp.model.{StatusCode, Uri}
+import sttp.model.StatusCode
+import sttp.model.Uri
 import sttp.shared.Identity
 import sttp.tapir.server.stub.TapirStubInterpreter
 
-import java.time.{Instant, LocalDate}
+import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicReference
 
 class PlantApiSeamIntegrationTest extends munit.FunSuite:

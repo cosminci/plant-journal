@@ -2,8 +2,10 @@ package gardening.adapters.http
 
 import gardening.domain.attention.*
 import gardening.usecases.PlantAttentionMonitor
+import io.circe.Codec
+import io.circe.Decoder
+import io.circe.Encoder
 import io.circe.derivation.ConfiguredCodec
-import io.circe.{Codec, Decoder, Encoder}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.GreaterEqual
 import ox.flow.Flow
@@ -18,8 +20,8 @@ import sttp.tapir.server.netty.sync.OxStreams
 import java.time.Instant
 import java.util.UUID
 import scala.concurrent.duration.*
-import scala.util.chaining.*
 import scala.util.Try
+import scala.util.chaining.*
 
 import Codecs.given
 

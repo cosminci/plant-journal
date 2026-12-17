@@ -12,6 +12,7 @@ import gardening.usecases.*
 import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import ox.*
+import ox.scheduling.{Schedule, repeat}
 
 // Composition of adapters, usecases, and the refresh fiber.
 // $COVERAGE-OFF$
@@ -50,10 +51,9 @@ object Programs:
       case StartAttentionResult.Started(monitor)   => monitor
       case StartAttentionResult.StartFailed(cause) => throw cause // scalafix:ok DisableSyntax.throw
     forkDiscard:
-      val refreshes = Iterator.continually:
-        sleep(config.attention.recomputeInterval)
+      val interval = config.attention.recomputeInterval
+      repeat(Schedule.fixedInterval(interval).withInitialDelay(interval)):
         attention.refreshAll().discard
-      refreshes.foreach(identity)
     val substrateCatalog = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
     val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
     val plants           =

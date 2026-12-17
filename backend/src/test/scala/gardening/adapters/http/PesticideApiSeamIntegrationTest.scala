@@ -136,15 +136,12 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
 
   private type TestServer = SttpBackend[Identity, Any]
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendPostRequest(path: String, body: String, server: TestServer) =
     basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendPutRequest(path: String, body: String, server: TestServer) =
     basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
@@ -160,7 +157,6 @@ class PesticideApiSeamIntegrationTest extends munit.FunSuite:
     val editCalls    = AtomicReference(Vector.empty[EditPesticideCall])
     val archiveCalls = AtomicReference(Vector.empty[PesticideId])
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPesticideApi(
       refs: Refs = Refs(),
       listResult: ListPesticidesResult = ListPesticidesResult.Failure(RuntimeException("unexpected pesticide read")),

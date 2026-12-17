@@ -124,7 +124,6 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val added   = AtomicReference(Vector.empty[Pesticide])
     val updated = AtomicReference(Vector.empty[Pesticide])
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPesticideCatalog(
       refs: Refs = Refs(),
       listResult: ListPesticidesResult = ListPesticidesResult.Listed(Vector.empty),

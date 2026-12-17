@@ -81,16 +81,16 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
         val jpgAliasResponse = uploadPhoto(plantId.value, jpegBytes, contentType = "image/jpg", idempotencyKey = "jpg-alias-upload")(binding.port)
         assertEquals(jpgAliasResponse.code -> decodeJsonBody(jpgAliasResponse), StatusCode.Created -> parseJson(addedJson))
 
-        val webpResponse = uploadPhoto(plantId.value, webpBytes, contentType = "image/webp", idempotencyKey = "idem-1")(binding.port)
+        val webpResponse = uploadPhoto(plantId.value, webpBytes, contentType = "image/webp")(binding.port)
         assertEquals(webpResponse.code, StatusCode.UnsupportedMediaType)
 
-        val bmpResponse = uploadPhoto(plantId.value, bytes = Array[Byte](1, 2), contentType = "image/bmp", idempotencyKey = "idem-1")(binding.port)
+        val bmpResponse         = uploadPhoto(plantId.value, bytes = Array[Byte](1, 2), contentType = "image/bmp")(binding.port)
         val expectedUnsupported =
           StatusCode.UnsupportedMediaType -> parseJson("""{"message":"unsupported media type: only image/jpeg and image/png are accepted"}""")
         assertEquals(bmpResponse.code -> decodeJsonBody(bmpResponse), expectedUnsupported)
 
         val oversized         = Array.fill(maxUploadSize.toBytes.toInt + 1)(0.toByte)
-        val oversizedResponse = uploadPhoto(plantId.value, oversized, contentType = "image/jpeg", idempotencyKey = "idem-1")(binding.port)
+        val oversizedResponse = uploadPhoto(plantId.value, oversized, contentType = "image/jpeg")(binding.port)
         val expectedOversized = StatusCode.PayloadTooLarge -> parseJson("""{"message":"photo exceeds the maximum upload size"}""")
         assertEquals(oversizedResponse.code -> decodeJsonBody(oversizedResponse), expectedOversized)
 
@@ -98,7 +98,8 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
         val oversizedBody = uploadPhoto(plantId.value, jpegBytes, contentType = "image/jpeg", idempotencyKey = oversizedKey)(binding.port)
         assertEquals(oversizedBody.code -> decodeJsonBody(oversizedBody), expectedOversized)
 
-        val malformed = sendMalformedPhotoRequest(binding.port, plantId.value)
+        val malformed = basicRequest.post(uri"http://127.0.0.1:${binding.port}/plants/${plantId.value}/photos")
+          .multipartBody(multipart("idempotencyKey", "missing-file")).send(HttpClientSyncBackend())
         assertEquals(malformed.code, StatusCode.BadRequest)
 
         val missingPlantResponse =
@@ -281,23 +282,15 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
   private type TestServer = SttpBackend[Identity, Any]
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
-  private def sendMalformedPhotoRequest(port: Int, plantId: String) =
-    basicRequest.post(uri"http://127.0.0.1:$port/plants/$plantId/photos")
-      .multipartBody(multipart("idempotencyKey", "missing-file")).send(HttpClientSyncBackend())
-
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
-  private def uploadPhoto(plantId: String, bytes: Array[Byte], contentType: String, idempotencyKey: String)(port: Int) =
+  private def uploadPhoto(plantId: String, bytes: Array[Byte], contentType: String, idempotencyKey: String = "idem-1")(port: Int) =
     basicRequest
       .post(uri"http://127.0.0.1:$port/plants/$plantId/photos")
       .multipartBody(multipart("file", bytes).contentType(contentType), multipart("idempotencyKey", idempotencyKey))
       .send(HttpClientSyncBackend())
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendDeleteRequest(path: String, server: TestServer) =
     basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
 
@@ -315,7 +308,6 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
 
   private val maxUploadSize = 1.mebibytes
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPhotoApi(
       refs: Refs = Refs(),
       uploads: Map[String, AddPhotoResult] = Map.empty,

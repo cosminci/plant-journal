@@ -37,8 +37,7 @@ object OperationApi:
   private val deleteFailed            = ApiError("operation could not be deleted")
   private val invalidReferences       = ApiError("operation references unknown or archived catalog entries")
   private val invalidCareActions      = ApiError("pesticides require the pesticide action; noAction must be exclusive")
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
-  private val invalidInput = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
+  private val invalidInput            = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
     case `invalidReferences` | `invalidCareActions` => true
 
   private def toValidationError(reason: InvalidOperationReferences) = reason match
@@ -72,19 +71,16 @@ object OperationApi:
     case Empty
     case Recorded(first: Instant, last: Instant)
 
-  private val operationEndpoint = endpoint.errorOut(ApiError.generic)
-  private val operationPageBody = jsonBody[OperationPage]
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
+  private val operationEndpoint     = endpoint.errorOut(ApiError.generic)
+  private val operationPageBody     = jsonBody[OperationPage]
   private val getOperationsEndpoint =
     operationEndpoint.get.in("operations").in(query[String]("plantId").validate(Validator.minLength(1)))
       .in(query[OperationOffset]("offset").default(0))
       .in(query[OperationPageSize]("pageSize").default(3))
       .out(operationPageBody).summary("List a bounded page of plant operations")
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val getOperationDateRangeEndpoint =
     endpoint.get.in("operations" / "date-range").in(query[String]("plantId").validate(Validator.minLength(1))).errorOut(plantReadErrors)
       .out(jsonBody[OperationDateRangeBody]).summary("Read the first and last recorded operation dates")
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val logOperationEndpoint =
     endpoint.post.in("operations").in(jsonBody[LogOperationRequest]).errorOut(logOperationErrors)
       .out(statusCode(StatusCode.Created)).out(jsonBody[LoggedOperation]).summary("Log a plant operation")
@@ -93,7 +89,6 @@ object OperationApi:
   private val editOperationEndpoint =
     endpoint.put.in("operations" / path[String]("operationId")).in(operationDetailsBody).errorOut(editOperationErrors)
       .out(operationBody).summary("Edit a plant operation")
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val deleteOperationEndpoint =
     endpoint.delete.in("operations" / path[String]("operationId")).errorOut(deleteOperationErrors)
       .out(statusCode(StatusCode.NoContent)).summary("Delete a plant operation")
@@ -105,35 +100,35 @@ object OperationApi:
     List(
       getOperationsEndpoint.handle: (plantId, offset, pageSize) =>
         operations.getOperations(PlantId(plantId), OperationWindow(offset, pageSize)) match
-          case GetOperationsResult.Read(page)    => page.asRight[(StatusCode, ApiError)]
-          case _: GetOperationsResult.ReadFailed => (StatusCode.InternalServerError, ApiError("journal could not be read")).asLeft[OperationPage],
+          case GetOperationsResult.Read(page)    => page.asRight
+          case _: GetOperationsResult.ReadFailed => (StatusCode.InternalServerError, ApiError("journal could not be read")).asLeft,
       getOperationDateRangeEndpoint.handle: plantId =>
         operations.getOperationDateRange(PlantId(plantId)) match
-          case GetOperationDateRangeResult.Read(OperationDateRange.Empty)                 => OperationDateRangeBody.Empty.asRight[ApiError]
+          case GetOperationDateRangeResult.Read(OperationDateRange.Empty)                 => OperationDateRangeBody.Empty.asRight
           case GetOperationDateRangeResult.Read(OperationDateRange.Recorded(first, last)) =>
-            OperationDateRangeBody.Recorded(first, last).asRight[ApiError]
-          case GetOperationDateRangeResult.PlantMissing  => plantMissing.asLeft[OperationDateRangeBody]
-          case _: GetOperationDateRangeResult.ReadFailed => ApiError("operation dates could not be read").asLeft[OperationDateRangeBody],
+            OperationDateRangeBody.Recorded(first, last).asRight
+          case GetOperationDateRangeResult.PlantMissing  => plantMissing.asLeft
+          case _: GetOperationDateRangeResult.ReadFailed => ApiError("operation dates could not be read").asLeft,
       logOperationEndpoint.handle: request =>
         operations.logOperation(PlantId(request.plantId), request.date, request.details) match
-          case LogOperationResult.Logged(id)                => LoggedOperation(id.value).asRight[ApiError]
-          case LogOperationResult.PlantMissing              => plantMissing.asLeft[LoggedOperation]
-          case LogOperationResult.PlantArchived             => plantArchived.asLeft[LoggedOperation]
-          case LogOperationResult.InvalidReferences(reason) => toValidationError(reason).asLeft[LoggedOperation]
-          case _: LogOperationResult.LoggingFailed          => ApiError("operation could not be logged").asLeft[LoggedOperation],
+          case LogOperationResult.Logged(id)                => LoggedOperation(id.value).asRight
+          case LogOperationResult.PlantMissing              => plantMissing.asLeft
+          case LogOperationResult.PlantArchived             => plantArchived.asLeft
+          case LogOperationResult.InvalidReferences(reason) => toValidationError(reason).asLeft
+          case _: LogOperationResult.LoggingFailed          => ApiError("operation could not be logged").asLeft,
       editOperationEndpoint.handle: (operationId, details) =>
         operations.editOperation(OperationId(operationId), details) match
-          case EditOperationResult.Edited(edited)            => edited.asRight[ApiError]
-          case EditOperationResult.OperationMissing          => operationMissing.asLeft[Operation]
-          case EditOperationResult.OperationTypeMismatch     => operationTypeMismatch.asLeft[Operation]
-          case EditOperationResult.InvalidReferences(reason) => toValidationError(reason).asLeft[Operation]
-          case _: EditOperationResult.EditFailed             => editFailed.asLeft[Operation],
+          case EditOperationResult.Edited(edited)            => edited.asRight
+          case EditOperationResult.OperationMissing          => operationMissing.asLeft
+          case EditOperationResult.OperationTypeMismatch     => operationTypeMismatch.asLeft
+          case EditOperationResult.InvalidReferences(reason) => toValidationError(reason).asLeft
+          case _: EditOperationResult.EditFailed             => editFailed.asLeft,
       deleteOperationEndpoint.handle: operationId =>
         operations.deleteOperation(OperationId(operationId)) match
-          case DeleteOperationResult.Deleted                 => ().asRight[ApiError]
-          case DeleteOperationResult.OperationMissing        => operationMissing.asLeft[Unit]
-          case DeleteOperationResult.CannotDeleteLatestRepot => cannotDeleteLatestRepot.asLeft[Unit]
-          case _: DeleteOperationResult.DeleteFailed         => deleteFailed.asLeft[Unit]
+          case DeleteOperationResult.Deleted                 => ().asRight
+          case DeleteOperationResult.OperationMissing        => operationMissing.asLeft
+          case DeleteOperationResult.CannotDeleteLatestRepot => cannotDeleteLatestRepot.asLeft
+          case _: DeleteOperationResult.DeleteFailed         => deleteFailed.asLeft
     )
 
   // value => value is identity (nothing to verify); the forward function only re-derives a Schema

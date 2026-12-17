@@ -662,7 +662,6 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
   private def buildSubstrate(component: SubstrateComponentId) =
     Substrate.of(List(SubstratePart(component, share = 100))).getOrElse(fail("invalid substrate"))
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def seedPlant(
       source: DataSource,
       id: PlantId,

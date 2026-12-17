@@ -63,20 +63,16 @@ object PlantApi:
   private val plantPatchBody =
     stringBodyUtf8AnyFormat(summon[TapirCodec.JsonCodec[Vector[PlantPatchOperation]]].schema(_.copy(isOptional = false)).format(JsonPatchFormat()))
 
-  private val plantEndpoint = endpoint.errorOut(ApiError.generic)
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
+  private val plantEndpoint       = endpoint.errorOut(ApiError.generic)
   private val createPlantEndpoint =
     endpoint.post.in("plants").in(jsonBody[PlantCreation]).errorOut(plantCreationErrors)
       .out(statusCode(StatusCode.Created)).out(jsonBody[Plant]).summary("Create an active plant")
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val getPlantsEndpoint =
     plantEndpoint.get.in("plants").in(query[PlantStatus]("status").default(PlantStatus.Active))
       .out(jsonBody[Vector[Plant]]).summary("List plants by status")
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val getArchivedCountEndpoint =
     plantEndpoint.get.in("plants" / "archived" / "count")
       .out(jsonBody[ArchivedPlantCount]).summary("Count archived plants")
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val patchPlantEndpoint =
     endpoint.patch.in("plants" / path[String]("plantId")).in(extractFromRequest(_.contentTypeParsed)).in(plantPatchBody)
       .errorOut(plantPatchErrors).out(statusCode(StatusCode.NoContent)).summary("Patch a plant")
@@ -85,8 +81,7 @@ object PlantApi:
   private val dormancyHistoryBody  = jsonBody[DormancyHistoryBody]
   private val getDormancyEndpoint  = dormancyEndpoint.get.out(dormancyHistoryBody).summary("Read dormancy periods")
   private val invalidDormancyDates = ApiError("invalid dormancy dates")
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
-  private val invalidDormancyEdit = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
+  private val invalidDormancyEdit  = oneOfVariantValueMatcher(StatusCode.UnprocessableEntity, jsonBody[ApiError]):
     case `invalidDormancyDates` | `plantArchived` => true
   private val dormancyEditFailed  = ApiError("dormancy could not be edited")
   private val dormancyPatchErrors = oneOf[ApiError](
@@ -106,65 +101,64 @@ object PlantApi:
     List(
       getDormancyEndpoint.handle: id =>
         plants.readDormancyHistory(PlantId(id)) match
-          case ReadDormancyHistoryResult.Listed(periods) => DormancyHistoryBody(periods).asRight[(StatusCode, ApiError)]
-          case ReadDormancyHistoryResult.PlantMissing    => (StatusCode.NotFound, plantMissing).asLeft[DormancyHistoryBody]
+          case ReadDormancyHistoryResult.Listed(periods) => DormancyHistoryBody(periods).asRight
+          case ReadDormancyHistoryResult.PlantMissing    => (StatusCode.NotFound, plantMissing).asLeft
           case _: ReadDormancyHistoryResult.ReadFailed   =>
-            (StatusCode.InternalServerError, ApiError("dormancy could not be read")).asLeft[DormancyHistoryBody],
+            (StatusCode.InternalServerError, ApiError("dormancy could not be read")).asLeft,
       patchDormancyEndpoint.handle: (id, body) =>
         val maybeEdit = body match
           case DormancyPatchBody.Start                 => DormancyEdit.Start.some
           case DormancyPatchBody.End                   => DormancyEdit.End.some
           case DormancyPatchBody.CorrectDates(periods) => NonEmptyList.fromList(periods).map(DormancyEdit.CorrectDates.apply)
         maybeEdit.fold[EditDormancyResult](EditDormancyResult.InvalidDates)(edit => plants.editDormancy(PlantId(id), edit)) match
-          case EditDormancyResult.Edited(periods) => DormancyHistoryBody(periods).asRight[ApiError]
-          case EditDormancyResult.PlantMissing    => plantMissing.asLeft[DormancyHistoryBody]
-          case EditDormancyResult.PlantArchived   => plantArchived.asLeft[DormancyHistoryBody]
-          case EditDormancyResult.InvalidDates    => invalidDormancyDates.asLeft[DormancyHistoryBody]
-          case _: EditDormancyResult.EditFailed   => dormancyEditFailed.asLeft[DormancyHistoryBody],
+          case EditDormancyResult.Edited(periods) => DormancyHistoryBody(periods).asRight
+          case EditDormancyResult.PlantMissing    => plantMissing.asLeft
+          case EditDormancyResult.PlantArchived   => plantArchived.asLeft
+          case EditDormancyResult.InvalidDates    => invalidDormancyDates.asLeft
+          case _: EditDormancyResult.EditFailed   => dormancyEditFailed.asLeft,
       createPlantEndpoint.handle: input =>
         plants.create(input.species, input.maybeNickname, input.location, input.substrate) match
-          case CreatePlantResult.Created(plant)       => plant.asRight[ApiError]
-          case CreatePlantResult.UnknownComponent     => unknownComponent.asLeft[Plant]
-          case _: CreatePlantResult.CatalogReadFailed => catalogReadFailed.asLeft[Plant]
-          case _: CreatePlantResult.CreateFailed      => plantCreationFailed.asLeft[Plant],
+          case CreatePlantResult.Created(plant)       => plant.asRight
+          case CreatePlantResult.UnknownComponent     => unknownComponent.asLeft
+          case _: CreatePlantResult.CatalogReadFailed => catalogReadFailed.asLeft
+          case _: CreatePlantResult.CreateFailed      => plantCreationFailed.asLeft,
       getPlantsEndpoint.handle: status =>
         plants.list(status) match
-          case ListPlantsResult.Listed(listedPlants) => listedPlants.asRight[(StatusCode, ApiError)]
-          case _: ListPlantsResult.ReadFailed        => (StatusCode.InternalServerError, ApiError("plants could not be read")).asLeft[Vector[Plant]],
+          case ListPlantsResult.Listed(listedPlants) => listedPlants.asRight
+          case _: ListPlantsResult.ReadFailed        => (StatusCode.InternalServerError, ApiError("plants could not be read")).asLeft,
       getArchivedCountEndpoint.handle: _ =>
         plants.countArchived match
-          case CountArchivedPlantsResult.Counted(count) => ArchivedPlantCount(count).asRight[(StatusCode, ApiError)]
-          case _: CountArchivedPlantsResult.ReadFailed  =>
-            (StatusCode.InternalServerError, ApiError("archived count could not be read")).asLeft[ArchivedPlantCount],
+          case CountArchivedPlantsResult.Counted(count) => ArchivedPlantCount(count).asRight
+          case _: CountArchivedPlantsResult.ReadFailed  => (StatusCode.InternalServerError, ApiError("archived count could not be read")).asLeft,
       patchPlantEndpoint.handle((id, maybeContentType, patch) => patchPlant(PlantId(id), maybeContentType, patch))
     )
 
   private def patchPlant(id: PlantId, maybeContentType: Option[MediaType], patch: Vector[PlantPatchOperation])(using plants: PlantManager) =
     val isJsonPatch =
       maybeContentType.exists(mediaType => mediaType.mainType === "application" && mediaType.subType === "json-patch+json")
-    if !isJsonPatch then unsupportedPatchMediaType.asLeft[Unit]
+    if !isJsonPatch then unsupportedPatchMediaType.asLeft
     else
       patch match
         case Vector(PlantPatchOperation("replace", "/details/status", value)) if value.asString.contains("archived") =>
           plants.archive(id) match
-            case ArchivePlantResult.Archived         => ().asRight[ApiError]
-            case ArchivePlantResult.PlantMissing     => plantMissing.asLeft[Unit]
-            case ArchivePlantResult.PlantArchived    => plantArchived.asLeft[Unit]
-            case _: ArchivePlantResult.ArchiveFailed => ApiError("plant could not be archived").asLeft[Unit]
+            case ArchivePlantResult.Archived         => ().asRight
+            case ArchivePlantResult.PlantMissing     => plantMissing.asLeft
+            case ArchivePlantResult.PlantArchived    => plantArchived.asLeft
+            case _: ArchivePlantResult.ArchiveFailed => ApiError("plant could not be archived").asLeft
         case Vector(PlantPatchOperation("replace", "/details", value)) => patchDetails(id, value)
-        case _                                                         => unsupportedPlantPatch.asLeft[Unit]
+        case _                                                         => unsupportedPlantPatch.asLeft
 
   private def patchDetails(id: PlantId, value: Json)(using plants: PlantManager) =
     value.as[PlantCreation] match
-      case Left(_)     => unsupportedPlantPatch.asLeft[Unit]
+      case Left(_)     => unsupportedPlantPatch.asLeft
       case Right(edit) =>
         plants.edit(id, edit.species, edit.maybeNickname, edit.location, edit.substrate) match
-          case _: EditPlantResult.Edited            => ().asRight[ApiError]
-          case EditPlantResult.PlantMissing         => plantMissing.asLeft[Unit]
-          case EditPlantResult.PlantArchived        => plantArchived.asLeft[Unit]
-          case EditPlantResult.UnknownComponent     => unknownComponent.asLeft[Unit]
-          case _: EditPlantResult.CatalogReadFailed => catalogReadFailed.asLeft[Unit]
-          case _: EditPlantResult.EditFailed        => plantEditFailed.asLeft[Unit]
+          case _: EditPlantResult.Edited            => ().asRight
+          case EditPlantResult.PlantMissing         => plantMissing.asLeft
+          case EditPlantResult.PlantArchived        => plantArchived.asLeft
+          case EditPlantResult.UnknownComponent     => unknownComponent.asLeft
+          case _: EditPlantResult.CatalogReadFailed => catalogReadFailed.asLeft
+          case _: EditPlantResult.EditFailed        => plantEditFailed.asLeft
 
   private given Schema[Json] = Schema.any
 

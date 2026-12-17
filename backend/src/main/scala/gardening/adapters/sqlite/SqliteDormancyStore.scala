@@ -17,7 +17,6 @@ object SqliteDormancyStore:
   private case class PeriodRow(id: String, startedDay: Long, maybeEndedDay: Option[Long]) derives DbCodec
 
   final private class LiveSqliteDormancyStore(transactor: Transactor) extends DormancyStore:
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def listPeriods(plant: PlantId): ListDormancyPeriodsResult =
       try
         val rows = connect(transactor):
@@ -25,12 +24,11 @@ object SqliteDormancyStore:
                 where plant_id = ${plant.value}
                 order by started_day, ended_day is null, ended_day, id""".query[PeriodRow].run()
         val parsed = Try:
-          rows.map: row =>
+          rows.toVector.map: row =>
             DormancyPeriod(DormancyPeriodId(row.id), LocalDate.ofEpochDay(row.startedDay), row.maybeEndedDay.map(LocalDate.ofEpochDay))
         parsed.fold(ListDormancyPeriodsResult.ReadFailed.apply, ListDormancyPeriodsResult.Read.apply)
       catch case error: SqlException => ListDormancyPeriodsResult.ReadFailed(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult =
       try
         val maybeEndedAt = period.maybeEndedAt.map(_.toEpochDay)
@@ -40,7 +38,6 @@ object SqliteDormancyStore:
         WriteDormancyResult.Written
       catch case error: SqlException => WriteDormancyResult.WriteFailed(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any", "org.wartremover.warts.Throw"))
     override def updatePeriods(plant: PlantId, periods: NonEmptyList[DormancyPeriod]): WriteDormancyResult =
       try
         transact(transactor):

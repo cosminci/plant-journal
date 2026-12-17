@@ -235,19 +235,15 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
 
   private type TestServer = SttpBackend[Identity, Any]
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendPostRequest(path: String, body: String, server: TestServer) =
     basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendPutRequest(path: String, body: String, server: TestServer) =
     basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendDeleteRequest(path: String, server: TestServer) =
     basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
 
@@ -266,7 +262,6 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
     val addMixCalls           = AtomicReference(Vector.empty[AddMixCall])
     val deleteMixCalls        = AtomicReference(Vector.empty[UUID])
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildSubstrateApi(
       refs: Refs = Refs(),
       readResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.ReadFailed(RuntimeException("unexpected component read")),

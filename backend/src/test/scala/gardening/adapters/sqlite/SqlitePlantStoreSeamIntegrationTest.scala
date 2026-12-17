@@ -226,7 +226,6 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, SqlitePlantStore.make(connection.transactor), SqliteOperationStore.make(connection.transactor))
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def seedPlant(
       dataSource: DataSource,
       id: String,

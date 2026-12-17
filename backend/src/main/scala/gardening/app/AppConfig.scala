@@ -33,10 +33,10 @@ object AppConfig:
     val size     = watering.historySize
     for
       _ <- check(min <= size, s"gardening.attention.watering.history-size ($size) must be >= min-sample-count ($min)")
-      _ <- checkPositiveDuration("gardening.attention.watering.overdue-grace-period", watering.overdueGracePeriod)
-      _ <- checkPositiveDuration("gardening.attention.recompute-interval", config.attention.recomputeInterval)
-      _ <- checkPositiveInformation("gardening.photo.max-upload-size", config.photo.maxUploadSize)
-      _ <- checkPositiveInformation("gardening.photo.max-thumbnail-size", config.photo.maxThumbnailSize)
+      _ <- checkPositive("gardening.attention.watering.overdue-grace-period", watering.overdueGracePeriod)
+      _ <- checkPositive("gardening.attention.recompute-interval", config.attention.recomputeInterval)
+      _ <- checkPositive("gardening.photo.max-upload-size", config.photo.maxUploadSize)
+      _ <- checkPositive("gardening.photo.max-thumbnail-size", config.photo.maxThumbnailSize)
     yield config
 
   def load(): AppConfig = ConfigSource.default.at("gardening").loadOrThrow[AppConfig]
@@ -44,8 +44,8 @@ object AppConfig:
   private def check(condition: Boolean, description: => String) =
     Either.cond(condition, right = (), InvalidConfig(description))
 
-  private def checkPositiveDuration(field: String, value: FiniteDuration) =
+  private def checkPositive(field: String, value: FiniteDuration) =
     check(value > Duration.Zero, s"$field ($value) must be greater than zero")
 
-  private def checkPositiveInformation(field: String, value: Information) =
+  private def checkPositive(field: String, value: Information) =
     check(value.value > 0, s"$field ($value) must be greater than zero")

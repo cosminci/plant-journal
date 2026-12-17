@@ -11,7 +11,6 @@ import sttp.tapir.*
 import sttp.tapir.generic.Configuration as TapirConfiguration
 import sttp.tapir.generic.auto.*
 
-import java.util.Locale
 import scala.deriving.Mirror
 
 private[http] object Codecs:
@@ -92,7 +91,7 @@ private[http] object Codecs:
       case "averageInterval"          => "averageIntervalMillis"
       case _                          => name
 
-  def lowerCamel(name: String): String = name.substring(0, 1).toLowerCase(Locale.ROOT) + name.substring(1)
+  def lowerCamel(name: String): String = name.substring(0, 1).toLowerCase + name.substring(1)
 
   private def encodePesticideFieldName(name: String): String =
     if name === "kind" then "type" else encodeFieldName(name)

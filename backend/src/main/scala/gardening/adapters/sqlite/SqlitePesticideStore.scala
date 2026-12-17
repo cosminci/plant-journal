@@ -1,11 +1,12 @@
 package gardening.adapters.sqlite
 
-import cats.syntax.eq.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.ports.PesticideStore
 import gardening.ports.PesticideStore.*
+
+import scala.util.Try
 
 object SqlitePesticideStore:
 
@@ -13,7 +14,6 @@ object SqlitePesticideStore:
 
   final private class LiveSqlitePesticideStore(transactor: Transactor) extends PesticideStore:
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def list: ListPesticidesResult =
       try
         val query      = sql"select id, name, type, info, status from pesticide order by rowid"
@@ -28,7 +28,6 @@ object SqlitePesticideStore:
           case Some(row) => ReadPesticideResult.Found(decodeOrThrowCorruption(toPesticide(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => ReadPesticideResult.Failure(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def add(pesticide: Pesticide): AddPesticideResult =
       try
         val (id, data)                = (pesticide.id.value.toString, pesticide.data)
@@ -39,7 +38,6 @@ object SqlitePesticideStore:
         AddPesticideResult.Added(pesticide)
       catch case error: SqlException => AddPesticideResult.Failure(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def update(pesticide: Pesticide): UpdatePesticideResult =
       try
         val data                          = pesticide.data
@@ -52,18 +50,14 @@ object SqlitePesticideStore:
           case _ => UpdatePesticideResult.Failure(RuntimeException(s"pesticide not found while updating: ${pesticide.id.value}"))
       catch case error: SqlException => UpdatePesticideResult.Failure(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def selectPesticide(id: String) =
       sql"select id, name, type, info, status from pesticide where id = $id"
 
     private def toPesticide(row: PesticideRow) =
-      val statusResult =
-        PesticideStatus.values.find(_.productPrefix === row.status)
-          .toRight(IllegalArgumentException(s"invalid pesticide status: ${row.status}"))
       for
         id     <- PesticideId.parse(row.id).toRight(RuntimeException(s"invalid pesticide id: ${row.id}"))
-        kind   <- PesticideType.values.find(_.productPrefix === row.kind).toRight(IllegalArgumentException(s"invalid pesticide type: ${row.kind}"))
-        status <- statusResult
+        kind   <- Try(PesticideType.valueOf(row.kind)).toEither
+        status <- Try(PesticideStatus.valueOf(row.status)).toEither
       yield Pesticide(id, PesticideData(PesticideName(row.name), kind, row.maybeInfo.map(PesticideInfo.apply)), status)
 
   private case class PesticideRow(id: String, name: String, kind: String, maybeInfo: Option[String], status: String) derives DbCodec

@@ -11,7 +11,7 @@ import gardening.ports.SubstrateStore.*
 import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
 import gardening.usecases.PlantManager.*
 import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult, FindUnavailableComponentsResult}
-import io.github.iltotore.iron.*
+import io.github.iltotore.iron.{autoRefine, *}
 
 import java.time.{Instant, LocalDate}
 import java.util.UUID
@@ -98,7 +98,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
   private val countFailure = RuntimeException("count unavailable")
   List(CountArchivedPlantsResult.Counted(4L), CountArchivedPlantsResult.ReadFailed(countFailure)).foreach: expected =>
     test(s"should return $expected from the archived count independently of plant lists"):
-      val manager = buildPlantManager(maybeCountArchivedResult = expected.some)
+      val manager = buildPlantManager(countArchivedResult = expected)
 
       val countArchivedResult = manager.countArchived
 
@@ -371,12 +371,11 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val periodUpdates      = AtomicReference(Vector.empty[(PlantId, NonEmptyList[DormancyPeriod])])
     val attentionRefreshes = AtomicReference(Vector.empty[Unit])
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPlantManager(
       refs: Refs = Refs(),
       addResult: AddPlantResult = AddPlantResult.Added,
       plantListResults: Map[PlantStatus, ListPlantsResult] = Map.empty,
-      maybeCountArchivedResult: Option[CountArchivedPlantsResult] = None,
+      countArchivedResult: => CountArchivedPlantsResult = fail("unexpected archived count"),
       plantReadResult: ReadPlantResult = ReadPlantResult.Found(plant),
       updateResult: UpdatePlantResult = UpdatePlantResult.Updated,
       componentCheck: FindUnavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set.empty),
@@ -391,7 +390,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
         refs.createdPlants.updateAndGet(_ :+ plant).pipe(_ => addResult)
       def list(status: PlantStatus): ListPlantsResult =
         plantListResults.getOrElse(status, fail(s"unexpected plant list: $status"))
-      def countArchived: CountArchivedPlantsResult = maybeCountArchivedResult.getOrElse(fail("unexpected archived count"))
+      def countArchived: CountArchivedPlantsResult = countArchivedResult
       def read(plant: PlantId): ReadPlantResult    = plantReadResult
       def update(plant: Plant): UpdatePlantResult  =
         refs.updatedPlants.updateAndGet(_ :+ plant).pipe(_ => updateResult)

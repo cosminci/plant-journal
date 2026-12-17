@@ -136,4 +136,6 @@ class FilePhotoContentStoreSeamIntegrationTest extends FunSuite:
     finally deleteRecursively(dir)
 
   private def deleteRecursively(path: Path): Unit =
-    Using.resource(Files.walk(path))(_.sorted(java.util.Comparator.reverseOrder[Path]()).forEach(path => Files.delete(path)))
+    if Files.isDirectory(path) then
+      Using.resource(Files.list(path))(_.forEach(deleteRecursively))
+    val _ = Files.deleteIfExists(path)

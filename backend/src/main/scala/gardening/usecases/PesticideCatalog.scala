@@ -43,7 +43,7 @@ object PesticideCatalog:
 
     override def list: ListPesticidesResult =
       store.list.tap:
-        case ListPesticidesResult.Failure(reason)    => log.errorWithCause("get pesticides", reason)
+        case ListPesticidesResult.Failure(reason)    => log.error("get pesticides", reason)
         case ListPesticidesResult.Listed(pesticides) =>
           metrics.setPesticideDisplayNames(pesticides.map(pesticide => pesticide.id -> pesticide.data.name.value))
 
@@ -57,18 +57,18 @@ object PesticideCatalog:
     override def add(data: PesticideData): AddPesticideResult =
       store.add(Pesticide(PesticideId(ids.nextId()), data, PesticideStatus.Active)).tap:
         case AddPesticideResult.Added(pesticide) => log.info(s"pesticide added $pesticide")
-        case AddPesticideResult.Failure(reason)  => log.errorWithCause("add pesticide", reason)
+        case AddPesticideResult.Failure(reason)  => log.error("add pesticide", reason)
 
     override def edit(id: PesticideId, data: PesticideData): ChangePesticideResult =
       update(id)(transform = _.copy(data = data)).tap:
         case ChangePesticideResult.Updated(pesticide) => log.info(s"pesticide edited $pesticide")
-        case ChangePesticideResult.Failure(reason)    => log.errorWithCause("edit pesticide", reason)
+        case ChangePesticideResult.Failure(reason)    => log.error("edit pesticide", reason)
         case _                                        => ()
 
     override def archive(id: PesticideId): ChangePesticideResult =
       update(id)(transform = _.copy(status = PesticideStatus.Archived)).tap:
         case ChangePesticideResult.Updated(pesticide) => log.info(s"pesticide archived $pesticide")
-        case ChangePesticideResult.Failure(reason)    => log.errorWithCause("archive pesticide", reason)
+        case ChangePesticideResult.Failure(reason)    => log.error("archive pesticide", reason)
         case _                                        => ()
 
     private def update(id: PesticideId)(transform: Pesticide => Pesticide) =

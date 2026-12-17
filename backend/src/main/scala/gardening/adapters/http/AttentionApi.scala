@@ -38,11 +38,9 @@ object AttentionApi:
 
   private val feedPollInterval = 1.second
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val getAttentionEndpoint = endpoint.get.in("attention").out(jsonBody[AttentionProjection]).summary("Read plant attention")
 
   private type WebsocketEndpoint = Endpoint[Unit, Unit, Unit, Flow[String] => Flow[AttentionProjection], OxStreams & WebSockets]
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   val attentionFeedEndpoint: WebsocketEndpoint = endpoint.get
     .in("attention" / "feed")
     .out(webSocketBody[String, CodecFormat.TextPlain, AttentionProjection, CodecFormat.Json](OxStreams))

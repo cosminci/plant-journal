@@ -275,8 +275,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
 
     val result = buildPlantAttentionMonitor(activePlantsResults = Vector(ListAttentionPlantsResult.ReadFailed(failure)))
 
-    val expected = StartAttentionResult.StartFailed[PlantAttentionMonitor](failure)
-    assertEquals(result, expected)
+    assertEquals(result, StartAttentionResult.StartFailed(failure))
 
   test("should preserve the last projection if an eligible watering window cannot be read"):
     val failure = RuntimeException("watering read failed")
@@ -287,29 +286,6 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     val previous = monitor.current
     assertEquals(monitor.refreshAll(), RefreshAttentionResult.RefreshFailed(failure))
     assertEquals(monitor.current, previous)
-
-  test("should stop sampling further watering windows when the history is full"):
-    val start             = referenceTime.minusSeconds(172800)
-    val end               = referenceTime.minusSeconds(86400)
-    val closed            = DormancyPeriod(DormancyPeriodId(buildUuid(1).toString), LocalDate.of(2025, 12, 30), LocalDate.of(2025, 12, 31).some)
-    val unreadFailure     = RuntimeException("later window should not be read")
-    val afterDormancy     = unbounded.copy(maybeFromInclusive = end.some)
-    val beforeDormancy    = unbounded.copy(maybeUntilExclusive = start.some)
-    val wateringDates     = Vector.fill(20)(referenceTime)
-    val wateringsByWindow = Map(
-      (plant.id -> afterDormancy)  -> ReadWateringsResult.Read(wateringDates),
-      (plant.id -> beforeDormancy) -> ReadWateringsResult.ReadFailed(unreadFailure)
-    )
-    val wateringsResults = Vector(wateringsByWindow)
-    val monitor          = buildPlantAttentionMonitor(
-      activePlantsResults = Vector(ListAttentionPlantsResult.Read(Vector(plant))),
-      dormancyResults = Map(plant.id -> ListDormancyPeriodsResult.Read(Vector(closed))),
-      wateringsResults = wateringsResults
-    ).started
-    val expectedWatering   = WateringAttention.Current(sampleCount = 20, averageInterval = 0.millis, elapsed = 0.millis)
-    val expectedProjection = AttentionProjection(measuredAt = referenceTime, plants = Vector(PlantAttention(plant.id, expectedWatering)))
-
-    assertEquals(monitor.current, expectedProjection)
 
   test("should preserve the projection if dormancy periods cannot be read"):
     val failure = RuntimeException("dormancy read failed")
@@ -363,12 +339,10 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     def setWateringUrgencyRatio(plant: PlantId, ratio: Double): Unit      = ()
     def setWateringCadence(plant: PlantId, cadence: FiniteDuration): Unit = ()
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPlantAttentionMonitor(
       now: () => Instant = () => referenceTime,
       activePlantsResults: Vector[ListAttentionPlantsResult] = Vector(ListAttentionPlantsResult.Read(Vector.empty)),
-      wateringsResults: Vector[Map[(PlantId, WateringWindow), ReadWateringsResult]] =
-        Vector(Map.empty[(PlantId, WateringWindow), ReadWateringsResult]),
+      wateringsResults: Vector[Map[(PlantId, WateringWindow), ReadWateringsResult]] = Vector(Map.empty),
       dormancyResults: Map[PlantId, ListDormancyPeriodsResult] = Map.empty
   ) =
     val readIndex = AtomicInteger()

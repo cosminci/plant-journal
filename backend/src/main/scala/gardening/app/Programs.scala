@@ -1,6 +1,5 @@
 package gardening.app
 
-import cats.syntax.either.*
 import gardening.adapters.file.FilePhotoContentStore
 import gardening.adapters.image.ImagePhotoThumbnailGenerator
 import gardening.adapters.prometheus.*
@@ -27,7 +26,7 @@ final case class Programs(
 
 object Programs:
 
-  def make(resources: AppResources, config: AppConfig, registry: PrometheusRegistry)(using Ox)(using log: Logger): Either[Throwable, Programs] =
+  def make(resources: AppResources, config: AppConfig, registry: PrometheusRegistry)(using Ox)(using log: Logger): Programs =
     val plantStore     = SqlitePlantStore.make(resources.transactor)
     val dormancyStore  = SqliteDormancyStore.make(resources.transactor)
     val photos         = SqlitePhotoStore.make(resources.transactor)
@@ -47,35 +46,34 @@ object Programs:
     given SubstrateCatalogMetricsApi            = PrometheusSubstrateCatalogMetrics.make(registry)
     given PesticideCatalogMetricsApi            = PrometheusPesticideCatalogMetrics.make(registry)
 
-    PlantAttentionMonitor.make(config.attention.watering)(using plantStore, dormancyStore, SystemClock) match
-      case StartAttentionResult.StartFailed(cause) => cause.asLeft[Programs]
-      case StartAttentionResult.Started(attention) =>
-        forkDiscard:
-          val refreshes = Iterator.continually:
-            sleep(config.attention.recomputeInterval)
-            attention.refreshAll().discard
-          refreshes.foreach(identity)
-        val substrateCatalog = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
-        val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
-        val plants           =
-          PlantManager.make(using
-            plantStore,
-            dormancyStore,
-            substrateCatalog,
-            UuidIdGenerator,
-            SystemClock,
-            plantLock,
-            () => attention.refreshAll().discard
-          )
-        plants.list(PlantStatus.Active).discard
-        plants.list(PlantStatus.Archived).discard
-        val programs = Programs(
-          plants,
-          PhotoManager.make(using photos, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock),
-          OperationLedger.make(using operationStore, plantStore, substrateCatalog, pesticideCatalog, UuidIdGenerator, plantLock),
-          attention,
-          substrateCatalog.tap(_.getSubstrateComponents.discard),
-          pesticideCatalog.tap(_.list.discard)
-        )
-        programs.asRight[Throwable]
+    val attention = PlantAttentionMonitor.make(config.attention.watering)(using plantStore, dormancyStore, SystemClock) match
+      case StartAttentionResult.Started(monitor)   => monitor
+      case StartAttentionResult.StartFailed(cause) => throw cause // scalafix:ok DisableSyntax.throw
+    forkDiscard:
+      val refreshes = Iterator.continually:
+        sleep(config.attention.recomputeInterval)
+        attention.refreshAll().discard
+      refreshes.foreach(identity)
+    val substrateCatalog = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
+    val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
+    val plants           =
+      PlantManager.make(using
+        plantStore,
+        dormancyStore,
+        substrateCatalog,
+        UuidIdGenerator,
+        SystemClock,
+        plantLock,
+        () => attention.refreshAll().discard
+      )
+    plants.list(PlantStatus.Active).discard
+    plants.list(PlantStatus.Archived).discard
+    Programs(
+      plants,
+      PhotoManager.make(using photos, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock),
+      OperationLedger.make(using operationStore, plantStore, substrateCatalog, pesticideCatalog, UuidIdGenerator, plantLock),
+      attention,
+      substrateCatalog.tap(_.getSubstrateComponents.discard),
+      pesticideCatalog.tap(_.list.discard)
+    )
 // $COVERAGE-ON$

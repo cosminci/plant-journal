@@ -53,8 +53,7 @@ object PlantAttentionMonitor:
     val monitor = LivePlantAttentionMonitor(settings)
     monitor.refreshAll() match
       case _: RefreshAttentionResult.Refreshed         => StartAttentionResult.Started(monitor)
-      case RefreshAttentionResult.RefreshFailed(cause) =>
-        StartAttentionResult.StartFailed[PlantAttentionMonitor^{store, dormancy, clock, log, metrics}](cause)
+      case RefreshAttentionResult.RefreshFailed(cause) => StartAttentionResult.StartFailed(cause)
 
   final private class LivePlantAttentionMonitor(settings: Settings)(using store: PlantAttentionReader^, dormancy: DormancyStore^, clock: Clock^)(using
       log: Logger^,
@@ -66,7 +65,7 @@ object PlantAttentionMonitor:
 
     override def refreshAll(): RefreshAttentionResult = synchronized:
       computeProjection match
-        case Left(reason)      => RefreshAttentionResult.RefreshFailed(reason).tap(_ => log.errorWithCause("refresh attention", reason))
+        case Left(reason)      => RefreshAttentionResult.RefreshFailed(reason).tap(_ => log.error("refresh attention", reason))
         case Right(projection) =>
           val previousLevels = currentProjection.get().plants.map(p => p.plantId -> p.watering.level).toMap
           currentProjection.set(projection)
@@ -79,12 +78,12 @@ object PlantAttentionMonitor:
       store.listActivePlants() match
         case ListAttentionPlantsResult.Read(plants) =>
           plants.traverse(assessPlant(_, measuredAt)).map(assessments => AttentionProjection(measuredAt, assessments.flatten))
-        case ListAttentionPlantsResult.ReadFailed(reason) => reason.asLeft[AttentionProjection]
+        case ListAttentionPlantsResult.ReadFailed(reason) => reason.asLeft
 
     private def assessPlant(plant: AttentionPlant, measuredAt: Instant) =
       dormancy.listPeriods(plant.id) match
-        case ListDormancyPeriodsResult.ReadFailed(reason)                                      => reason.asLeft[Option[PlantAttention]]
-        case ListDormancyPeriodsResult.Read(periods) if periods.exists(_.maybeEndedAt.isEmpty) => none[PlantAttention].asRight[Throwable]
+        case ListDormancyPeriodsResult.ReadFailed(reason)                                      => reason.asLeft
+        case ListDormancyPeriodsResult.Read(periods) if periods.exists(_.maybeEndedAt.isEmpty) => none[PlantAttention].asRight
         case ListDormancyPeriodsResult.Read(periods)                                           =>
           val closedIntervals = periods.flatMap: period =>
             period.maybeEndedAt.map: end =>
@@ -101,15 +100,13 @@ object PlantAttentionMonitor:
       .toList
 
     private def sampleWaterings(plant: PlantId, remaining: List[WateringWindow], dates: WateringHistory): Either[Throwable, WateringHistory] =
-      remaining.foldLeft[Either[Throwable, WateringHistory]](dates.asRight[Throwable]):
-        case (sampleResult, window) =>
-          sampleResult.flatMap: sampled =>
-            val size = settings.historySize - sampled.size
-            if size <= 0 then sampled.asRight[Throwable]
-            else
-              store.readWaterings(plant, window, size.assume[Positive]) match
-                case ReadWateringsResult.Read(found)        => (sampled ++ found).asRight[Throwable]
-                case ReadWateringsResult.ReadFailed(reason) => reason.asLeft[WateringHistory]
+      val size = settings.historySize - dates.size
+      remaining match
+        case window :: rest if size > 0 =>
+          store.readWaterings(plant, window, size.assume[Positive]) match
+            case ReadWateringsResult.Read(found)        => sampleWaterings(plant, rest, dates ++ found)
+            case ReadWateringsResult.ReadFailed(reason) => reason.asLeft
+        case _ => dates.asRight
 
     private def buildPlantAttention(sample: PlantAttentionSample, measuredAt: Instant, closed: Vector[ClosedDormancyInterval]) =
       val dates       = sample.wateringDates

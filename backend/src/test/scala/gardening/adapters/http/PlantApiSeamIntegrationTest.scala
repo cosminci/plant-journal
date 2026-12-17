@@ -305,21 +305,17 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
 
     assertEquals(response.code -> decodeJsonBody(response), StatusCode.UnprocessableEntity -> parseJson("""{"message":"plant already archived"}"""))
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def patchDormancy(body: String, server: TestServer) =
     basicRequest.patch(Uri.unsafeParse("http://test/plants/p1/dormancy")).body(body).contentType("application/json").send(server)
 
   private type TestServer = SttpBackend[Identity, Any]
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def get(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def post(body: String, server: TestServer) =
     basicRequest.post(Uri.unsafeParse("http://test/plants")).body(body).contentType("application/json").send(server)
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def patch(path: String, body: String, server: TestServer) =
     basicRequest.patch(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json-patch+json").send(server)
 
@@ -336,7 +332,6 @@ class PlantApiSeamIntegrationTest extends munit.FunSuite:
     val editedDetails  = AtomicReference(Vector.empty[EditPlantCall])
     val dormancyEdits  = AtomicReference(Vector.empty[DormancyEditCall])
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPlantApi(
       refs: Refs = Refs(),
       createResult: CreatePlantResult = CreatePlantResult.CreateFailed(RuntimeException("not configured")),

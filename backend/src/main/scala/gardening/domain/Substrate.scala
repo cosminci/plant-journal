@@ -16,9 +16,9 @@ enum SubstrateError:
 opaque type Substrate = List[SubstratePart]
 object Substrate:
   def of(parts: List[SubstratePart]): Either[SubstrateError, Substrate] =
-    if parts.isEmpty then SubstrateError.Empty.asLeft[Substrate]
-    else if parts.map(_.componentId).distinct.sizeIs < parts.size then SubstrateError.DuplicateComponent.asLeft[Substrate]
-    else if parts.map(part => part.share: Int).sum > 100 then SubstrateError.ExceedsTotal.asLeft[Substrate]
-    else parts.asRight[SubstrateError]
+    if parts.isEmpty then SubstrateError.Empty.asLeft
+    else if parts.map(_.componentId).distinct.size < parts.size then SubstrateError.DuplicateComponent.asLeft
+    else if parts.map(part => part.share: Int).sum > 100 then SubstrateError.ExceedsTotal.asLeft
+    else parts.asRight
 
   extension (substrate: Substrate) def parts: List[SubstratePart] = substrate

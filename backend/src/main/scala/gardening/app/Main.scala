@@ -42,23 +42,23 @@ object Main:
 
     val serverResult = Using.resource(AppResources.acquire(SqliteLocation.File(config.storage.dbPath), config.storage.lockTimeout)): resources =>
       supervisedError(EitherMode[Throwable]()):
-        val _ = Flyway.configure().dataSource(resources.dataSource).load().migrate()
-        Programs.make(resources, config, registry).flatMap: programs =>
-          val endpoints = List(HealthApi.serverEndpoint, prometheusMetrics.metricsEndpoint) ++
-            PlantApi.serverEndpoints(using programs.plants) ++
-            AttentionApi.serverEndpoints(using programs.plantAttentionMonitor, feedHeartbeats) ++
-            OperationApi.serverEndpoints(using programs.operations) ++
-            SubstrateApi.serverEndpoints(using programs.substrateCatalog) ++
-            PhotoApi.serverEndpoints(config.photo.maxUploadSize)(using programs.photos) ++
-            PesticideApi.serverEndpoints(using programs.pesticideCatalog) ++
-            List(StaticSite.endpoint(config.server.staticDir))
+        val _         = Flyway.configure().dataSource(resources.dataSource).load().migrate()
+        val programs  = Programs.make(resources, config, registry)
+        val endpoints = List(HealthApi.serverEndpoint, prometheusMetrics.metricsEndpoint) ++
+          PlantApi.serverEndpoints(using programs.plants) ++
+          AttentionApi.serverEndpoints(using programs.plantAttentionMonitor, feedHeartbeats) ++
+          OperationApi.serverEndpoints(using programs.operations) ++
+          SubstrateApi.serverEndpoints(using programs.substrateCatalog) ++
+          PhotoApi.serverEndpoints(config.photo.maxUploadSize)(using programs.photos) ++
+          PesticideApi.serverEndpoints(using programs.pesticideCatalog) :+
+          StaticSite.endpoint(config.server.staticDir)
 
-          val metricsInterceptor = prometheusMetrics.metricsInterceptor(Seq(AttentionApi.attentionFeedEndpoint))
-          val serverOptions      = NettySyncServerOptions.customiseInterceptors
-            .metricsInterceptor(metricsInterceptor).decodeFailureHandler(PhotoApi.decodeFailureHandler).options
-          log.info(s"gardening backend starting on host=${config.server.host} port=${config.server.port}")
-          NettySyncServer(serverOptions).host(config.server.host).port(config.server.port).addEndpoints(endpoints).startAndWait().asRight[Throwable]
+        val metricsInterceptor = prometheusMetrics.metricsInterceptor(Seq(AttentionApi.attentionFeedEndpoint))
+        val serverOptions      = NettySyncServerOptions.customiseInterceptors
+          .metricsInterceptor(metricsInterceptor).decodeFailureHandler(PhotoApi.decodeFailureHandler).options
+        log.info(s"gardening backend starting on host=${config.server.host} port=${config.server.port}")
+        NettySyncServer(serverOptions).host(config.server.host).port(config.server.port).addEndpoints(endpoints).startAndWait().asRight
 
-    serverResult.left.foreach(log.errorWithCause("startup", _))
+    serverResult.left.foreach(log.error("startup", _))
     if serverResult.isLeft then sys.exit(1)
 // $COVERAGE-ON$

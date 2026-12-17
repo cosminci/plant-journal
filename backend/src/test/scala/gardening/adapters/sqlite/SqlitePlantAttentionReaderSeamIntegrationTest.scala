@@ -137,7 +137,6 @@ class SqlitePlantAttentionReaderSeamIntegrationTest extends FunSuite:
     operations.foreach: operation =>
       assertEquals(store.addOperation(operation, maybePlantSubstrate = None), AddOperationResult.Logged(operation.id))
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def seedPlant(source: DataSource, id: String, status: PlantStatus = PlantStatus.Active): Unit =
     val substrate = s"""[{"component":"${perliteId.value}","share":100}]"""
     execute(

@@ -11,7 +11,6 @@ final case class HealthResponse(status: String) derives Codec.AsObject
 
 object HealthApi:
 
-  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   val endpoint: PublicEndpoint[Unit, Unit, HealthResponse, Any] =
     sttp.tapir.endpoint.get.in("health").out(jsonBody[HealthResponse]).summary("Liveness probe")
 

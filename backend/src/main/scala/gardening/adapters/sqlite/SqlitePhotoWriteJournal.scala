@@ -19,7 +19,6 @@ object SqlitePhotoWriteJournal:
 
   final private class LiveSqlitePhotoWriteJournal(transactor: Transactor) extends PhotoWriteJournal:
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def recordAdd(idempotencyKey: String, plant: PlantId, capturedAt: Instant, photo: PhotoId): RecordAddResult =
       try
         val count = transact(transactor):
@@ -30,7 +29,6 @@ object SqlitePhotoWriteJournal:
         if count === 0 then RecordAddResult.KeyExists else RecordAddResult.Recorded
       catch case error: SqlException => RecordAddResult.RecordFailed(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def recordRemove(photo: PhotoId): RecordRemoveResult =
       val key = photo.value.toString
       try
@@ -40,7 +38,6 @@ object SqlitePhotoWriteJournal:
         RecordRemoveResult.Recorded(key)
       catch case error: SqlException => RecordRemoveResult.RecordFailed(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def markDone(key: String): PhotoJournalWriteResult =
       try
         val rowsUpdated = transact(transactor):
@@ -48,7 +45,6 @@ object SqlitePhotoWriteJournal:
         toJournalWriteResult(rowsUpdated)
       catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def discard(key: String): PhotoJournalWriteResult =
       try
         val rowsDeleted = transact(transactor):
@@ -59,7 +55,6 @@ object SqlitePhotoWriteJournal:
     private def toJournalWriteResult(affectedRows: Int) =
       if affectedRows > 0 then PhotoJournalWriteResult.Recorded else PhotoJournalWriteResult.IntentMissing
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def findByKey(key: String): PhotoJournalFindResult =
       try
         val maybeIntentRow = connect(transactor):
@@ -72,7 +67,6 @@ object SqlitePhotoWriteJournal:
         case error: SqlException       => PhotoJournalFindResult.FindFailed(error)
         case error: DatabaseCorruption => PhotoJournalFindResult.FindFailed(error)
 
-    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def list(): PhotoJournalListResult =
       try
         val rows = connect(transactor):
@@ -90,7 +84,7 @@ object SqlitePhotoWriteJournal:
             case "Remove" => toRemoveIntent(row, status)
             // A CHECK constraint on this column makes every other stored value unreachable.
             // $COVERAGE-OFF$
-            case other => RuntimeException(s"invalid stored photo write intent operation: $other").asLeft[PhotoWriteIntent]
+            case other => RuntimeException(s"invalid stored photo write intent operation: $other").asLeft
             // $COVERAGE-ON$
 
     private def toAddIntent(row: PhotoWriteIntentRow, status: PhotoWriteIntentStatus) =
@@ -109,11 +103,11 @@ object SqlitePhotoWriteJournal:
       maybeColumnValue.toRight(RuntimeException(message))
 
     private def parseWriteStatus(value: String) = value match
-      case "Pending" => PhotoWriteIntentStatus.Pending.asRight[Throwable]
-      case "Done"    => PhotoWriteIntentStatus.Done.asRight[Throwable]
+      case "Pending" => PhotoWriteIntentStatus.Pending.asRight
+      case "Done"    => PhotoWriteIntentStatus.Done.asRight
       // A CHECK constraint on this column makes every other stored value unreachable.
       // $COVERAGE-OFF$
-      case other => RuntimeException(s"invalid stored photo write intent status: $other").asLeft[PhotoWriteIntentStatus]
+      case other => RuntimeException(s"invalid stored photo write intent status: $other").asLeft
       // $COVERAGE-ON$
 
     private def parsePhotoId(value: String) =

@@ -438,7 +438,6 @@ class OperationLedgerComponentTest extends munit.FunSuite with TestImplicits:
       AtomicReference(Vector.empty)
     val removedOperations: AtomicReference[Vector[OperationId]] = AtomicReference(Vector.empty)
 
-  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildOperationLedger(
       refs: Refs = Refs(),
       plantReadResult: ReadPlantResult = ReadPlantResult.Found(activePlant),

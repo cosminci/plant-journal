@@ -27,7 +27,7 @@
     "@types/node": "26.6.11",
     "@types/ws": "8.18.2",
     "@vitest/coverage-v8": "5.1.2",
-    "dependency-cruiser": "18.9.0",
+    "dependency-cruiser": "18.9.1",
     "eslint": "10.15.0",
     "eslint-plugin-solid": "0.20.1",
     "jsdom": "31.0.1",

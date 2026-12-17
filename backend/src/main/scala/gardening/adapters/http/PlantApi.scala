@@ -164,10 +164,10 @@ object PlantApi:
 
   private given TapirCodec.PlainCodec[PlantStatus] = TapirCodec.string
     .mapDecode { value =>
-      PlantStatus.values.find(status => Codecs.lowerCamel(status.toString) === value) match
+      PlantStatus.values.find(status => Codecs.enumName(status) === value) match
         case Some(status) => DecodeResult.Value(status)
         case None         => DecodeResult.Error(value, IllegalArgumentException(s"invalid plant status: $value"))
-    }(status => Codecs.lowerCamel(status.toString))
+    }(Codecs.enumName)
     .schema(Codecs.enumSchema[PlantStatus])
 
   private given Schema[PlantStatus] = Codecs.enumSchema[PlantStatus]

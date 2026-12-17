@@ -32,7 +32,7 @@ object SqlitePlantStore:
         transact(transactor):
           sql"""insert into plant (id, species, nickname, location, substrate, status, registered_at)
                 values (${plant.id.value}, ${details.species.value}, ${details.maybeNickname.map(_.value)},
-                        ${details.location.value}, ${details.substrate.asJson.noSpaces}, ${details.status.toString},
+                        ${details.location.value}, ${details.substrate.asJson.noSpaces}, ${details.status.productPrefix},
                         ${sqliteInstant.format(plant.registeredAt)})""".update.run()
         AddPlantResult.Added
       catch case error: SqlException => AddPlantResult.AddFailed(error)
@@ -41,7 +41,7 @@ object SqlitePlantStore:
       try
         val rows = connect(transactor):
           val query =
-            sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.toString} order by rowid"
+            sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.productPrefix} order by rowid"
           query.query[PlantRow].run()
         ListPlantsResult.Listed(decodeOrThrowCorruption(rows.traverse(toPlant)))
       catch
@@ -90,7 +90,7 @@ object SqlitePlantStore:
         substrate    <- decode[Substrate](row.substrate).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))
         // The schema check constrains every stored status to a PlantStatus name.
         // $COVERAGE-OFF$
-        status <- PlantStatus.values.find(_.toString === row.status).toRight(RuntimeException(s"invalid state: ${row.status}"))
+        status <- PlantStatus.values.find(_.productPrefix === row.status).toRight(RuntimeException(s"invalid state: ${row.status}"))
       // $COVERAGE-ON$
       yield
         val details = PlantDetails(Species(row.species), row.maybeNickname.map(Nickname.apply), Location(row.location), substrate, status)
@@ -126,8 +126,8 @@ object SqlitePlantStore:
                 nickname = ${details.maybeNickname.map(_.value)},
                 location = ${details.location.value},
                 substrate = ${details.substrate.asJson.noSpaces},
-                status = ${details.status.toString}
-            where id = ${plant.id.value} and (status = ${details.status.toString} or (status = 'Active' and ${details.status.toString} = 'Archived'))"""
+                status = ${details.status.productPrefix}
+            where id = ${plant.id.value} and (status = ${details.status.productPrefix} or (status = 'Active' and ${details.status.productPrefix} = 'Archived'))"""
 
   private case class PlantRow(
       id: String,

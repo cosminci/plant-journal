@@ -31,9 +31,9 @@ object SqlitePesticideStore:
     override def add(pesticide: Pesticide): AddPesticideResult =
       try
         val (id, data)                = (pesticide.id.value.toString, pesticide.data)
-        val (name, status, maybeInfo) = (data.name.value, pesticide.status.toString, data.maybeInfo.map(_.value))
+        val (name, status, maybeInfo) = (data.name.value, pesticide.status.productPrefix, data.maybeInfo.map(_.value))
         transact(transactor):
-          val query = sql"insert into pesticide (id, name, type, info, status) values ($id, $name, ${data.kind.toString}, $maybeInfo, $status)"
+          val query = sql"insert into pesticide (id, name, type, info, status) values ($id, $name, ${data.kind.productPrefix}, $maybeInfo, $status)"
           query.update.run()
         AddPesticideResult.Added(pesticide)
       catch case error: SqlException => AddPesticideResult.Failure(error)
@@ -41,8 +41,10 @@ object SqlitePesticideStore:
     override def update(pesticide: Pesticide): UpdatePesticideResult =
       try
         val data                          = pesticide.data
-        val (id, name, status, maybeInfo) = (pesticide.id.value.toString, data.name.value, pesticide.status.toString, data.maybeInfo.map(_.value))
-        val command = sql"""update pesticide set name = $name, type = ${data.kind.toString}, info = $maybeInfo, status = $status where id = $id"""
+        val (id, name, status, maybeInfo) =
+          (pesticide.id.value.toString, data.name.value, pesticide.status.productPrefix, data.maybeInfo.map(_.value))
+        val command =
+          sql"""update pesticide set name = $name, type = ${data.kind.productPrefix}, info = $maybeInfo, status = $status where id = $id"""
         transact(transactor)(command.update.run()) match
           case 1 => UpdatePesticideResult.Updated
           case _ => UpdatePesticideResult.Failure(RuntimeException(s"pesticide not found while updating: ${pesticide.id.value}"))

@@ -673,7 +673,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       source,
       "insert into plant (id, species, location, status, substrate, registered_at) values (?, 'Ficus lyrata', 'Balcony', ?, ?, ?)",
       id.value,
-      status.toString,
+      status.productPrefix,
       substrate,
       sqliteInstant.format(Instant.EPOCH)
     )

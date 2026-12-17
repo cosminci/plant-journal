@@ -48,7 +48,7 @@ object PhotoApi:
   val decodeFailureHandler: DefaultDecodeFailureHandler[Identity] =
     val default                                                                 = DefaultDecodeFailureHandler[Identity]
     val response: (StatusCode, List[Header], String) => ValuedEndpointOutput[?] = (code, responseHeaders, message) =>
-      if code.equals(StatusCode.PayloadTooLarge) then
+      if code.code === StatusCode.PayloadTooLarge.code then
         ValuedEndpointOutput(statusCode.and(headers).and(jsonBody[ApiError]), (code, responseHeaders, photoTooLarge))
       else default.response(code, responseHeaders, message)
     default.copy(response = response)

@@ -25,7 +25,7 @@ private[sqlite] object Codecs:
     Encoder.forProduct2("component", "share")(part => (part.componentId, part.share))
 
   given Decoder[Substrate] =
-    Decoder.decodeList[SubstratePart].emap(parts => Substrate.of(parts).leftMap(_.toString))
+    Decoder.decodeList[SubstratePart].emap(parts => Substrate.of(parts).leftMap(_.productPrefix))
 
   given Encoder[Substrate] =
     Encoder.encodeList[SubstratePart].contramap(_.parts)

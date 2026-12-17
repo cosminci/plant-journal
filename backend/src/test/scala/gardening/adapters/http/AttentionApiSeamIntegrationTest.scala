@@ -59,8 +59,8 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should push the current projection immediately on connect, then again only once it changes"):
     val date         = Instant.parse("2026-01-01T00:00:00Z")
-    val initial      = AttentionProjection(measuredAt = date, plants = Vector.empty)
-    val changed      = AttentionProjection(measuredAt = date.plusSeconds(1), plants = Vector.empty)
+    val initial      = AttentionProjection(measuredAt = date, plants = Vector.empty[PlantAttention])
+    val changed      = AttentionProjection(measuredAt = date.plusSeconds(1), plants = Vector.empty[PlantAttention])
     val heartbeats   = buildHeartbeats(now = date)
     val attention    = buildAttention(projections = Vector(initial, initial, changed))
     val pollInterval = 1.milli
@@ -94,7 +94,7 @@ class AttentionApiSeamIntegrationTest extends munit.FunSuite:
 
   test("should expose the HTTP and websocket feed endpoints for the composition root to wire up"):
     val date       = Instant.parse("2026-01-01T00:00:00Z")
-    val projection = AttentionProjection(measuredAt = date, plants = Vector.empty)
+    val projection = AttentionProjection(measuredAt = date, plants = Vector.empty[PlantAttention])
     val attention  = buildAttention(projections = Vector(projection))
     val heartbeats = buildHeartbeats(now = date)
 

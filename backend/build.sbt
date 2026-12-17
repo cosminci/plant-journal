@@ -66,8 +66,11 @@ lazy val root = (project in file("."))
       Wart.TryPartial,
       Wart.EitherProjectionPartial,
       Wart.IterableOps,
-      Wart.SeqApply
+      Wart.SeqApply,
+      Wart.Equals,
+      Wart.ToString
     ),
+    Compile / compile / wartremoverErrors += Wart.DefaultArguments,
     coverageFailOnMinimum      := true,
     coverageExcludedPackages   := "gardening\\.adapters\\.prometheus\\..*",
     coverageMinimumStmtTotal   := 100,

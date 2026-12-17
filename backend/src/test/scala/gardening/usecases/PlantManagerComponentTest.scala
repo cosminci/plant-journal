@@ -267,7 +267,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
   final private case class InvalidTransition(edit: DormancyEdit, periods: Vector[DormancyPeriod], condition: String)
   List(
     InvalidTransition(DormancyEdit.Start, periods = Vector(openPeriod), condition = "a period is already open"),
-    InvalidTransition(DormancyEdit.End, periods = Vector.empty, condition = "no period is open")
+    InvalidTransition(DormancyEdit.End, periods = Vector.empty[DormancyPeriod], condition = "no period is open")
   ).foreach: scenario =>
     test(s"should reject ${scenario.edit} when ${scenario.condition}"):
       val refs    = Refs()

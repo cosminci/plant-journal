@@ -35,7 +35,7 @@ object Sqlite:
       val transactor     = Transactor(dataSource, connectionConfig = configure)
       val maybeKeepAlive = location match
         case _: SqliteLocation.InMemory => dataSource.getConnection().tap(configure).some
-        case _: SqliteLocation.File     => none
+        case _: SqliteLocation.File     => none[Connection]
       SqliteConnection(dataSource, transactor, maybeKeepAlive)
 
   private def urlFor(location: SqliteLocation): String =

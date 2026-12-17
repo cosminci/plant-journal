@@ -1,5 +1,6 @@
 package gardening.adapters.http
 
+import cats.syntax.eq.*
 import cats.syntax.option.*
 import gardening.domain.*
 import io.circe.derivation.{Configuration as CirceConfiguration, ConfiguredCodec}
@@ -50,7 +51,7 @@ private[http] object Codecs:
   )
   inline given productCodec[A](using Mirror.ProductOf[A]): Codec.AsObject[A] = ConfiguredCodec.derived
   given Codec[Substrate]                                                     = Codec.from(
-    Decoder.decodeList[SubstratePart].emap(parts => Substrate.of(parts).left.map(_.toString)),
+    Decoder.decodeList[SubstratePart].emap(parts => Substrate.of(parts).left.map(_.productPrefix)),
     Encoder.encodeList[SubstratePart].contramap(_.parts)
   )
 
@@ -77,6 +78,8 @@ private[http] object Codecs:
     val encode: A => String = value => lowerCamel(value.productPrefix)
     Schema.derivedEnumeration[A].apply(encode = encode.some)
 
+  def enumName[A <: Product](value: A): String = lowerCamel(value.productPrefix)
+
   private def encodeFieldName(name: String) =
     name match
       case "maybeNickname"            => "nickname"
@@ -91,4 +94,4 @@ private[http] object Codecs:
   def lowerCamel(name: String): String = name.substring(0, 1).toLowerCase + name.substring(1)
 
   private def encodePesticideFieldName(name: String): String =
-    if name.equals("kind") then "type" else encodeFieldName(name)
+    if name === "kind" then "type" else encodeFieldName(name)

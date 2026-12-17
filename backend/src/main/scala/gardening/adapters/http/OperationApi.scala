@@ -164,7 +164,7 @@ object OperationApi:
     Decoder.decodeString.emap(value => PesticideId.parse(value).toRight(s"invalid pesticide id: $value")),
     Encoder.encodeString.contramap(_.value.toString)
   )
-  private given Encoder[Set[ActionType]]                       = Encoder.encodeList[ActionType].contramap(_.toList.sortBy(_.toString))
+  private given Encoder[Set[ActionType]]                       = Encoder.encodeList[ActionType].contramap(_.toList.sortBy(Codecs.enumName))
   private given pesticideSetEncoder: Encoder[Set[PesticideId]] =
     Encoder.encodeList[PesticideId].contramap(_.toList.sortBy(_.value.toString))
   private given Codec.AsObject[OperationDetails]       = ConfiguredCodec.derived

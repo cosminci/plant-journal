@@ -37,7 +37,7 @@ object SqliteSubstrateStore:
     override def addSubstrateComponent(component: SubstrateComponent): AddSubstrateComponentResult =
       try
         val maybeInfo = component.data.maybeInfo.map(_.value)
-        val row       = ComponentRow(component.id.value.toString, component.data.name.value, maybeInfo, component.status.toString)
+        val row       = ComponentRow(component.id.value.toString, component.data.name.value, maybeInfo, component.status.productPrefix)
         transact(transactor):
           sql"insert into substrate_component (id, name, info, status) values (${row.id}, ${row.name}, ${row.maybeInfo}, ${row.status})".update.run()
         AddSubstrateComponentResult.Added(component)
@@ -57,7 +57,7 @@ object SqliteSubstrateStore:
     private def updateComponentRow(component: SubstrateComponent) =
       val data = component.data
       sql"""update substrate_component set name = ${data.name.value}, info = ${data.maybeInfo.map(_.value)},
-            status = ${component.status.toString} where id = ${component.id.value.toString}"""
+            status = ${component.status.productPrefix} where id = ${component.id.value.toString}"""
 
     private def toComponent(row: ComponentRow) =
       val idResult = SubstrateComponentId.parse(row.id).toRight(RuntimeException(s"invalid substrate component id: ${row.id}"))

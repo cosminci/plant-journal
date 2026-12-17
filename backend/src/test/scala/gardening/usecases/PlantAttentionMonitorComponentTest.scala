@@ -92,13 +92,13 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
 
   test("should publish an empty projection when there are no active plants"):
     val monitor            = buildPlantAttentionMonitor().started
-    val expectedProjection = AttentionProjection(measuredAt = referenceTime, plants = Vector.empty)
+    val expectedProjection = AttentionProjection(measuredAt = referenceTime, plants = Vector.empty[PlantAttention])
 
     assertEquals(monitor.current, expectedProjection)
 
   test(s"should return ${WateringAttention.Unavailable} when a plant has no watering samples"):
     val monitor            = buildPlantAttentionMonitor(activePlantsResults = Vector(ListAttentionPlantsResult.Read(Vector(plant)))).started
-    val expectedWatering   = WateringAttention.Unavailable(sampleCount = 0, maybeElapsed = none)
+    val expectedWatering   = WateringAttention.Unavailable(sampleCount = 0, maybeElapsed = none[FiniteDuration])
     val expectedProjection = AttentionProjection(measuredAt = referenceTime, plants = Vector(PlantAttention(plant.id, expectedWatering)))
 
     assertEquals(monitor.current, expectedProjection)
@@ -235,7 +235,7 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
 
     val remainingAttention = PlantAttention(
       remainingPlant.id,
-      WateringAttention.Unavailable(sampleCount = 0, maybeElapsed = none)
+      WateringAttention.Unavailable(sampleCount = 0, maybeElapsed = none[FiniteDuration])
     )
     val expectedProjection = AttentionProjection(referenceTime, Vector(remainingAttention))
 

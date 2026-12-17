@@ -164,13 +164,13 @@ object SqliteOperationStore:
     )
 
     private given Codec[ActionType] = Codec.from(
-      Decoder.decodeString.emap(value => ActionType.values.find(_.toString === value).toRight(s"invalid action: $value")),
-      Encoder.encodeString.contramap(_.toString)
+      Decoder.decodeString.emap(value => ActionType.values.find(_.productPrefix === value).toRight(s"invalid action: $value")),
+      Encoder.encodeString.contramap(_.productPrefix)
     )
 
     private given Codec[MoistureLevel] = Codec.from(
-      Decoder.decodeString.emap(value => MoistureLevel.values.find(_.toString === value).toRight(s"invalid moisture: $value")),
-      Encoder.encodeString.contramap(_.toString)
+      Decoder.decodeString.emap(value => MoistureLevel.values.find(_.productPrefix === value).toRight(s"invalid moisture: $value")),
+      Encoder.encodeString.contramap(_.productPrefix)
     )
 
     private given Decoder[OperationDetails.Care] =
@@ -180,7 +180,7 @@ object SqliteOperationStore:
 
     private given Encoder[OperationDetails.Care] =
       Encoder.forProduct4("actions", "pesticides", "moisture", "note"): care =>
-        (care.actions.toList.sortBy(_.toString), care.pesticides.toList.sortBy(_.value.toString), care.moisture, care.maybeNote)
+        (care.actions.toList.sortBy(_.productPrefix), care.pesticides.toList.sortBy(_.value.toString), care.moisture, care.maybeNote)
 
     private given Decoder[OperationDetails.Repot] =
       Decoder.forProduct2("substrate", "note")(OperationDetails.Repot.apply)

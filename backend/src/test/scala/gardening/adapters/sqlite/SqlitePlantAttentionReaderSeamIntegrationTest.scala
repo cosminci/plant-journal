@@ -143,7 +143,7 @@ class SqlitePlantAttentionReaderSeamIntegrationTest extends FunSuite:
       source,
       "insert into plant (id, species, location, status, substrate, registered_at) values (?, 'Ficus lyrata', 'Balcony', ?, ?, ?)",
       id,
-      status.toString,
+      status.productPrefix,
       substrate,
       sqliteInstant.format(Instant.EPOCH)
     )

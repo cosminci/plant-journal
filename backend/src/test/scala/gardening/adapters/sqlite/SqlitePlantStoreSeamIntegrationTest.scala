@@ -226,6 +226,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
     val _          = Flyway.configure().dataSource(connection.dataSource).load().migrate()
     StoreResource(connection, connection.dataSource, SqlitePlantStore.make(connection.transactor), SqliteOperationStore.make(connection.transactor))
 
+  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def seedPlant(
       dataSource: DataSource,
       id: String,
@@ -242,7 +243,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       statement.setString(2, "Ficus lyrata")
       maybeNickname.fold(statement.setNull(3, Types.VARCHAR))(nickname => statement.setString(3, nickname))
       statement.setString(4, "Balcony")
-      statement.setString(5, status.toString)
+      statement.setString(5, status.productPrefix)
       val substrateJson = substrate.map((component, share) => s"""{"component":"${component.value}","share":$share}""").mkString("[", ",", "]")
       statement.setString(6, substrateJson)
       statement.setString(7, sqliteInstant.format(Instant.EPOCH))

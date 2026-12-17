@@ -55,20 +55,27 @@ object SubstrateApi:
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
 
-  private val catalogEndpoint                 = endpoint.errorOut(ApiError.generic)
+  private val catalogEndpoint = endpoint.errorOut(ApiError.generic)
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val listSubstrateComponentsEndpoint = catalogEndpoint.get.in("substrates" / "components")
     .out(jsonBody[Vector[SubstrateComponent]]).summary("List substrate components")
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val addSubstrateComponentEndpoint = catalogEndpoint.post.in("substrates" / "components").in(jsonBody[SubstrateComponentData])
     .out(statusCode(StatusCode.Created)).out(jsonBody[SubstrateComponent]).summary("Add a substrate component")
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val editSubstrateComponentEndpoint =
     endpoint.put.in("substrates" / "components" / path[String]("componentId")).in(jsonBody[SubstrateComponentData])
       .errorOut(componentEditErrors).out(jsonBody[SubstrateComponent]).summary("Edit a substrate component")
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val archiveSubstrateComponentEndpoint = endpoint.post.in("substrates" / "components" / path[String]("componentId") / "archive")
     .errorOut(componentArchiveErrors).out(jsonBody[SubstrateComponent]).summary("Archive a substrate component")
 
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val getMixesEndpoint = catalogEndpoint.get.in("substrates" / "mixes").out(jsonBody[Vector[SubstrateMix]]).summary("List substrate mixes")
-  private val addMixEndpoint   = endpoint.post.in("substrates" / "mixes").in(jsonBody[SubstrateMixData])
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
+  private val addMixEndpoint = endpoint.post.in("substrates" / "mixes").in(jsonBody[SubstrateMixData])
     .errorOut(addMixErrors).out(statusCode(StatusCode.Created)).out(jsonBody[SubstrateMix]).summary("Save a substrate mix")
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val deleteMixEndpoint = endpoint.delete.in("substrates" / "mixes" / path[String]("mixId"))
     .errorOut(deleteMixErrors).out(statusCode(StatusCode.NoContent)).summary("Delete a substrate mix")
 
@@ -89,43 +96,46 @@ object SubstrateApi:
   private def componentEndpoints(using catalog: SubstrateCatalog) =
     val listComponents = listSubstrateComponentsEndpoint.handle: _ =>
       catalog.getSubstrateComponents match
-        case GetSubstrateComponentsResult.Read(components) => components.asRight
-        case _: GetSubstrateComponentsResult.ReadFailed    => (StatusCode.InternalServerError, componentsReadFailed).asLeft
+        case GetSubstrateComponentsResult.Read(components) => components.asRight[(StatusCode, ApiError)]
+        case _: GetSubstrateComponentsResult.ReadFailed    =>
+          (StatusCode.InternalServerError, componentsReadFailed).asLeft[Vector[SubstrateComponent]]
     val addComponent = addSubstrateComponentEndpoint.handle: data =>
       catalog.addSubstrateComponent(data) match
-        case AddSubstrateComponentResult.Added(component) => component.asRight
-        case _: AddSubstrateComponentResult.AddFailed     => (StatusCode.InternalServerError, componentWriteFailed).asLeft
+        case AddSubstrateComponentResult.Added(component) => component.asRight[(StatusCode, ApiError)]
+        case _: AddSubstrateComponentResult.AddFailed     =>
+          (StatusCode.InternalServerError, componentWriteFailed).asLeft[SubstrateComponent]
     val editComponent = editSubstrateComponentEndpoint.handle: (encodedId, data) =>
-      SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
+      SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft[SubstrateComponent]): id =>
         catalog.editSubstrateComponent(id, data) match
-          case ChangeSubstrateComponentResult.Updated(component) => component.asRight
-          case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
-          case ChangeSubstrateComponentResult.ComponentArchived  => componentArchived.asLeft
-          case _: ChangeSubstrateComponentResult.UpdateFailed    => componentWriteFailed.asLeft
+          case ChangeSubstrateComponentResult.Updated(component) => component.asRight[ApiError]
+          case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft[SubstrateComponent]
+          case ChangeSubstrateComponentResult.ComponentArchived  => componentArchived.asLeft[SubstrateComponent]
+          case _: ChangeSubstrateComponentResult.UpdateFailed    => componentWriteFailed.asLeft[SubstrateComponent]
     val archiveComponent = archiveSubstrateComponentEndpoint.handle: encodedId =>
-      SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft): id =>
+      SubstrateComponentId.parse(encodedId).fold(invalidComponentId.asLeft[SubstrateComponent]): id =>
         catalog.archiveSubstrateComponent(id) match
-          case ChangeSubstrateComponentResult.Updated(component) => component.asRight
-          case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft
-          case ChangeSubstrateComponentResult.ComponentArchived  => alreadyArchived.asLeft
-          case _: ChangeSubstrateComponentResult.UpdateFailed    => archiveFailed.asLeft
+          case ChangeSubstrateComponentResult.Updated(component) => component.asRight[ApiError]
+          case ChangeSubstrateComponentResult.ComponentMissing   => componentMissing.asLeft[SubstrateComponent]
+          case ChangeSubstrateComponentResult.ComponentArchived  => alreadyArchived.asLeft[SubstrateComponent]
+          case _: ChangeSubstrateComponentResult.UpdateFailed    => archiveFailed.asLeft[SubstrateComponent]
     List(listComponents, addComponent, editComponent, archiveComponent)
 
   private def mixEndpoints(using catalog: SubstrateCatalog) =
     val listMixes = getMixesEndpoint.handle: _ =>
       catalog.getSubstrateMixes match
-        case GetSubstrateMixesResult.Read(mixes)   => mixes.asRight
-        case _: GetSubstrateMixesResult.ReadFailed => (StatusCode.InternalServerError, mixesReadFailed).asLeft
+        case GetSubstrateMixesResult.Read(mixes)   => mixes.asRight[(StatusCode, ApiError)]
+        case _: GetSubstrateMixesResult.ReadFailed =>
+          (StatusCode.InternalServerError, mixesReadFailed).asLeft[Vector[SubstrateMix]]
     val addMix = addMixEndpoint.handle: data =>
       catalog.addSubstrateMix(data.name, data.maybeNotes, data.substrate) match
-        case AddSubstrateMixResult.Added(mix)         => mix.asRight
-        case AddSubstrateMixResult.DuplicateSubstrate => duplicateSubstrate.asLeft
-        case _: AddSubstrateMixResult.AddFailed       => mixWriteFailed.asLeft
+        case AddSubstrateMixResult.Added(mix)         => mix.asRight[ApiError]
+        case AddSubstrateMixResult.DuplicateSubstrate => duplicateSubstrate.asLeft[SubstrateMix]
+        case _: AddSubstrateMixResult.AddFailed       => mixWriteFailed.asLeft[SubstrateMix]
     val deleteMix = deleteMixEndpoint.handle: encodedId =>
-      Try(UUID.fromString(encodedId)).toOption.fold(invalidMixId.asLeft): id =>
+      Try(UUID.fromString(encodedId)).toOption.fold(invalidMixId.asLeft[Unit]): id =>
         catalog.deleteSubstrateMix(id) match
-          case DeleteSubstrateMixResult.Deleted         => ().asRight
-          case _: DeleteSubstrateMixResult.DeleteFailed => mixDeleteFailed.asLeft
+          case DeleteSubstrateMixResult.Deleted         => ().asRight[ApiError]
+          case _: DeleteSubstrateMixResult.DeleteFailed => mixDeleteFailed.asLeft[Unit]
     List(listMixes, addMix, deleteMix)
 
   private case class SubstrateMixData(name: SubstrateMixName, maybeNotes: Option[SubstrateMixNotes], substrate: Substrate)

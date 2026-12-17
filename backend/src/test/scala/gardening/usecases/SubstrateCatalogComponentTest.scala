@@ -204,6 +204,7 @@ class SubstrateCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val addedMixes        = AtomicReference(Vector.empty[SubstrateMix])
     val deletedMixes      = AtomicReference(Vector.empty[UUID])
 
+  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildSubstrateCatalog(
       refs: Refs = Refs(),
       readResult: GetSubstrateComponentsResult = GetSubstrateComponentsResult.Read(Vector.empty),

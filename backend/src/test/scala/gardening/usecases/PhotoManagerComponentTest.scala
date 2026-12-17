@@ -340,6 +340,7 @@ class PhotoManagerComponentTest extends munit.FunSuite with TestImplicits:
     val markedDoneKeys: AtomicReference[Vector[String]]            = AtomicReference(Vector.empty)
     val discardedKeys: AtomicReference[Vector[String]]             = AtomicReference(Vector.empty)
 
+  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPhotoManager(
       refs: Refs = Refs(),
       addPhotoResult: InsertPhotoResult = InsertPhotoResult.Added(photo),

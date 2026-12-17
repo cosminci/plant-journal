@@ -26,28 +26,31 @@ object SqlitePlantStore:
 
   final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionReader:
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def add(plant: Plant): AddPlantResult =
       try
         val details = plant.details
         transact(transactor):
           sql"""insert into plant (id, species, nickname, location, substrate, status, registered_at)
                 values (${plant.id.value}, ${details.species.value}, ${details.maybeNickname.map(_.value)},
-                        ${details.location.value}, ${details.substrate.asJson.noSpaces}, ${details.status.toString},
+                        ${details.location.value}, ${details.substrate.asJson.noSpaces}, ${details.status.productPrefix},
                         ${sqliteInstant.format(plant.registeredAt)})""".update.run()
         AddPlantResult.Added
       catch case error: SqlException => AddPlantResult.AddFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def list(status: PlantStatus): ListPlantsResult =
       try
         val rows = connect(transactor):
           val query =
-            sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.toString} order by rowid"
+            sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.productPrefix} order by rowid"
           query.query[PlantRow].run()
         ListPlantsResult.Listed(decodeOrThrowCorruption(rows.traverse(toPlant)))
       catch
         case error: SqlException       => ListPlantsResult.ReadFailed(error)
         case error: DatabaseCorruption => ListPlantsResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def countArchived: CountArchivedPlantsResult =
       try
         connect(transactor)(sql"select count(*) from plant where status = 'Archived'".query[Long].run().headOption) match
@@ -73,6 +76,7 @@ object SqlitePlantStore:
         case error: SqlException       => ReadPlantResult.ReadFailed(error)
         case error: DatabaseCorruption => ReadPlantResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def update(plant: Plant): UpdatePlantResult =
       try
         transact(transactor):
@@ -81,6 +85,7 @@ object SqlitePlantStore:
           else UpdatePlantResult.PlantMissing
       catch case error: SqlException => UpdatePlantResult.UpdateFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def selectPlant(id: String) =
       sql"select id, species, nickname, location, substrate, status, registered_at from plant where id = $id"
 
@@ -90,12 +95,13 @@ object SqlitePlantStore:
         substrate    <- decode[Substrate](row.substrate).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))
         // The schema check constrains every stored status to a PlantStatus name.
         // $COVERAGE-OFF$
-        status <- PlantStatus.values.find(_.toString === row.status).toRight(RuntimeException(s"invalid state: ${row.status}"))
+        status <- PlantStatus.values.find(_.productPrefix === row.status).toRight(RuntimeException(s"invalid state: ${row.status}"))
       // $COVERAGE-ON$
       yield
         val details = PlantDetails(Species(row.species), row.maybeNickname.map(Nickname.apply), Location(row.location), substrate, status)
         Plant(PlantId(row.id), details, registeredAt)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def listActivePlants(): ListAttentionPlantsResult =
       try
         val rows = connect(transactor):
@@ -104,6 +110,7 @@ object SqlitePlantStore:
           .fold(ListAttentionPlantsResult.ReadFailed.apply, ListAttentionPlantsResult.Read.apply)
       catch case error: SqlException => ListAttentionPlantsResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def readWaterings(plant: PlantId, window: WateringWindow, limit: WateringSampleSize): ReadWateringsResult =
       try
         val maybeFrom  = window.maybeFromInclusive.map(sqliteInstant.format)
@@ -119,6 +126,7 @@ object SqlitePlantStore:
     private def parseTimestamp(value: String) =
       Try(Instant.parse(value)).toEither.left.map(error => RuntimeException(s"invalid stored timestamp: $value", error))
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def updatePlantRow(plant: Plant) =
       val details = plant.details
       sql"""update plant
@@ -126,8 +134,8 @@ object SqlitePlantStore:
                 nickname = ${details.maybeNickname.map(_.value)},
                 location = ${details.location.value},
                 substrate = ${details.substrate.asJson.noSpaces},
-                status = ${details.status.toString}
-            where id = ${plant.id.value} and (status = ${details.status.toString} or (status = 'Active' and ${details.status.toString} = 'Archived'))"""
+                status = ${details.status.productPrefix}
+            where id = ${plant.id.value} and (status = ${details.status.productPrefix} or (status = 'Active' and ${details.status.productPrefix} = 'Archived'))"""
 
   private case class PlantRow(
       id: String,

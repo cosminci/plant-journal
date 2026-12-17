@@ -2,7 +2,7 @@ package gardening.adapters.http
 
 import cats.syntax.either.*
 import ox.supervised
-import sttp.client3.{HttpClientSyncBackend, UriContext, basicRequest}
+import sttp.client3.*
 import sttp.model.StatusCode
 import sttp.tapir.server.netty.sync.NettySyncServer
 
@@ -21,7 +21,7 @@ class StaticSiteSeamIntegrationTest extends munit.FunSuite:
           .addEndpoint(StaticSite.endpoint(directory.toString)).start()
         try
           val backend = HttpClientSyncBackend()
-          try basicRequest.get(uri"http://127.0.0.1:${binding.port}/index.html").send(backend)
+          try sendIndexRequest(binding.port, backend)
           finally backend.close()
         finally binding.stop()
 
@@ -30,3 +30,9 @@ class StaticSiteSeamIntegrationTest extends munit.FunSuite:
     finally
       val _ = Files.deleteIfExists(index)
       Files.delete(directory)
+
+  private type TestBackend = SttpBackend[Identity, Any]
+
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
+  private def sendIndexRequest(port: Int, backend: TestBackend) =
+    basicRequest.get(uri"http://127.0.0.1:$port/index.html").send(backend)

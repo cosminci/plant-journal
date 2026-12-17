@@ -19,6 +19,7 @@ object SqlitePhotoStore:
 
   final private class LiveSqlitePhotoStore(transactor: Transactor) extends PhotoStore:
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def add(photo: PlantPhoto): InsertPhotoResult =
       try
         transact(transactor):
@@ -32,6 +33,7 @@ object SqlitePhotoStore:
               InsertPhotoResult.PlantMissing
             case _ => InsertPhotoResult.AddFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def remove(photo: PhotoId): DeletePhotoResult =
       try
         transact(transactor):
@@ -43,6 +45,7 @@ object SqlitePhotoStore:
         case error: SqlException       => DeletePhotoResult.RemoveFailed(error)
         case error: DatabaseCorruption => DeletePhotoResult.RemoveFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def list(plant: PlantId, window: PhotoWindow): ListPhotosResult =
       try
         val readSize    = window.size + 1
@@ -53,7 +56,7 @@ object SqlitePhotoStore:
                 order by captured_at desc, id desc
                 limit $readSize offset $offset""".query[PlantPhotoRow].run()
         val photos = decodeOrThrowCorruption(rows.traverse(toPhoto))
-        ListPhotosResult.Read(PhotoPage(photos.take(window.size), photos.size > window.size))
+        ListPhotosResult.Read(PhotoPage(photos.take(window.size), photos.sizeIs > window.size))
       catch
         case error: SqlException       => ListPhotosResult.ReadFailed(error)
         case error: DatabaseCorruption => ListPhotosResult.ReadFailed(error)

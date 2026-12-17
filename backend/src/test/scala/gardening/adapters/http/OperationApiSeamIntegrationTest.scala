@@ -37,7 +37,7 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val getOpResult        = GetOperationsResult.Read(OperationPage(Vector(careOperation, repotOperation), hasNextPage = true))
     val history            = Map((plantId -> OperationWindow(offset = 3, size = 10)) -> getOpResult)
     val server             = buildOperationApi(history = history)
-    val operationsResponse = sendGetOperationsRequest(server)
+    val operationsResponse = sendGetOperationsRequest(server, offset = 3, pageSize = 10)
     val expectedJson       =
       s"""{"operations":[{"id":"care","plantId":"p1","date":"$date","details":{"kind":"care","actions":["pruned","watered"],"pesticides":["${otherPesticide.value}","${pesticideId.value}"],"moisture":"wet","notes":"dry"}},{"id":"repot","plantId":"p1","date":"${date.plusSeconds(
           1
@@ -204,10 +204,9 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val missingPlantId = s"""{"date":"$date","details":$careRequest}"""
     val emptyPlantId   = s"""{"plantId":"","date":"$date","details":$careRequest}"""
     val invalidDates   = List(missingDate, partialDate)
-    val invalidBodies  =
-      invalidDates ++ invalidDetails.map(details => s"""{"plantId":"${plantId.value}","date":"$date","details":$details}""") :+
-        missingPlantId :+
-        emptyPlantId
+    val invalidBodies  = invalidDates ++
+      invalidDetails.map(details => s"""{"plantId":"${plantId.value}","date":"$date","details":$details}""") ++
+      List(missingPlantId, emptyPlantId)
     val refs   = Refs()
     val server = buildOperationApi(refs)
 
@@ -223,7 +222,7 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val history = Map((plantId -> OperationWindow(offset = 3, size = 10)) -> GetOperationsResult.ReadFailed(RuntimeException("offline")))
     val server  = buildOperationApi(history = history)
 
-    val operationsResponse = sendGetOperationsRequest(server)
+    val operationsResponse = sendGetOperationsRequest(server, offset = 3, pageSize = 10)
 
     val expected = StatusCode.InternalServerError -> parseJson("""{"message":"journal could not be read"}""")
     assertEquals(operationsResponse.code -> decodeJsonBody(operationsResponse), expected)
@@ -315,18 +314,23 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
 
   private type TestServer = SttpBackend[Identity, Any]
 
-  private def sendGetOperationsRequest(server: TestServer, offset: Int = 3, pageSize: Int = 10) =
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
+  private def sendGetOperationsRequest(server: TestServer, offset: Int, pageSize: Int) =
     basicRequest.get(uri"http://test/operations?plantId=${plantId.value}&offset=$offset&pageSize=$pageSize").send(server)
 
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendGetRequest(path: String, server: TestServer) =
     basicRequest.get(Uri.unsafeParse(s"http://test$path")).send(server)
 
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendPostRequest(path: String, body: String, server: TestServer) =
     basicRequest.post(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendPutRequest(path: String, body: String, server: TestServer) =
     basicRequest.put(Uri.unsafeParse(s"http://test$path")).body(body).contentType("application/json").send(server)
 
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private def sendDeleteRequest(path: String, server: TestServer) =
     basicRequest.delete(Uri.unsafeParse(s"http://test$path")).send(server)
 
@@ -341,6 +345,7 @@ class OperationApiSeamIntegrationTest extends munit.FunSuite:
     val editedOperations  = AtomicReference(Vector.empty[EditOperationCall])
     val deletedOperations = AtomicReference(Vector.empty[OperationId])
 
+  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildOperationApi(
       refs: Refs = Refs(),
       history: Map[(PlantId, OperationWindow), GetOperationsResult] = Map.empty,

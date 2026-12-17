@@ -11,7 +11,7 @@ import gardening.ports.SubstrateStore.*
 import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
 import gardening.usecases.PlantManager.*
 import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult, FindUnavailableComponentsResult}
-import io.github.iltotore.iron.{autoRefine, *}
+import io.github.iltotore.iron.*
 
 import java.time.{Instant, LocalDate}
 import java.util.UUID
@@ -98,7 +98,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
   private val countFailure = RuntimeException("count unavailable")
   List(CountArchivedPlantsResult.Counted(4L), CountArchivedPlantsResult.ReadFailed(countFailure)).foreach: expected =>
     test(s"should return $expected from the archived count independently of plant lists"):
-      val manager = buildPlantManager(countArchivedResult = expected)
+      val manager = buildPlantManager(maybeCountArchivedResult = expected.some)
 
       val countArchivedResult = manager.countArchived
 
@@ -267,7 +267,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
   final private case class InvalidTransition(edit: DormancyEdit, periods: Vector[DormancyPeriod], condition: String)
   List(
     InvalidTransition(DormancyEdit.Start, periods = Vector(openPeriod), condition = "a period is already open"),
-    InvalidTransition(DormancyEdit.End, periods = Vector.empty, condition = "no period is open")
+    InvalidTransition(DormancyEdit.End, periods = Vector.empty[DormancyPeriod], condition = "no period is open")
   ).foreach: scenario =>
     test(s"should reject ${scenario.edit} when ${scenario.condition}"):
       val refs    = Refs()
@@ -371,11 +371,12 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val periodUpdates      = AtomicReference(Vector.empty[(PlantId, NonEmptyList[DormancyPeriod])])
     val attentionRefreshes = AtomicReference(Vector.empty[Unit])
 
+  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPlantManager(
       refs: Refs = Refs(),
       addResult: AddPlantResult = AddPlantResult.Added,
       plantListResults: Map[PlantStatus, ListPlantsResult] = Map.empty,
-      countArchivedResult: => CountArchivedPlantsResult = fail("unexpected archived count"),
+      maybeCountArchivedResult: Option[CountArchivedPlantsResult] = None,
       plantReadResult: ReadPlantResult = ReadPlantResult.Found(plant),
       updateResult: UpdatePlantResult = UpdatePlantResult.Updated,
       componentCheck: FindUnavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set.empty),
@@ -390,7 +391,7 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
         refs.createdPlants.updateAndGet(_ :+ plant).pipe(_ => addResult)
       def list(status: PlantStatus): ListPlantsResult =
         plantListResults.getOrElse(status, fail(s"unexpected plant list: $status"))
-      def countArchived: CountArchivedPlantsResult = countArchivedResult
+      def countArchived: CountArchivedPlantsResult = maybeCountArchivedResult.getOrElse(fail("unexpected archived count"))
       def read(plant: PlantId): ReadPlantResult    = plantReadResult
       def update(plant: Plant): UpdatePlantResult  =
         refs.updatedPlants.updateAndGet(_ :+ plant).pipe(_ => updateResult)

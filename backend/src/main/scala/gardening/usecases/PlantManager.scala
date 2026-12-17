@@ -86,7 +86,7 @@ object PlantManager:
     override def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
       findUnavailableComponents(substrate) match
         case FindUnavailableComponentsResult.ReadFailed(reason) =>
-          CreatePlantResult.CatalogReadFailed(reason).tap(_ => log.error("create plant", reason))
+          CreatePlantResult.CatalogReadFailed(reason).tap(_ => log.errorWithCause("create plant", reason))
         case FindUnavailableComponentsResult.Checked(unavailable) =>
           if unavailable.nonEmpty then CreatePlantResult.UnknownComponent
           else persistNewPlant(PlantDetails(species, maybeNickname, location, substrate, PlantStatus.Active))
@@ -101,18 +101,18 @@ object PlantManager:
           log.info(s"plant created ${plant.id.value}")
           details.substrate.parts.foreach(part => metrics.incrementSubstrateComponent(part.componentId))
           CreatePlantResult.Created(plant)
-        case AddPlantResult.AddFailed(reason) => CreatePlantResult.CreateFailed(reason).tap(_ => log.error("create plant", reason))
+        case AddPlantResult.AddFailed(reason) => CreatePlantResult.CreateFailed(reason).tap(_ => log.errorWithCause("create plant", reason))
 
     override def list(status: PlantStatus): ListPlantsResult =
       store.list(status).tap:
-        case ListPlantsResult.ReadFailed(reason)   => log.error("get plants", reason)
+        case ListPlantsResult.ReadFailed(reason)   => log.errorWithCause("get plants", reason)
         case ListPlantsResult.Listed(listedPlants) =>
           metrics.setPlantsCount(status, listedPlants.size.toLong)
           metrics.setPlantsDisplayNames(status, listedPlants.map(pairPlantIdWithDisplayName))
 
     override def countArchived: CountArchivedPlantsResult =
       store.countArchived.tap:
-        case CountArchivedPlantsResult.ReadFailed(reason) => log.error("get archived count", reason)
+        case CountArchivedPlantsResult.ReadFailed(reason) => log.errorWithCause("get archived count", reason)
         case CountArchivedPlantsResult.Counted(count)     => metrics.setPlantsCount(PlantStatus.Archived, count)
 
     override def readDormancyHistory(plant: PlantId): ReadDormancyHistoryResult =
@@ -125,7 +125,7 @@ object PlantManager:
             case ListDormancyPeriodsResult.ReadFailed(reason) => reportDormancyReadFailure(reason)
 
     private def reportDormancyReadFailure(reason: Throwable): ReadDormancyHistoryResult =
-      log.error("read dormancy", reason)
+      log.errorWithCause("read dormancy", reason)
       ReadDormancyHistoryResult.ReadFailed(reason)
 
     override def editDormancy(plant: PlantId, edit: DormancyEdit): EditDormancyResult =
@@ -145,7 +145,7 @@ object PlantManager:
         case _ => ()
 
     private def reportDormancyEditFailure(reason: Throwable) =
-      log.error("edit dormancy", reason)
+      log.errorWithCause("edit dormancy", reason)
       EditDormancyResult.EditFailed(reason)
 
     private def changeDormancy(plant: Plant, periods: Vector[DormancyPeriod], edit: DormancyEdit) =
@@ -214,7 +214,7 @@ object PlantManager:
         case ArchivePlantResult.Archived =>
           log.info(s"plant archived ${plant.value}")
           refreshAttention()
-        case ArchivePlantResult.ArchiveFailed(reason) => log.error("archive plant", reason)
+        case ArchivePlantResult.ArchiveFailed(reason) => log.errorWithCause("archive plant", reason)
         case _                                        => ()
 
     override def edit(plant: PlantId, species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate)
@@ -231,21 +231,25 @@ object PlantManager:
 
     private def reviseActivePlantDetails(plant: PlantId, revise: PlantDetails => PlantDetails): Either[EditPlantResult, Plant] =
       store.read(plant) match
-        case ReadPlantResult.RecordMissing      => EditPlantResult.PlantMissing.asLeft
-        case ReadPlantResult.ReadFailed(reason) => EditPlantResult.EditFailed(reason).asLeft.tap(_ => log.error("edit plant", reason))
-        case ReadPlantResult.Found(storedPlant) if storedPlant.details.status === PlantStatus.Archived => EditPlantResult.PlantArchived.asLeft
-        case ReadPlantResult.Found(storedPlant) => storedPlant.focus(_.details).modify(revise).asRight
+        case ReadPlantResult.RecordMissing      => EditPlantResult.PlantMissing.asLeft[Plant]
+        case ReadPlantResult.ReadFailed(reason) =>
+          EditPlantResult.EditFailed(reason).asLeft[Plant].tap(_ => log.errorWithCause("edit plant", reason))
+        case ReadPlantResult.Found(storedPlant) if storedPlant.details.status === PlantStatus.Archived =>
+          EditPlantResult.PlantArchived.asLeft[Plant]
+        case ReadPlantResult.Found(storedPlant) => storedPlant.focus(_.details).modify(revise).asRight[EditPlantResult]
 
     private def rejectUnavailableComponents(substrate: Substrate) =
-      findUnavailableComponents(substrate) match
+      val unavailableComponentsResult = findUnavailableComponents(substrate) match
         case FindUnavailableComponentsResult.ReadFailed(reason) =>
-          EditPlantResult.CatalogReadFailed(reason).asLeft.tap(_ => log.error("edit plant", reason))
+          EditPlantResult.CatalogReadFailed(reason).asLeft[Unit].tap(_ => log.errorWithCause("edit plant", reason))
         case FindUnavailableComponentsResult.Checked(unavailable) =>
-          Either.cond(unavailable.isEmpty, right = (), EditPlantResult.UnknownComponent)
+          if unavailable.isEmpty then ().asRight[EditPlantResult] else EditPlantResult.UnknownComponent.asLeft[Unit]
+      unavailableComponentsResult
 
     private def persistPlantEdit(plant: Plant): Either[EditPlantResult, Plant] =
       store.update(plant) match
-        case UpdatePlantResult.Updated              => plant.asRight
-        case UpdatePlantResult.PlantMissing         => EditPlantResult.PlantMissing.asLeft
-        case UpdatePlantResult.TransitionRejected   => EditPlantResult.PlantArchived.asLeft
-        case UpdatePlantResult.UpdateFailed(reason) => EditPlantResult.EditFailed(reason).asLeft.tap(_ => log.error("edit plant", reason))
+        case UpdatePlantResult.Updated              => plant.asRight[EditPlantResult]
+        case UpdatePlantResult.PlantMissing         => EditPlantResult.PlantMissing.asLeft[Plant]
+        case UpdatePlantResult.TransitionRejected   => EditPlantResult.PlantArchived.asLeft[Plant]
+        case UpdatePlantResult.UpdateFailed(reason) =>
+          EditPlantResult.EditFailed(reason).asLeft[Plant].tap(_ => log.errorWithCause("edit plant", reason))

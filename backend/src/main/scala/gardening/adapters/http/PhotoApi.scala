@@ -48,11 +48,12 @@ object PhotoApi:
   val decodeFailureHandler: DefaultDecodeFailureHandler[Identity] =
     val default                                                                 = DefaultDecodeFailureHandler[Identity]
     val response: (StatusCode, List[Header], String) => ValuedEndpointOutput[?] = (code, responseHeaders, message) =>
-      if code.equals(StatusCode.PayloadTooLarge) then
+      if code.code === StatusCode.PayloadTooLarge.code then
         ValuedEndpointOutput(statusCode.and(headers).and(jsonBody[ApiError]), (code, responseHeaders, photoTooLarge))
       else default.response(code, responseHeaders, message)
     default.copy(response = response)
 
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val photoConflict = oneOfVariantValueMatcher(StatusCode.Conflict, jsonBody[ApiError]):
     case `uploadInProgress` | `uploadKeyConflict` => true
 
@@ -84,6 +85,7 @@ object PhotoApi:
   final private case class PhotoItem(id: String, capturedAt: Instant) derives Codec.AsObject
   final private case class PhotoPageResponse(photos: Vector[PhotoItem], hasNextPage: Boolean) derives Codec.AsObject
 
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val addPhotoEndpoint =
     endpoint.post.in("plants" / path[String]("plantId") / "photos").in(multipartBody[PhotoUploadPart])
       .errorOut(addPhotoErrors).out(statusCode(StatusCode.Created)).out(jsonBody[AddedPhoto])
@@ -96,6 +98,7 @@ object PhotoApi:
       .errorOut(getPhotosErrors).out(jsonBody[PhotoPageResponse])
       .summary("List a bounded page of plant photos")
 
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val removePhotoEndpoint =
     endpoint.delete.in("photos" / path[UUID]("photoId"))
       .errorOut(removePhotoErrors).out(statusCode(StatusCode.NoContent))
@@ -123,22 +126,22 @@ object PhotoApi:
     getPhotosEndpoint.handle: (plantId, offset, pageSize) =>
       photos.list(PlantId(plantId), PhotoWindow(offset, pageSize)) match
         case ListPhotosResult.Read(page) =>
-          PhotoPageResponse(page.photos.map(p => PhotoItem(p.id.value.toString, p.capturedAt)), page.hasNextPage).asRight
-        case _: ListPhotosResult.ReadFailed => ApiError("photos could not be read").asLeft,
+          PhotoPageResponse(page.photos.map(p => PhotoItem(p.id.value.toString, p.capturedAt)), page.hasNextPage).asRight[ApiError]
+        case _: ListPhotosResult.ReadFailed => ApiError("photos could not be read").asLeft[PhotoPageResponse],
     removePhotoEndpoint.handle: photoId =>
       photos.remove(PhotoId(photoId)) match
-        case _: RemovePhotoResult.Removed      => ().asRight
-        case RemovePhotoResult.PhotoMissing    => photoMissing.asLeft
-        case _: RemovePhotoResult.RemoveFailed => ApiError("photo could not be removed").asLeft,
+        case _: RemovePhotoResult.Removed      => ().asRight[ApiError]
+        case RemovePhotoResult.PhotoMissing    => photoMissing.asLeft[Unit]
+        case _: RemovePhotoResult.RemoveFailed => ApiError("photo could not be removed").asLeft[Unit],
     photoContentEndpoint.handle: (photoId, variant) =>
       photos.readContent(PhotoId(photoId), variant) match
         case PhotoReadResult.Read(content) =>
           val contentType = content.mediaType match
             case PhotoMediaType.Jpeg => "image/jpeg"
             case PhotoMediaType.Png  => "image/png"
-          (content.bytes.toArray, contentType).asRight
-        case PhotoReadResult.ContentMissing => contentMissing.asLeft
-        case _: PhotoReadResult.ReadFailed  => ApiError("photo content could not be read").asLeft
+          (content.bytes.toArray, contentType).asRight[ApiError]
+        case PhotoReadResult.ContentMissing => contentMissing.asLeft[(Array[Byte], String)]
+        case _: PhotoReadResult.ReadFailed  => ApiError("photo content could not be read").asLeft[(Array[Byte], String)]
   )
 
   private[http] def readUpload(file: File): Either[ApiError, Array[Byte]] =
@@ -146,18 +149,18 @@ object PhotoApi:
 
   private def sniffPhotoMediaType(bytes: Array[Byte]) =
     def prefixMatches(signature: Int*) =
-      bytes.length >= signature.size && bytes.take(signature.size).map(_ & 0xff).toSeq === signature.toSeq
+      bytes.length >= signature.size && bytes.take(signature.size).map(_ & 0xff).toSeq === signature
     if prefixMatches(0xff, 0xd8) then PhotoMediaType.Jpeg.some
     else if prefixMatches(0x89, 0x50, 0x4e, 0x47) then PhotoMediaType.Png.some
     else None
 
   extension (result: AddPhotoResult)
     private def toEither = result match
-      case AddPhotoResult.Added(photo)     => photo.asRight
-      case AddPhotoResult.PlantMissing     => plantMissing.asLeft
-      case AddPhotoResult.UploadInProgress => uploadInProgress.asLeft
-      case AddPhotoResult.KeyConflict      => uploadKeyConflict.asLeft
-      case _: AddPhotoResult.AddFailed     => addFailed.asLeft
+      case AddPhotoResult.Added(photo)     => photo.asRight[ApiError]
+      case AddPhotoResult.PlantMissing     => plantMissing.asLeft[PlantPhoto]
+      case AddPhotoResult.UploadInProgress => uploadInProgress.asLeft[PlantPhoto]
+      case AddPhotoResult.KeyConflict      => uploadKeyConflict.asLeft[PlantPhoto]
+      case _: AddPhotoResult.AddFailed     => addFailed.asLeft[PlantPhoto]
 
   // value => value is identity (nothing to verify); the forward function only re-derives a Schema
   // `.default` value for docs, which none of these schemas set, so it's unreachable either way.

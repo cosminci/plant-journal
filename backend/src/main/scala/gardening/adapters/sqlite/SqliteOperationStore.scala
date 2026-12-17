@@ -29,9 +29,10 @@ object SqliteOperationStore:
       try
         val rows       = connect(transactor)(selectOperationsForPlant(plant.value, window).query[OperationRow].run())
         val operations = decodeOrThrowCorruption(rows.traverse(toOperation))
-        GetOperationsResult.Read(OperationPage(operations.take(window.size), operations.size > window.size))
+        GetOperationsResult.Read(OperationPage(operations.take(window.size), operations.sizeIs > window.size))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetOperationsResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def getOperationDateRange(plant: PlantId): GetOperationDateRangeResult =
       try
         val rows = connect(transactor):
@@ -48,6 +49,7 @@ object SqliteOperationStore:
 
       catch case error: SqlException => GetOperationDateRangeResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def selectOperationsForPlant(plantId: String, window: OperationWindow) =
       sql"""select id, plant_id, date, kind, payload
             from operation
@@ -62,6 +64,7 @@ object SqliteOperationStore:
           case None      => GetLatestRepotResult.NotRecorded
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetLatestRepotResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def selectLatestRepot(plantId: String) =
       sql"""select id, plant_id, date, kind, payload
             from operation
@@ -76,6 +79,7 @@ object SqliteOperationStore:
           case Some(row) => GetOperationResult.Read(decodeOrThrowCorruption(toOperation(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetOperationResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def selectOperation(id: String) =
       sql"select id, plant_id, date, kind, payload from operation where id = $id"
 
@@ -97,6 +101,7 @@ object SqliteOperationStore:
         Logged(operation.id)
       catch case e: SqlException => LoggingFailed(e)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def insertOperationRow(operation: Operation) =
       val (operationKind, payload) = encodeOperationDetails(operation.details)
       val storedDate               = sqliteInstant.format(operation.date)
@@ -104,6 +109,7 @@ object SqliteOperationStore:
       sql"""insert into operation (id, plant_id, date, kind, payload, is_watering)
             values (${operation.id.value}, ${operation.plantId.value}, $storedDate, $operationKind, $payload, $watering)"""
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def updatePlantSubstrate(plantId: String, substrate: Substrate) =
       sql"update plant set substrate = ${substrate.asJson.noSpaces} where id = $plantId"
 
@@ -120,12 +126,14 @@ object SqliteOperationStore:
               Edited(decodeOrThrowCorruption(toOperation(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => EditFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def removeOperation(operation: OperationId): RemoveOperationResult =
       try
         val removedRowCount = transact(transactor)(sql"delete from operation where id = ${operation.value}".update.run())
         if removedRowCount === 0 then RemoveOperationResult.OperationMissing else RemoveOperationResult.Removed
       catch case error: SqlException => RemoveOperationResult.RemoveFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def updateOperationRow(operationId: String, details: OperationDetails) =
       val (operationKind, payload) = encodeOperationDetails(details)
       val watering                 = isWatering(details)
@@ -147,7 +155,7 @@ object SqliteOperationStore:
         case "Repot" => decode[OperationDetails.Repot](payload).leftMap(buildInvalidOperationPayloadError)
         // The schema check rejects operation kinds other than Care and Repot.
         // $COVERAGE-OFF$
-        case _ => buildInvalidOperationPayloadError(DecodingFailure("unknown operation kind", ops = Nil)).asLeft
+        case _ => buildInvalidOperationPayloadError(DecodingFailure("unknown operation kind", ops = Nil)).asLeft[OperationDetails]
         // $COVERAGE-ON$
 
     private def buildInvalidOperationPayloadError(reason: io.circe.Error) =
@@ -164,13 +172,13 @@ object SqliteOperationStore:
     )
 
     private given Codec[ActionType] = Codec.from(
-      Decoder.decodeString.emap(value => ActionType.values.find(_.toString === value).toRight(s"invalid action: $value")),
-      Encoder.encodeString.contramap(_.toString)
+      Decoder.decodeString.emap(value => ActionType.values.find(_.productPrefix === value).toRight(s"invalid action: $value")),
+      Encoder.encodeString.contramap(_.productPrefix)
     )
 
     private given Codec[MoistureLevel] = Codec.from(
-      Decoder.decodeString.emap(value => MoistureLevel.values.find(_.toString === value).toRight(s"invalid moisture: $value")),
-      Encoder.encodeString.contramap(_.toString)
+      Decoder.decodeString.emap(value => MoistureLevel.values.find(_.productPrefix === value).toRight(s"invalid moisture: $value")),
+      Encoder.encodeString.contramap(_.productPrefix)
     )
 
     private given Decoder[OperationDetails.Care] =
@@ -180,7 +188,7 @@ object SqliteOperationStore:
 
     private given Encoder[OperationDetails.Care] =
       Encoder.forProduct4("actions", "pesticides", "moisture", "note"): care =>
-        (care.actions.toList.sortBy(_.toString), care.pesticides.toList.sortBy(_.value.toString), care.moisture, care.maybeNote)
+        (care.actions.toList.sortBy(_.productPrefix), care.pesticides.toList.sortBy(_.value.toString), care.moisture, care.maybeNote)
 
     private given Decoder[OperationDetails.Repot] =
       Decoder.forProduct2("substrate", "note")(OperationDetails.Repot.apply)

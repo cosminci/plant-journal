@@ -61,18 +61,9 @@ lazy val root = (project in file("."))
     semanticdbEnabled      := true,
     semanticdbVersion      := scalafixSemanticdb.revision,
     semanticdbIncludeInJar := true,
-    wartremoverErrors ++= Seq(
-      Wart.Null,
-      Wart.Return,
-      Wart.Var,
-      Wart.AsInstanceOf,
-      Wart.IsInstanceOf,
-      Wart.OptionPartial,
-      Wart.TryPartial,
-      Wart.EitherProjectionPartial,
-      Wart.IterableOps,
-      Wart.SeqApply
-    ),
+    // The direct-style profile injects capabilities through `using`; WartRemover misclassifies these capability types.
+    wartremoverErrors ++= Warts.allBut(Wart.ImplicitParameter),
+    Test / wartremoverErrors := Warts.allBut(Wart.ImplicitParameter),
     coverageFailOnMinimum      := true,
     coverageExcludedPackages   := "gardening\\.adapters\\.prometheus\\..*",
     coverageMinimumStmtTotal   := 100,

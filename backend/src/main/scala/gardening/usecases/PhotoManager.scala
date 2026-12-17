@@ -74,49 +74,49 @@ object PhotoManager:
     private def rejectExistingIntent(plant: PlantId, key: String) =
       journal.findByKey(key) match
         case PhotoJournalFindResult.FindFailed(reason) =>
-          AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
+          AddPhotoResult.AddFailed(reason).tap(_ => log.errorWithCause("add photo", reason)).asLeft[Unit]
         case PhotoJournalFindResult.Found(intent: PhotoWriteIntent.Add) if intent.plantId.value === plant.value =>
           intent.status match
             case PhotoWriteIntentStatus.Done =>
               val added = PlantPhoto(intent.photoId, intent.plantId, intent.capturedAt)
-              AddPhotoResult.Added(added).tap(_ => log.info(s"photo add retried idempotencyKey=$key")).asLeft
+              AddPhotoResult.Added(added).tap(_ => log.info(s"photo add retried idempotencyKey=$key")).asLeft[Unit]
             case PhotoWriteIntentStatus.Pending =>
-              AddPhotoResult.UploadInProgress.asLeft
-        case _: PhotoJournalFindResult.Found => AddPhotoResult.KeyConflict.asLeft
-        case PhotoJournalFindResult.NotFound => ().asRight
+              AddPhotoResult.UploadInProgress.asLeft[Unit]
+        case _: PhotoJournalFindResult.Found => AddPhotoResult.KeyConflict.asLeft[Unit]
+        case PhotoJournalFindResult.NotFound => ().asRight[AddPhotoResult]
 
     private def deriveThumbnail(content: PhotoContent) =
       thumbnails.derive(content) match
         case ThumbnailDerivationResult.DerivationFailed(reason) =>
-          AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
-        case ThumbnailDerivationResult.Derived(derivedThumbnail) => derivedThumbnail.asRight
+          AddPhotoResult.AddFailed(reason).tap(_ => log.errorWithCause("add photo", reason)).asLeft[PhotoContent]
+        case ThumbnailDerivationResult.Derived(derivedThumbnail) => derivedThumbnail.asRight[AddPhotoResult]
 
     private def recordIntent(key: String, photo: PlantPhoto) =
       journal.recordAdd(key, photo.plantId, photo.capturedAt, photo.id) match
         case PhotoWriteJournal.RecordAddResult.RecordFailed(reason) =>
-          AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
-        case PhotoWriteJournal.RecordAddResult.KeyExists => AddPhotoResult.KeyConflict.asLeft
-        case PhotoWriteJournal.RecordAddResult.Recorded  => ().asRight
+          AddPhotoResult.AddFailed(reason).tap(_ => log.errorWithCause("add photo", reason)).asLeft[Unit]
+        case PhotoWriteJournal.RecordAddResult.KeyExists => AddPhotoResult.KeyConflict.asLeft[Unit]
+        case PhotoWriteJournal.RecordAddResult.Recorded  => ().asRight[AddPhotoResult]
 
     private def writeContent(photo: PlantPhoto, content: PhotoContent, derived: PhotoContent, key: String) =
       photoFiles.store(photo.id, content, derived) match
         case PhotoWriteResult.WriteFailed(reason) =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
-          AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason)).asLeft
-        case PhotoWriteResult.Written => ().asRight
+          AddPhotoResult.AddFailed(reason).tap(_ => log.errorWithCause("add photo", reason)).asLeft[Unit]
+        case PhotoWriteResult.Written => ().asRight[AddPhotoResult]
 
     private def persistMetadata(photo: PlantPhoto, key: String) =
       photos.add(photo) match
         case InsertPhotoResult.Added(added) =>
           logJournalFailure("mark photo write intent done")(journal.markDone(key))
           log.info(s"photo added ${added.id.value}")
-          AddPhotoResult.Added(added).asRight
+          AddPhotoResult.Added(added).asRight[AddPhotoResult]
         case InsertPhotoResult.PlantMissing =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
-          compensateContentDeleteAfterMissingPlant(photo.id).asLeft
+          compensateContentDeleteAfterMissingPlant(photo.id).asLeft[AddPhotoResult]
         case InsertPhotoResult.AddFailed(reason) =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
-          compensateContentDeleteAfterAddFailed(photo.id, reason).asLeft
+          compensateContentDeleteAfterAddFailed(photo.id, reason).asLeft[AddPhotoResult]
 
     override def remove(photo: PhotoId): RemovePhotoResult =
       val removalResult =
@@ -130,41 +130,41 @@ object PhotoManager:
     private def recordRemoveIntent(photo: PhotoId) =
       journal.recordRemove(photo) match
         case PhotoWriteJournal.RecordRemoveResult.RecordFailed(reason) =>
-          RemovePhotoResult.RemoveFailed(reason).tap(_ => log.error("remove photo", reason)).asLeft
-        case PhotoWriteJournal.RecordRemoveResult.Recorded(key) => key.asRight
+          RemovePhotoResult.RemoveFailed(reason).tap(_ => log.errorWithCause("remove photo", reason)).asLeft[String]
+        case PhotoWriteJournal.RecordRemoveResult.Recorded(key) => key.asRight[RemovePhotoResult]
 
     private def removeMetadata(photo: PhotoId, key: String) =
       photos.remove(photo) match
         case DeletePhotoResult.PhotoMissing =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
-          RemovePhotoResult.PhotoMissing.asLeft
+          RemovePhotoResult.PhotoMissing.asLeft[PlantPhoto]
         case DeletePhotoResult.RemoveFailed(reason) =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
-          RemovePhotoResult.RemoveFailed(reason).tap(_ => log.error("remove photo", reason)).asLeft
-        case DeletePhotoResult.Removed(removed) => removed.asRight
+          RemovePhotoResult.RemoveFailed(reason).tap(_ => log.errorWithCause("remove photo", reason)).asLeft[PlantPhoto]
+        case DeletePhotoResult.Removed(removed) => removed.asRight[RemovePhotoResult]
 
     private def deleteContent(removed: PlantPhoto, key: String) =
       photoFiles.delete(removed.id) match
         case PhotoWriteResult.Written =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
           log.info(s"photo removed ${removed.id.value}")
-          RemovePhotoResult.Removed(removed).asRight
+          RemovePhotoResult.Removed(removed).asRight[RemovePhotoResult]
         case PhotoWriteResult.WriteFailed(reason) =>
           logJournalFailure("discard photo write intent")(journal.discard(key))
-          compensateMetadataRestore(removed, reason).asLeft
+          compensateMetadataRestore(removed, reason).asLeft[RemovePhotoResult]
 
     override def list(plant: PlantId, window: PhotoWindow): ListPhotosResult =
       photos.list(plant, window).tap:
-        case ListPhotosResult.ReadFailed(reason) => log.error("get photos", reason)
+        case ListPhotosResult.ReadFailed(reason) => log.errorWithCause("get photos", reason)
         case _                                   => ()
 
     override def readContent(photo: PhotoId, variant: PhotoVariant): PhotoReadResult =
       photoFiles.read(photo, variant).tap:
-        case PhotoReadResult.ReadFailed(reason) => log.error("get photo content", reason)
+        case PhotoReadResult.ReadFailed(reason) => log.errorWithCause("get photo content", reason)
         case _                                  => ()
 
     private def logJournalFailure(operation: String)(writeResult: PhotoJournalWriteResult) = writeResult match
-      case PhotoJournalWriteResult.RecordFailed(reason) => log.error(operation, reason)
+      case PhotoJournalWriteResult.RecordFailed(reason) => log.errorWithCause(operation, reason)
       case PhotoJournalWriteResult.IntentMissing        => log.error(s"$operation: photo write intent is missing")
       case PhotoJournalWriteResult.Recorded             => ()
 
@@ -177,19 +177,19 @@ object PhotoManager:
     private def compensateContentDeleteAfterAddFailed(photoId: PhotoId, reason: Throwable) =
       photoFiles.delete(photoId) match
         case PhotoWriteResult.Written =>
-          AddPhotoResult.AddFailed(reason).tap(_ => log.error("add photo", reason))
+          AddPhotoResult.AddFailed(reason).tap(_ => log.errorWithCause("add photo", reason))
         case PhotoWriteResult.WriteFailed(compensationReason) =>
           reportAddCompensationFailure(reason, compensationReason)
 
     private def reportAddCompensationFailure(reason: Throwable, compensationReason: Throwable) =
       val compensationFailure = RuntimeException("photo content persisted but metadata write failed and compensation failed", reason)
       compensationFailure.addSuppressed(compensationReason)
-      AddPhotoResult.AddFailed(compensationFailure).tap(_ => log.error("add photo", compensationFailure))
+      AddPhotoResult.AddFailed(compensationFailure).tap(_ => log.errorWithCause("add photo", compensationFailure))
 
     private def compensateMetadataRestore(photo: PlantPhoto, contentDeleteReason: Throwable) =
       photos.add(photo) match
         case _: InsertPhotoResult.Added =>
-          RemovePhotoResult.RemoveFailed(contentDeleteReason).tap(_ => log.error("remove photo", contentDeleteReason))
+          RemovePhotoResult.RemoveFailed(contentDeleteReason).tap(_ => log.errorWithCause("remove photo", contentDeleteReason))
         case InsertPhotoResult.PlantMissing =>
           reportRemoveCompensationFailure(contentDeleteReason, RuntimeException("plant missing while restoring photo metadata"))
         case InsertPhotoResult.AddFailed(compensationCause) =>
@@ -198,4 +198,4 @@ object PhotoManager:
     private def reportRemoveCompensationFailure(reason: Throwable, compensationReason: Throwable) =
       val compensationFailure = RuntimeException("photo metadata removed but content deletion failed and compensation failed", reason)
       compensationFailure.addSuppressed(compensationReason)
-      RemovePhotoResult.RemoveFailed(compensationFailure).tap(_ => log.error("remove photo", compensationFailure))
+      RemovePhotoResult.RemoveFailed(compensationFailure).tap(_ => log.errorWithCause("remove photo", compensationFailure))

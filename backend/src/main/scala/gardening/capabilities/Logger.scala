@@ -4,7 +4,7 @@ trait Logger:
   def info(message: String): Unit
   def error(message: String): Unit
 
-  final def error(operation: String, cause: Throwable): Unit =
+  final def errorWithCause(operation: String, cause: Throwable): Unit =
     error(s"$operation failed: ${cause.getClass.getSimpleName}: ${cause.getMessage}")
 
 object Logger:

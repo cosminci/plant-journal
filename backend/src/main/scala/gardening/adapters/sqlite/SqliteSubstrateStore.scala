@@ -1,6 +1,7 @@
 package gardening.adapters.sqlite
 
 import cats.syntax.either.*
+import cats.syntax.eq.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
@@ -20,6 +21,7 @@ object SqliteSubstrateStore:
 
   final private class LiveSqliteSubstrateStore(transactor: Transactor) extends SubstrateStore:
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def getSubstrateComponents: GetSubstrateComponentsResult =
       try
         val query      = sql"select id, name, info, status from substrate_component order by rowid"
@@ -34,10 +36,11 @@ object SqliteSubstrateStore:
           case Some(row) => GetSubstrateComponentResult.Read(decodeOrThrowCorruption(toComponent(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetSubstrateComponentResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def addSubstrateComponent(component: SubstrateComponent): AddSubstrateComponentResult =
       try
         val maybeInfo = component.data.maybeInfo.map(_.value)
-        val row       = ComponentRow(component.id.value.toString, component.data.name.value, maybeInfo, component.status.toString)
+        val row       = ComponentRow(component.id.value.toString, component.data.name.value, maybeInfo, component.status.productPrefix)
         transact(transactor):
           sql"insert into substrate_component (id, name, info, status) values (${row.id}, ${row.name}, ${row.maybeInfo}, ${row.status})".update.run()
         AddSubstrateComponentResult.Added(component)
@@ -51,21 +54,27 @@ object SqliteSubstrateStore:
             UpdateSubstrateComponentResult.UpdateFailed(RuntimeException(s"substrate component not found while updating: ${component.id.value}"))
       catch case error: SqlException => UpdateSubstrateComponentResult.UpdateFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def selectComponent(id: String) =
       sql"select id, name, info, status from substrate_component where id = $id"
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     private def updateComponentRow(component: SubstrateComponent) =
       val data = component.data
       sql"""update substrate_component set name = ${data.name.value}, info = ${data.maybeInfo.map(_.value)},
-            status = ${component.status.toString} where id = ${component.id.value.toString}"""
+            status = ${component.status.productPrefix} where id = ${component.id.value.toString}"""
 
     private def toComponent(row: ComponentRow) =
-      val idResult = SubstrateComponentId.parse(row.id).toRight(RuntimeException(s"invalid substrate component id: ${row.id}"))
+      val idResult     = SubstrateComponentId.parse(row.id).toRight(RuntimeException(s"invalid substrate component id: ${row.id}"))
+      val statusResult =
+        SubstrateComponentStatus.values.find(_.productPrefix === row.status)
+          .toRight(IllegalArgumentException(s"invalid substrate component status: ${row.status}"))
       for
         id     <- idResult
-        status <- Try(SubstrateComponentStatus.valueOf(row.status)).toEither
+        status <- statusResult
       yield SubstrateComponent(id, SubstrateComponentData(SubstrateComponentName(row.name), row.maybeInfo.map(SubstrateComponentInfo.apply)), status)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def getSubstrateMixes: GetSubstrateMixesResult =
       try
         val query = sql"select id, name, notes, substrate from substrate_mix order by rowid"
@@ -73,6 +82,7 @@ object SqliteSubstrateStore:
         GetSubstrateMixesResult.Read(mixes)
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetSubstrateMixesResult.ReadFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def saveSubstrateMix(mix: SubstrateMix): SaveSubstrateMixResult =
       try
         val row = MixRow(mix.id.toString, mix.name.value, mix.maybeNotes.map(_.value), mix.substrate.asJson.noSpaces)
@@ -81,6 +91,7 @@ object SqliteSubstrateStore:
         SaveSubstrateMixResult.Saved(mix)
       catch case error: SqlException => SaveSubstrateMixResult.SaveFailed(error)
 
+    @SuppressWarnings(Array("org.wartremover.warts.Any"))
     override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
       try
         transact(transactor)(sql"delete from substrate_mix where id = ${id.toString}".update.run())

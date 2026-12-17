@@ -258,6 +258,7 @@ class PhotoWriteReconcilerComponentTest extends munit.FunSuite with TestImplicit
     (photoId -> PhotoVariant.Thumbnail) -> PhotoReadResult.Read(expectedThumbnail)
   )
 
+  @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
   private def buildPhotoWriteReconciler(
       refs: Refs = Refs(),
       listResult: PhotoJournalListResult,

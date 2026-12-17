@@ -42,7 +42,7 @@ object PhotoWriteReconciler:
     override def reconcile(): ReconcileResult =
       journal.list() match
         case PhotoJournalListResult.ListFailed(reason) =>
-          log.error("reconcile photo write journal", reason)
+          log.errorWithCause("reconcile photo write journal", reason)
           ReconcileResult.ListFailed(reason)
         case PhotoJournalListResult.Listed(intents) => ReconcileResult.Listed(intents.map(reconcileIntent))
 
@@ -86,5 +86,5 @@ object PhotoWriteReconciler:
         IntentMissing(key)
 
     private def reportReconciliationFailure(key: String, action: String, reason: Throwable) =
-      log.error(action, reason)
+      log.errorWithCause(action, reason)
       ReconcileFailed(key, reason)

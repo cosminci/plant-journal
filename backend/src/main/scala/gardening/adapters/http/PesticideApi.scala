@@ -40,9 +40,11 @@ object PesticideApi:
     oneOfDefaultVariant(statusCode(StatusCode.InternalServerError).and(jsonBody[ApiError]))
   )
 
-  private val catalogEndpoint        = endpoint.errorOut(ApiError.generic)
+  private val catalogEndpoint = endpoint.errorOut(ApiError.generic)
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
   private val listPesticidesEndpoint = catalogEndpoint.get.in("pesticides").out(jsonBody[Vector[Pesticide]]).summary("List pesticides")
-  private val addPesticideEndpoint   = catalogEndpoint.post.in("pesticides").in(jsonBody[PesticideData])
+  @SuppressWarnings(Array("org.wartremover.warts.Any"))
+  private val addPesticideEndpoint = catalogEndpoint.post.in("pesticides").in(jsonBody[PesticideData])
     .out(statusCode(StatusCode.Created)).out(jsonBody[Pesticide]).summary("Add a pesticide")
   private val editPesticideEndpoint = endpoint.put.in("pesticides" / path[String]("pesticideId")).in(jsonBody[PesticideData])
     .errorOut(editErrors).out(jsonBody[Pesticide]).summary("Edit a pesticide")
@@ -56,26 +58,26 @@ object PesticideApi:
     List(
       listPesticidesEndpoint.handle: _ =>
         catalog.list match
-          case ListPesticidesResult.Listed(pesticides) => pesticides.asRight
-          case _: ListPesticidesResult.Failure         => (StatusCode.InternalServerError, readFailure).asLeft,
+          case ListPesticidesResult.Listed(pesticides) => pesticides.asRight[(StatusCode, ApiError)]
+          case _: ListPesticidesResult.Failure         => (StatusCode.InternalServerError, readFailure).asLeft[Vector[Pesticide]],
       addPesticideEndpoint.handle: data =>
         catalog.add(data) match
-          case AddPesticideResult.Added(pesticide) => pesticide.asRight
-          case _: AddPesticideResult.Failure       => (StatusCode.InternalServerError, writeFailure).asLeft,
+          case AddPesticideResult.Added(pesticide) => pesticide.asRight[(StatusCode, ApiError)]
+          case _: AddPesticideResult.Failure       => (StatusCode.InternalServerError, writeFailure).asLeft[Pesticide],
       editPesticideEndpoint.handle: (encodedId, data) =>
-        PesticideId.parse(encodedId).fold(invalidId.asLeft): id =>
+        PesticideId.parse(encodedId).fold(invalidId.asLeft[Pesticide]): id =>
           catalog.edit(id, data) match
-            case ChangePesticideResult.Updated(pesticide) => pesticide.asRight
-            case ChangePesticideResult.PesticideMissing   => recordMissing.asLeft
-            case ChangePesticideResult.PesticideArchived  => pesticideArchived.asLeft
-            case _: ChangePesticideResult.Failure         => writeFailure.asLeft,
+            case ChangePesticideResult.Updated(pesticide) => pesticide.asRight[ApiError]
+            case ChangePesticideResult.PesticideMissing   => recordMissing.asLeft[Pesticide]
+            case ChangePesticideResult.PesticideArchived  => pesticideArchived.asLeft[Pesticide]
+            case _: ChangePesticideResult.Failure         => writeFailure.asLeft[Pesticide],
       archivePesticideEndpoint.handle: encodedId =>
-        PesticideId.parse(encodedId).fold(invalidId.asLeft): id =>
+        PesticideId.parse(encodedId).fold(invalidId.asLeft[Pesticide]): id =>
           catalog.archive(id) match
-            case ChangePesticideResult.Updated(pesticide) => pesticide.asRight
-            case ChangePesticideResult.PesticideMissing   => recordMissing.asLeft
-            case ChangePesticideResult.PesticideArchived  => alreadyArchived.asLeft
-            case _: ChangePesticideResult.Failure         => archiveFailure.asLeft
+            case ChangePesticideResult.Updated(pesticide) => pesticide.asRight[ApiError]
+            case ChangePesticideResult.PesticideMissing   => recordMissing.asLeft[Pesticide]
+            case ChangePesticideResult.PesticideArchived  => alreadyArchived.asLeft[Pesticide]
+            case _: ChangePesticideResult.Failure         => archiveFailure.asLeft[Pesticide]
     )
 
   private given Codec[PesticideName] = Codec.from(Decoder.decodeString.map(PesticideName.apply), Encoder.encodeString.contramap(_.value))

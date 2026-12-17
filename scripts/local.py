@@ -4,7 +4,6 @@
 import argparse
 import fcntl
 import os
-import re
 import shlex
 import shutil
 import signal
@@ -72,8 +71,8 @@ def check_local_prerequisites(refresh: bool) -> None:
         require(shutil.which(tool) is not None, f"Install {tool} before starting local development.")
     java = subprocess.run(["java", "-version"], capture_output=True, text=True, check=False)
     require(
-        java.returncode == 0 and re.search(r'\bversion "25(?:\.|")', java.stderr),
-        "Activate the pinned Java 25 toolchain (for example, run 'mise exec -- python3 scripts/local.py').",
+        java.returncode == 0,
+        "Activate Java with 'mise exec -- python3 scripts/local.py'.",
     )
     require((ROOT / "frontend/node_modules").is_dir(), "Run 'cd frontend && npm ci' first.")
     with socket.socket() as listener:

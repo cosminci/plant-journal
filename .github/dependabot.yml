@@ -1,5 +1,16 @@
 version: 2
 updates:
+  - package-ecosystem: "docker"
+    directories:
+      - "/backend"
+      - "/containers/plant-journal"
+    schedule:
+      interval: "weekly"
+    groups:
+      temurin:
+        group-by: dependency-name
+        patterns: ["eclipse-temurin"]
+
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:

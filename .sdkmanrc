@@ -1,3 +1,0 @@
-# Parallel toolchain pin to .mise.toml (SDKMAN! parity; mise is authoritative).
-java=25.0.4-tem
-scala=3.8.4

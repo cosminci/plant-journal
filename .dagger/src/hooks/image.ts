@@ -21,23 +21,11 @@ export function buildRuntimeImage(source: Dagger.Directory, info: ImageInfo): Da
   const app = stageBackend(source);
   const staticAssets = buildFrontend(source);
   return Dagger.dag
-    .container({ platform: BuildEnv.TARGET_PLATFORM })
-    .from(BuildEnv.RUNTIME_IMAGE)
-    .withDirectory("/app", app, { owner: "1000:1000" })
-    .withDirectory("/app/static", staticAssets, { owner: "1000:1000" })
-    .withDirectory("/data", Dagger.dag.directory(), { owner: "1000:1000" })
-    .withExposedPort(BuildEnv.APP_PORT)
-    .withUser("1000:1000")
-    .withEntrypoint([
-      "/app/jre/bin/java",
-      "--enable-native-access=ALL-UNNAMED",
-      // Scala 3's LazyVals runtime still uses sun.misc.Unsafe; silence the JDK 24+ warning rather
-      // than let it spam container logs on every start (see backend/build.sbt for the test-JVM twin).
-      "--sun-misc-unsafe-memory-access=allow",
-      "-cp",
-      "/app/lib/*",
-      "gardening.app.Main",
-    ])
+    .directory()
+    .withDirectory("app", app)
+    .withDirectory("app/static", staticAssets)
+    .withFile("Dockerfile", source.file("containers/plant-journal/Dockerfile"))
+    .dockerBuild({ platform: BuildEnv.TARGET_PLATFORM })
     .withLabel("org.opencontainers.image.title", BuildEnv.IMAGE_NAME)
     .withLabel("org.opencontainers.image.description", "plant-journal — house-plant care journal")
     .withLabel("org.opencontainers.image.version", info.version)

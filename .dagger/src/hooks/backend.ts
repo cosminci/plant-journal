@@ -1,24 +1,22 @@
 import * as Dagger from "@dagger.io/dagger";
-import { JDK_IMAGE, TARGET_PLATFORM } from "../buildEnv";
+import { TARGET_PLATFORM } from "../buildEnv";
 import { mountBackendCaches } from "./cache";
 
-function buildSbtContainer(platform?: Dagger.Platform): Dagger.Container {
+function buildSbtContainer(source: Dagger.Directory, platform?: Dagger.Platform): Dagger.Container {
+  const backend = source.directory("backend");
   return Dagger.dag
-    .container({ platform })
-    .from(JDK_IMAGE)
-    .withUser("root")
-    .withEnvVariable("HOME", "/root");
-}
-
-function mountBackendSources(base: Dagger.Container, source: Dagger.Directory): Dagger.Container {
-  return base.withDirectory("/work", source.directory("backend")).withWorkdir("/work");
+    .directory()
+    .withDirectory(".", backend, { include: ["Dockerfile", "project/build.properties"] })
+    .dockerBuild({ platform })
+    .withDirectory("/work", backend)
+    .withWorkdir("/work");
 }
 
 export function prepareBackendWorkspace(
   source: Dagger.Directory,
   mode: "coverage" | "contract",
 ): Dagger.Container {
-  return mountBackendCaches(mountBackendSources(buildSbtContainer(), source), mode);
+  return mountBackendCaches(buildSbtContainer(source), mode);
 }
 
 export function backendCheck(source: Dagger.Directory): Dagger.Container {
@@ -26,7 +24,9 @@ export function backendCheck(source: Dagger.Directory): Dagger.Container {
     .withExec(["sh", "-ec", "find target -name 'scoverage.measurements.*' -delete"])
     .withExec([
       "sbt",
+      "--server",
       "-batch",
+      "-Dsbt.server.autostart=false",
       "-Dsbt.color=false",
       "-Dsbt.supershell=false",
       ";scalafmtCheckAll;coverage;testFull;coverageReport;scalafixAll --check",
@@ -34,11 +34,15 @@ export function backendCheck(source: Dagger.Directory): Dagger.Container {
 }
 
 export function stageBackend(source: Dagger.Directory): Dagger.Directory {
-  return mountBackendCaches(
-    mountBackendSources(buildSbtContainer(TARGET_PLATFORM), source),
-    "stage",
-  )
-    .withExec(["sbt", "-batch", "-Dsbt.color=false", "stage"])
+  return mountBackendCaches(buildSbtContainer(source, TARGET_PLATFORM), "stage")
+    .withExec([
+      "sbt",
+      "--server",
+      "-batch",
+      "-Dsbt.server.autostart=false",
+      "-Dsbt.color=false",
+      "stage",
+    ])
     .withExec([
       "sh",
       "-ec",

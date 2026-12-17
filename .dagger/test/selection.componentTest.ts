@@ -23,6 +23,7 @@ describe("componentsForPath", () => {
   it.each([
     ".dagger/src/index.ts",
     ".mise.toml",
+    "containers/plant-journal/Dockerfile",
     ".github/workflows/build.yml",
     ".github/workflows/release.yml",
     ".githooks/pre-push",

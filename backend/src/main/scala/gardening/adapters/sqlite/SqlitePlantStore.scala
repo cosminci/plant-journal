@@ -8,8 +8,9 @@ import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
 import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantListReader.*
 import gardening.ports.PlantStore.*
-import gardening.ports.{PlantAttentionReader, PlantStore}
+import gardening.ports.{PlantAttentionReader, PlantListReader, PlantStore}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import io.github.iltotore.iron.*
@@ -22,18 +23,14 @@ import Codecs.given
 
 object SqlitePlantStore:
 
-  def make(transactor: Transactor): PlantStore & PlantAttentionReader = LiveSqlitePlantStore(transactor)
+  def make(transactor: Transactor): PlantStore & PlantListReader & PlantAttentionReader = LiveSqlitePlantStore(transactor)
 
-  final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionReader:
+  final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantListReader, PlantAttentionReader:
 
     override def add(plant: Plant): AddPlantResult =
       try
-        val details = plant.details
         transact(transactor):
-          sql"""insert into plant (id, species, nickname, location, substrate, status, registered_at)
-                values (${plant.id.value}, ${details.species.value}, ${details.maybeNickname.map(_.value)},
-                        ${details.location.value}, ${details.substrate.asJson.noSpaces}, ${details.status.productPrefix},
-                        ${sqliteInstant.format(plant.registeredAt)})""".update.run()
+          sql"insert into plant (id, species, nickname, location, substrate, status, registered_at) values ($plant)".update.run()
         AddPlantResult.Added
       catch case error: SqlException => AddPlantResult.AddFailed(error)
 
@@ -41,16 +38,14 @@ object SqlitePlantStore:
       try
         val rows = connect(transactor):
           val query =
-            sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.productPrefix} order by rowid"
-          query.query[PlantRow].run()
-        ListPlantsResult.Listed(decodeOrThrowCorruption(rows.traverse(toPlant)))
-      catch
-        case error: SqlException       => ListPlantsResult.ReadFailed(error)
-        case error: DatabaseCorruption => ListPlantsResult.ReadFailed(error)
+            sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = $status order by rowid"
+          query.query[Plant].run()
+        ListPlantsResult.Listed(rows)
+      catch case error: SqlException => ListPlantsResult.ReadFailed(error)
 
     override def countArchived: CountArchivedPlantsResult =
       try
-        connect(transactor)(sql"select count(*) from plant where status = 'Archived'".query[Long].run().headOption) match
+        connect(transactor)(sql"select count(*) from plant where status = ${PlantStatus.Archived}".query[Long].run().headOption) match
           case Some(count) =>
             count.refineEither[GreaterEqual[0L]] match
               case Right(checked) => CountArchivedPlantsResult.Counted(checked)
@@ -66,40 +61,38 @@ object SqlitePlantStore:
 
     override def read(plant: PlantId): ReadPlantResult =
       try
-        connect(transactor)(selectPlant(plant.value).query[PlantRow].run().headOption) match
-          case None      => ReadPlantResult.RecordMissing
-          case Some(row) => ReadPlantResult.Found(decodeOrThrowCorruption(toPlant(row)))
-      catch
-        case error: SqlException       => ReadPlantResult.ReadFailed(error)
-        case error: DatabaseCorruption => ReadPlantResult.ReadFailed(error)
+        connect(transactor)(selectPlant(plant).query[Plant].run().headOption) match
+          case None        => ReadPlantResult.RecordMissing
+          case Some(found) => ReadPlantResult.Found(found)
+      catch case error: SqlException => ReadPlantResult.ReadFailed(error)
 
     override def update(plant: Plant): UpdatePlantResult =
       try
         transact(transactor):
           if updatePlantRow(plant).update.run() === 1 then UpdatePlantResult.Updated
-          else if sql"select 1 from plant where id = ${plant.id.value}".query[Int].run().nonEmpty then UpdatePlantResult.TransitionRejected
+          else if plantExists(plant.id) then UpdatePlantResult.TransitionRejected
           else UpdatePlantResult.PlantMissing
       catch case error: SqlException => UpdatePlantResult.UpdateFailed(error)
 
-    private def selectPlant(id: String) =
-      sql"select id, species, nickname, location, substrate, status, registered_at from plant where id = $id"
+    override def archive(plant: PlantId): PlantStore.ArchivePlantResult =
+      try
+        transact(transactor):
+          if sql"update plant set status = ${PlantStatus.Archived} where id = $plant and status = ${PlantStatus.Active}".update.run() === 1 then
+            PlantStore.ArchivePlantResult.Archived
+          else if plantExists(plant) then PlantStore.ArchivePlantResult.PlantArchived
+          else PlantStore.ArchivePlantResult.PlantMissing
+      catch case error: SqlException => PlantStore.ArchivePlantResult.ArchiveFailed(error)
 
-    private def toPlant(row: PlantRow) =
-      for
-        registeredAt <- parseTimestamp(row.registeredAt)
-        substrate    <- decode[Substrate](row.substrate).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))
-        // The schema check constrains every stored status to a PlantStatus name.
-        // $COVERAGE-OFF$
-        status <- PlantStatus.values.find(_.productPrefix === row.status).toRight(RuntimeException(s"invalid state: ${row.status}"))
-      // $COVERAGE-ON$
-      yield
-        val details = PlantDetails(Species(row.species), row.maybeNickname.map(Nickname.apply), Location(row.location), substrate, status)
-        Plant(PlantId(row.id), details, registeredAt)
+    private def plantExists(plant: PlantId)(using DbTx) =
+      sql"select 1 from plant where id = $plant".query[Int].run().nonEmpty
+
+    private def selectPlant(id: PlantId) =
+      sql"select id, species, nickname, location, substrate, status, registered_at from plant where id = $id"
 
     override def listActivePlants(): ListAttentionPlantsResult =
       try
         val rows = connect(transactor):
-          sql"select id, registered_at from plant where status = 'Active' order by rowid".query[AttentionPlantRow].run()
+          sql"select id, registered_at from plant where status = ${PlantStatus.Active} order by rowid".query[AttentionPlantRow].run()
         rows.traverse(row => parseTimestamp(row.registeredAt).map(AttentionPlant(PlantId(row.id), _)))
           .fold(ListAttentionPlantsResult.ReadFailed.apply, ListAttentionPlantsResult.Read.apply)
       catch case error: SqlException => ListAttentionPlantsResult.ReadFailed(error)
@@ -122,21 +115,22 @@ object SqlitePlantStore:
     private def updatePlantRow(plant: Plant) =
       val details = plant.details
       sql"""update plant
-            set species = ${details.species.value},
-                nickname = ${details.maybeNickname.map(_.value)},
-                location = ${details.location.value},
-                substrate = ${details.substrate.asJson.noSpaces},
-                status = ${details.status.productPrefix}
-            where id = ${plant.id.value} and (status = ${details.status.productPrefix} or (status = 'Active' and ${details.status.productPrefix} = 'Archived'))"""
+            set species = ${details.species},
+                nickname = ${details.maybeNickname},
+                location = ${details.location},
+                substrate = ${details.substrate}
+            where id = ${plant.id} and status = ${details.status}"""
 
-  private case class PlantRow(
-      id: String,
-      species: String,
-      maybeNickname: Option[String],
-      location: String,
-      substrate: String,
-      status: String,
-      registeredAt: String
-  ) derives DbCodec
+  private given DbCodec[Species]  = DbCodec[String].biMap(Species.apply, _.value)
+  private given DbCodec[Nickname] = DbCodec[String].biMap(Nickname.apply, _.value)
+  private given DbCodec[Location] = DbCodec[String].biMap(Location.apply, _.value)
+
+  private given DbCodec[Substrate] = DbCodec[String].biMap(
+    json => decodeOrThrowCorruption(decode[Substrate](json).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))),
+    _.asJson.noSpaces
+  )
+
+  private given DbCodec[PlantDetails] = DbCodec.derived
+  private given DbCodec[Plant]        = DbCodec.derived
 
   private case class AttentionPlantRow(id: String, registeredAt: String) derives DbCodec

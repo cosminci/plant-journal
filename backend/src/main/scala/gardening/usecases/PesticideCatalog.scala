@@ -8,12 +8,12 @@ import gardening.ports.{PesticideCatalogMetricsApi, PesticideStore}
 
 import scala.util.chaining.scalaUtilChainingOps
 
-import PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
+import PesticideCatalog.ChangePesticideResult
+import PesticideReader.FindUnavailablePesticidesResult
 import language.experimental.captureChecking
 
-trait PesticideCatalog:
+trait PesticideCatalog extends PesticideReader:
   def list: ListPesticidesResult
-  def findUnavailable(selected: Set[PesticideId]): FindUnavailablePesticidesResult
   def add(data: PesticideData): AddPesticideResult
   def edit(id: PesticideId, data: PesticideData): ChangePesticideResult
   def archive(id: PesticideId): ChangePesticideResult
@@ -24,10 +24,6 @@ object PesticideCatalog:
     case Updated(pesticide: Pesticide)
     case PesticideMissing
     case PesticideArchived
-    case Failure(reason: Throwable)
-
-  enum FindUnavailablePesticidesResult:
-    case Found(unavailable: Set[PesticideId])
     case Failure(reason: Throwable)
 
   def make(using
@@ -49,10 +45,10 @@ object PesticideCatalog:
 
     override def findUnavailable(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
       store.list match
-        case ListPesticidesResult.Failure(reason)    => FindUnavailablePesticidesResult.Failure(reason)
+        case ListPesticidesResult.Failure(reason)    => FindUnavailablePesticidesResult.ReadFailed(reason)
         case ListPesticidesResult.Listed(pesticides) =>
           val active = pesticides.iterator.filter(_.status === PesticideStatus.Active).map(_.id).toSet
-          FindUnavailablePesticidesResult.Found(selected.diff(active))
+          FindUnavailablePesticidesResult.Checked(selected.diff(active))
 
     override def add(data: PesticideData): AddPesticideResult =
       store.add(Pesticide(PesticideId(ids.nextId()), data, PesticideStatus.Active)).tap:

@@ -1,40 +1,34 @@
 package gardening.adapters.sqlite
 
-import cats.syntax.either.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
-import gardening.ports.SubstrateStore
-import gardening.ports.SubstrateStore.*
-import io.circe.parser.decode
-import io.circe.syntax.*
+import gardening.ports.SubstrateComponentStore
+import gardening.ports.SubstrateComponentStore.*
 
-import java.util.UUID
 import scala.util.Try
 
-import Codecs.given
+object SqliteSubstrateComponentStore:
 
-object SqliteSubstrateStore:
+  def make(transactor: Transactor): SubstrateComponentStore = LiveSqliteSubstrateComponentStore(transactor)
 
-  def make(transactor: Transactor): SubstrateStore = LiveSqliteSubstrateStore(transactor)
+  final private class LiveSqliteSubstrateComponentStore(transactor: Transactor) extends SubstrateComponentStore:
 
-  final private class LiveSqliteSubstrateStore(transactor: Transactor) extends SubstrateStore:
-
-    override def getSubstrateComponents: GetSubstrateComponentsResult =
+    override def list: GetSubstrateComponentsResult =
       try
         val query      = sql"select id, name, info, status from substrate_component order by rowid"
         val components = decodeOrThrowCorruption(connect(transactor)(query.query[ComponentRow].run()).traverse(toComponent))
         GetSubstrateComponentsResult.Read(components)
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetSubstrateComponentsResult.ReadFailed(error)
 
-    override def getSubstrateComponent(id: SubstrateComponentId): GetSubstrateComponentResult =
+    override def read(id: SubstrateComponentId): GetSubstrateComponentResult =
       try
         connect(transactor)(selectComponent(id.value.toString).query[ComponentRow].run().headOption) match
           case None      => GetSubstrateComponentResult.RecordMissing
           case Some(row) => GetSubstrateComponentResult.Read(decodeOrThrowCorruption(toComponent(row)))
       catch case error @ (_: SqlException | _: DatabaseCorruption) => GetSubstrateComponentResult.ReadFailed(error)
 
-    override def addSubstrateComponent(component: SubstrateComponent): AddSubstrateComponentResult =
+    override def add(component: SubstrateComponent): AddSubstrateComponentResult =
       try
         val maybeInfo = component.data.maybeInfo.map(_.value)
         val row       = ComponentRow(component.id.value.toString, component.data.name.value, maybeInfo, component.status.productPrefix)
@@ -43,7 +37,7 @@ object SqliteSubstrateStore:
         AddSubstrateComponentResult.Added(component)
       catch case error: SqlException => AddSubstrateComponentResult.AddFailed(error)
 
-    override def updateSubstrateComponent(component: SubstrateComponent): UpdateSubstrateComponentResult =
+    override def update(component: SubstrateComponent): UpdateSubstrateComponentResult =
       try
         transact(transactor)(updateComponentRow(component).update.run()) match
           case 1 => UpdateSubstrateComponentResult.Updated
@@ -66,35 +60,4 @@ object SqliteSubstrateStore:
         status <- Try(SubstrateComponentStatus.valueOf(row.status)).toEither
       yield SubstrateComponent(id, SubstrateComponentData(SubstrateComponentName(row.name), row.maybeInfo.map(SubstrateComponentInfo.apply)), status)
 
-    override def getSubstrateMixes: GetSubstrateMixesResult =
-      try
-        val query = sql"select id, name, notes, substrate from substrate_mix order by rowid"
-        val mixes = decodeOrThrowCorruption(connect(transactor)(query.query[MixRow].run()).traverse(toMix))
-        GetSubstrateMixesResult.Read(mixes)
-      catch case error @ (_: SqlException | _: DatabaseCorruption) => GetSubstrateMixesResult.ReadFailed(error)
-
-    override def saveSubstrateMix(mix: SubstrateMix): SaveSubstrateMixResult =
-      try
-        val row = MixRow(mix.id.toString, mix.name.value, mix.maybeNotes.map(_.value), mix.substrate.asJson.noSpaces)
-        transact(transactor):
-          sql"insert into substrate_mix (id, name, notes, substrate) values (${row.id}, ${row.name}, ${row.maybeNotes}, ${row.substrate})".update.run()
-        SaveSubstrateMixResult.Saved(mix)
-      catch case error: SqlException => SaveSubstrateMixResult.SaveFailed(error)
-
-    override def deleteSubstrateMix(id: UUID): DeleteSubstrateMixResult =
-      try
-        transact(transactor)(sql"delete from substrate_mix where id = ${id.toString}".update.run())
-        DeleteSubstrateMixResult.Deleted
-      catch case error: SqlException => DeleteSubstrateMixResult.DeleteFailed(error)
-
-    private def toMix(row: MixRow) =
-      for
-        id        <- Try(UUID.fromString(row.id)).toEither.leftMap(_ => RuntimeException(s"invalid substrate mix id: ${row.id}"))
-        substrate <- decode[Substrate](row.substrate).leftMap(buildInvalidSubstrateError)
-      yield SubstrateMix(id, SubstrateMixName(row.name), row.maybeNotes.map(SubstrateMixNotes.apply), substrate)
-
-    private def buildInvalidSubstrateError(reason: io.circe.Error) =
-      RuntimeException(s"invalid stored substrate mix substrate: ${reason.getMessage}", reason)
-
   private case class ComponentRow(id: String, name: String, maybeInfo: Option[String], status: String) derives DbCodec
-  private case class MixRow(id: String, name: String, maybeNotes: Option[String], substrate: String) derives DbCodec

@@ -1,47 +1,44 @@
 package gardening.app
 
 import gardening.adapters.file.FilePhotoContentStore
+import gardening.adapters.http.*
 import gardening.adapters.image.ImagePhotoThumbnailGenerator
 import gardening.adapters.prometheus.*
 import gardening.adapters.sqlite.*
 import gardening.adapters.system.{SystemClock, UuidIdGenerator}
-import gardening.capabilities.{ExclusiveLock, Logger}
-import gardening.domain.plants.PlantStatus
+import gardening.capabilities.Logger
 import gardening.ports.*
 import gardening.usecases.*
 import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import ox.*
 import ox.scheduling.{Schedule, repeat}
+import sttp.capabilities.WebSockets
+import sttp.shared.Identity
+import sttp.tapir.server.ServerEndpoint
+import sttp.tapir.server.netty.sync.OxStreams
 
-// Composition of adapters, usecases, and the refresh fiber.
+// Composition of adapters, usecases, and the refresh fiber into the use-case endpoints.
 // $COVERAGE-OFF$
-final case class Programs(
-    plants: PlantManager,
-    photos: PhotoManager,
-    operations: OperationLedger,
-    plantAttentionMonitor: PlantAttentionMonitor,
-    substrateCatalog: SubstrateCatalog,
-    pesticideCatalog: PesticideCatalog
-)
-
 object Programs:
 
-  def make(resources: AppResources, config: AppConfig, registry: PrometheusRegistry)(using Ox)(using log: Logger): Programs =
+  def serverEndpoints(resources: AppResources, config: AppConfig, registry: PrometheusRegistry, feedHeartbeats: ConnectionHeartbeats)(using
+      Ox
+  )(using log: Logger): List[ServerEndpoint[OxStreams & WebSockets, Identity]] =
     val plantStore     = SqlitePlantStore.make(resources.transactor)
     val dormancyStore  = SqliteDormancyStore.make(resources.transactor)
-    val photos         = SqlitePhotoStore.make(resources.transactor)
+    val photoStore     = SqlitePhotoStore.make(resources.transactor)
     val journal        = SqlitePhotoWriteJournal.make(resources.transactor)
     val operationStore = SqliteOperationStore.make(resources.transactor)
     val photoFiles     = FilePhotoContentStore.make(config.storage.photosDir)
-    val substrateStore = SqliteSubstrateStore.make(resources.transactor)
+    val components     = SqliteSubstrateComponentStore.make(resources.transactor)
+    val mixes          = SqliteSubstrateMixStore.make(resources.transactor)
     val pesticideStore = SqlitePesticideStore.make(resources.transactor)
-    val plantLock      = ExclusiveLock.make()
     val thumbnails     = ImagePhotoThumbnailGenerator.make(config.photo.maxThumbnailSize)
 
-    PhotoWriteReconciler.make(using photos, photoFiles, journal).reconcile().discard
+    PhotoWriteReconciler.make(using photoStore, photoFiles, journal).reconcile().discard
 
-    given plantsMetrics: PlantManagerMetricsApi = PrometheusPlantManagerMetrics.make(registry)
+    given plantsMetrics: PlantManagerMetricsApi = PrometheusPlantManagerMetrics.make(registry, plantStore)
     given OperationLedgerMetricsApi             = PrometheusOperationLedgerMetrics.make(registry, plantsMetrics.incrementSubstrateComponent)
     given PlantAttentionMonitorMetricsApi       = PrometheusPlantAttentionMonitorMetrics.make(registry)
     given SubstrateCatalogMetricsApi            = PrometheusSubstrateCatalogMetrics.make(registry)
@@ -54,26 +51,18 @@ object Programs:
       val interval = config.attention.recomputeInterval
       repeat(Schedule.fixedInterval(interval).withInitialDelay(interval)):
         attention.refreshAll().discard
-    val substrateCatalog = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
+    val substrateCatalog = SubstrateCatalog.make(using components, mixes, UuidIdGenerator)
     val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
-    val plants           =
-      PlantManager.make(using
-        plantStore,
-        dormancyStore,
-        substrateCatalog,
-        UuidIdGenerator,
-        SystemClock,
-        plantLock,
-        () => attention.refreshAll().discard
-      )
-    plants.list(PlantStatus.Active).discard
-    plants.list(PlantStatus.Archived).discard
-    Programs(
-      plants,
-      PhotoManager.make(using photos, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock),
-      OperationLedger.make(using operationStore, plantStore, substrateCatalog, pesticideCatalog, UuidIdGenerator, plantLock),
-      attention,
-      substrateCatalog.tap(_.getSubstrateComponents.discard),
-      pesticideCatalog.tap(_.list.discard)
-    )
+    val refreshAttention = () => attention.refreshAll().discard
+    val plants           = PlantManager.make(using plantStore, dormancyStore, substrateCatalog, UuidIdGenerator, SystemClock, refreshAttention)
+    val photos           = PhotoManager.make(using photoStore, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock)
+    val operations       = OperationLedger.make(using operationStore, operationStore, substrateCatalog, pesticideCatalog, UuidIdGenerator)
+    substrateCatalog.getSubstrateComponents.discard
+    pesticideCatalog.list.discard
+    PlantApi.serverEndpoints(using plants, plantStore) ++
+      AttentionApi.serverEndpoints(using attention, feedHeartbeats) ++
+      OperationApi.serverEndpoints(using operations) ++
+      SubstrateApi.serverEndpoints(using substrateCatalog) ++
+      PhotoApi.serverEndpoints(config.photo.maxUploadSize)(using photos) ++
+      PesticideApi.serverEndpoints(using pesticideCatalog)
 // $COVERAGE-ON$

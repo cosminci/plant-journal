@@ -4,9 +4,11 @@ import cats.data.NonEmptyList
 import cats.syntax.either.*
 import cats.syntax.eq.*
 import cats.syntax.option.*
+import gardening.capabilities.Logger
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.PlantStore.{CountArchivedPlantsResult, ListPlantsResult}
+import gardening.ports.PlantListReader
+import gardening.ports.PlantListReader.{CountArchivedPlantsResult, ListPlantsResult}
 import gardening.usecases.PlantManager
 import gardening.usecases.PlantManager.*
 import io.circe.*
@@ -97,7 +99,7 @@ object PlantApi:
   private[http] val publicEndpoints: List[AnyEndpoint] =
     List(createPlantEndpoint, getPlantsEndpoint, getArchivedCountEndpoint, patchPlantEndpoint, getDormancyEndpoint, patchDormancyEndpoint)
 
-  def serverEndpoints(using plants: PlantManager): List[ServerEndpoint[Any, Identity]] =
+  def serverEndpoints(using plants: PlantManager, roster: PlantListReader)(using log: Logger): List[ServerEndpoint[Any, Identity]] =
     List(
       getDormancyEndpoint.handle: id =>
         plants.readDormancyHistory(PlantId(id)) match
@@ -123,13 +125,17 @@ object PlantApi:
           case _: CreatePlantResult.CatalogReadFailed => catalogReadFailed.asLeft
           case _: CreatePlantResult.CreateFailed      => plantCreationFailed.asLeft,
       getPlantsEndpoint.handle: status =>
-        plants.list(status) match
+        roster.list(status) match
           case ListPlantsResult.Listed(listedPlants) => listedPlants.asRight
-          case _: ListPlantsResult.ReadFailed        => (StatusCode.InternalServerError, ApiError("plants could not be read")).asLeft,
+          case ListPlantsResult.ReadFailed(reason)   =>
+            log.error("get plants", reason)
+            (StatusCode.InternalServerError, ApiError("plants could not be read")).asLeft,
       getArchivedCountEndpoint.handle: _ =>
-        plants.countArchived match
-          case CountArchivedPlantsResult.Counted(count) => ArchivedPlantCount(count).asRight
-          case _: CountArchivedPlantsResult.ReadFailed  => (StatusCode.InternalServerError, ApiError("archived count could not be read")).asLeft,
+        roster.countArchived match
+          case CountArchivedPlantsResult.Counted(count)     => ArchivedPlantCount(count).asRight
+          case CountArchivedPlantsResult.ReadFailed(reason) =>
+            log.error("get archived count", reason)
+            (StatusCode.InternalServerError, ApiError("archived count could not be read")).asLeft,
       patchPlantEndpoint.handle((id, maybeContentType, patch) => patchPlant(PlantId(id), maybeContentType, patch))
     )
 

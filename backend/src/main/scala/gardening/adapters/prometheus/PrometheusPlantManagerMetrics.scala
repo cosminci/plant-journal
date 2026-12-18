@@ -1,54 +1,53 @@
 package gardening.adapters.prometheus
 
+import gardening.domain.SubstrateComponentId
 import gardening.domain.plants.PlantStatus
-import gardening.domain.{PlantId, SubstrateComponentId}
-import gardening.ports.PlantManagerMetricsApi
-import io.prometheus.metrics.core.metrics.{Counter, Gauge, GaugeWithCallback}
+import gardening.ports.PlantListReader.{CountArchivedPlantsResult, ListPlantsResult}
+import gardening.ports.{PlantListReader, PlantManagerMetricsApi}
+import io.prometheus.metrics.core.metrics.{Counter, GaugeWithCallback}
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import ox.discard
 
-import java.util.concurrent.atomic.AtomicReference
-
 object PrometheusPlantManagerMetrics:
 
-  def make(registry: PrometheusRegistry): PlantManagerMetricsApi =
-    val plantsCount = Gauge
+  // Plant series read the journal at scrape time, so creates and archives show without a client listing plants first.
+  def make(registry: PrometheusRegistry, roster: PlantListReader): PlantManagerMetricsApi =
+    GaugeWithCallback
       .builder()
       .name("gardening_journal_plants")
       .help("Current plant count, by status")
       .labelNames("status")
+      .callback: cb =>
+        roster.list(PlantStatus.Active) match
+          case ListPlantsResult.Listed(plants) => cb.call(plants.size.toDouble, "active")
+          case _: ListPlantsResult.ReadFailed  => ()
+        roster.countArchived match
+          case CountArchivedPlantsResult.Counted(count) => cb.call(count.toDouble, "archived")
+          case _: CountArchivedPlantsResult.ReadFailed  => ()
       .register(registry)
+      .discard
+    GaugeWithCallback
+      .builder()
+      .name("gardening_journal_plant_info")
+      .help("Always 1; joins a plant's current display name onto its id-labeled series")
+      .labelNames("plant", "name")
+      .callback: cb =>
+        PlantStatus.values.foreach: status =>
+          roster.list(status) match
+            case ListPlantsResult.Listed(plants) =>
+              plants.foreach(plant => cb.call(1.0, plant.id.value, plant.details.maybeNickname.fold(plant.details.species.value)(_.value)))
+            case _: ListPlantsResult.ReadFailed => ()
+      .register(registry)
+      .discard
     val substrateComponentUsageTotal = Counter
       .builder()
       .name("gardening_journal_substrate_component_usage_total")
       .help("Substrate component usage, by component")
       .labelNames("component")
       .register(registry)
-    val displayNames = AtomicReference(Map.empty[PlantStatus, Vector[(PlantId, String)]])
-    GaugeWithCallback
-      .builder()
-      .name("gardening_journal_plant_info")
-      .help("Always 1; joins a plant's current display name onto its id-labeled series")
-      .labelNames("plant", "name")
-      .callback(cb => displayNames.get().values.flatten.foreach((id, name) => cb.call(1.0, id.value, name)))
-      .register(registry)
-    LivePlantsMetrics(plantsCount, substrateComponentUsageTotal, displayNames)
+    LivePlantsMetrics(substrateComponentUsageTotal)
 
-  final private class LivePlantsMetrics(
-      plantsCount: Gauge,
-      substrateComponentUsageTotal: Counter,
-      displayNames: AtomicReference[Map[PlantStatus, Vector[(PlantId, String)]]]
-  ) extends PlantManagerMetricsApi:
-
-    override def setPlantsCount(status: PlantStatus, count: Long): Unit =
-      plantsCount.labelValues(encodePlantStatusLabel(status)).set(count.toDouble)
+  final private class LivePlantsMetrics(substrateComponentUsageTotal: Counter) extends PlantManagerMetricsApi:
 
     override def incrementSubstrateComponent(component: SubstrateComponentId): Unit =
       substrateComponentUsageTotal.labelValues(component.value.toString).inc()
-
-    override def setPlantsDisplayNames(status: PlantStatus, plants: Vector[(PlantId, String)]): Unit =
-      displayNames.updateAndGet(_.updated(status, plants)).discard
-
-    private def encodePlantStatusLabel(status: PlantStatus) = status match
-      case PlantStatus.Active   => "active"
-      case PlantStatus.Archived => "archived"

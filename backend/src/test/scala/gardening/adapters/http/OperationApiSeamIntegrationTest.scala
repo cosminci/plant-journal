@@ -4,6 +4,7 @@ import cats.syntax.option.*
 import gardening.TestIds.buildUuid
 import gardening.domain.*
 import gardening.domain.operations.*
+import gardening.ports.OperationHistoryReader.*
 import gardening.ports.OperationStore.*
 import gardening.usecases.OperationLedger
 import gardening.usecases.OperationLedger.{DeleteOperationResult, LogOperationResult}

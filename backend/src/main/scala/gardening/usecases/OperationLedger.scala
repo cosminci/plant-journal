@@ -6,8 +6,9 @@ import cats.syntax.option.*
 import gardening.capabilities.{ExclusiveLock, IdGenerator, Logger}
 import gardening.domain.*
 import gardening.domain.operations.*
+import gardening.ports.OperationHistoryReader.*
 import gardening.ports.OperationStore.*
-import gardening.ports.{OperationLedgerMetricsApi, OperationStore}
+import gardening.ports.{OperationHistoryReader, OperationLedgerMetricsApi, OperationStore}
 import gardening.usecases.PesticideReader.FindUnavailablePesticidesResult
 import gardening.usecases.SubstrateComponentReader.FindUnavailableComponentsResult
 
@@ -41,31 +42,33 @@ object OperationLedger:
 
   def make(using
       store: OperationStore^,
-      substrateCatalog: SubstrateComponentReader^,
-      pesticideCatalog: PesticideReader^,
+      history: OperationHistoryReader^,
+      components: SubstrateComponentReader^,
+      pesticides: PesticideReader^,
       ids: IdGenerator^
   )(using
       log: Logger^,
       metrics: OperationLedgerMetricsApi^
-  ): OperationLedger^{store, substrateCatalog, pesticideCatalog, ids, log, metrics} =
+  ): OperationLedger^{store, history, components, pesticides, ids, log, metrics} =
     new LiveOperationLedger
 
   final private class LiveOperationLedger(using
       store: OperationStore^,
-      substrateCatalog: SubstrateComponentReader^,
-      pesticideCatalog: PesticideReader^,
+      history: OperationHistoryReader^,
+      components: SubstrateComponentReader^,
+      pesticides: PesticideReader^,
       ids: IdGenerator^
   )(using log: Logger^, metrics: OperationLedgerMetricsApi^) extends OperationLedger:
 
     private val lock = ExclusiveLock.make()
 
     override def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult =
-      store.getOperations(plant, window).tap:
+      history.list(plant, window).tap:
         case GetOperationsResult.ReadFailed(reason) => log.error("get operations", reason)
         case _                                      => ()
 
     override def getOperationDateRange(plant: PlantId): GetOperationDateRangeResult =
-      store.getOperationDateRange(plant).tap:
+      history.dateRange(plant).tap:
         case GetOperationDateRangeResult.ReadFailed(reason) => log.error("get operation date range", reason)
         case _                                              => ()
 
@@ -193,15 +196,15 @@ object OperationLedger:
     private def validatePesticides(selected: Set[PesticideId]) =
       if selected.isEmpty then ().asRight
       else
-        pesticideCatalog.findUnavailable(selected) match
-          case FindUnavailablePesticidesResult.Found(unavailable) =>
+        pesticides.findUnavailable(selected) match
+          case FindUnavailablePesticidesResult.Checked(unavailable) =>
             Either.cond(unavailable.isEmpty, right = (), ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownPesticides(unavailable)))
-          case FindUnavailablePesticidesResult.Failure(reason) => ReferenceValidation.ReadFailed(reason).asLeft
+          case FindUnavailablePesticidesResult.ReadFailed(reason) => ReferenceValidation.ReadFailed(reason).asLeft
 
     private def validateSubstrateComponents(selected: Set[SubstrateComponentId]) =
       if selected.isEmpty then ().asRight
       else
-        substrateCatalog.findUnavailableComponents(selected) match
+        components.findUnavailable(selected) match
           case FindUnavailableComponentsResult.Checked(unavailable) =>
             if unavailable.isEmpty then ().asRight
             else ReferenceValidation.Unavailable(InvalidOperationReferences.UnknownSubstrateComponents(unavailable)).asLeft

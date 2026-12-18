@@ -3,7 +3,8 @@ package gardening.adapters.http
 import cats.syntax.option.*
 import gardening.TestIds.buildUuid
 import gardening.domain.*
-import gardening.ports.SubstrateStore.*
+import gardening.ports.SubstrateComponentStore.*
+import gardening.ports.SubstrateMixStore.*
 import gardening.usecases.SubstrateCatalog
 import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult}
 import gardening.usecases.SubstrateComponentReader.FindUnavailableComponentsResult
@@ -278,8 +279,8 @@ class SubstrateApiSeamIntegrationTest extends munit.FunSuite:
 
   private def buildSubstrateApi(refs: Refs = Refs(), components: ComponentReplies = ComponentReplies(), mixes: MixReplies = MixReplies()) =
     val catalog = new SubstrateCatalog:
-      override def getSubstrateComponents: GetSubstrateComponentsResult                                            = components.read
-      override def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult =
+      override def getSubstrateComponents: GetSubstrateComponentsResult                                  = components.read
+      override def findUnavailable(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult =
         fail("substrate endpoints must not check component availability")
       override def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult =
         refs.addComponentCalls.updateAndGet(_ :+ data).pipe(_ => components.add)

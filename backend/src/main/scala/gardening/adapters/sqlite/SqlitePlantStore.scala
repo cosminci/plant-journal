@@ -8,8 +8,9 @@ import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
 import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.ports.PlantListReader.*
 import gardening.ports.PlantStore.*
-import gardening.ports.{PlantAttentionReader, PlantStore}
+import gardening.ports.{PlantAttentionReader, PlantListReader, PlantStore}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import io.github.iltotore.iron.*
@@ -22,9 +23,9 @@ import Codecs.given
 
 object SqlitePlantStore:
 
-  def make(transactor: Transactor): PlantStore & PlantAttentionReader = LiveSqlitePlantStore(transactor)
+  def make(transactor: Transactor): PlantStore & PlantListReader & PlantAttentionReader = LiveSqlitePlantStore(transactor)
 
-  final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantAttentionReader:
+  final private class LiveSqlitePlantStore(transactor: Transactor) extends PlantStore, PlantListReader, PlantAttentionReader:
 
     override def add(plant: Plant): AddPlantResult =
       try
@@ -37,14 +38,14 @@ object SqlitePlantStore:
       try
         val rows = connect(transactor):
           val query =
-            sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.productPrefix} order by rowid"
+            sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = $status order by rowid"
           query.query[Plant].run()
         ListPlantsResult.Listed(rows)
       catch case error: SqlException => ListPlantsResult.ReadFailed(error)
 
     override def countArchived: CountArchivedPlantsResult =
       try
-        connect(transactor)(sql"select count(*) from plant where status = 'Archived'".query[Long].run().headOption) match
+        connect(transactor)(sql"select count(*) from plant where status = ${PlantStatus.Archived}".query[Long].run().headOption) match
           case Some(count) =>
             count.refineEither[GreaterEqual[0L]] match
               case Right(checked) => CountArchivedPlantsResult.Counted(checked)
@@ -66,18 +67,24 @@ object SqlitePlantStore:
       catch case error: SqlException => ReadPlantResult.ReadFailed(error)
 
     override def update(plant: Plant): UpdatePlantResult =
-      writePlant(plant.id, updatePlantRow(plant))
-
-    override def archive(plant: PlantId): UpdatePlantResult =
-      writePlant(plant, sql"update plant set status = ${PlantStatus.Archived} where id = $plant and status = ${PlantStatus.Active}")
-
-    private def writePlant(plant: PlantId, write: Frag) =
       try
         transact(transactor):
-          if write.update.run() === 1 then UpdatePlantResult.Updated
-          else if sql"select 1 from plant where id = $plant".query[Int].run().nonEmpty then UpdatePlantResult.TransitionRejected
+          if updatePlantRow(plant).update.run() === 1 then UpdatePlantResult.Updated
+          else if plantExists(plant.id) then UpdatePlantResult.TransitionRejected
           else UpdatePlantResult.PlantMissing
       catch case error: SqlException => UpdatePlantResult.UpdateFailed(error)
+
+    override def archive(plant: PlantId): PlantStore.ArchivePlantResult =
+      try
+        transact(transactor):
+          if sql"update plant set status = ${PlantStatus.Archived} where id = $plant and status = ${PlantStatus.Active}".update.run() === 1 then
+            PlantStore.ArchivePlantResult.Archived
+          else if plantExists(plant) then PlantStore.ArchivePlantResult.PlantArchived
+          else PlantStore.ArchivePlantResult.PlantMissing
+      catch case error: SqlException => PlantStore.ArchivePlantResult.ArchiveFailed(error)
+
+    private def plantExists(plant: PlantId)(using DbTx) =
+      sql"select 1 from plant where id = $plant".query[Int].run().nonEmpty
 
     private def selectPlant(id: PlantId) =
       sql"select id, species, nickname, location, substrate, status, registered_at from plant where id = $id"
@@ -85,7 +92,7 @@ object SqlitePlantStore:
     override def listActivePlants(): ListAttentionPlantsResult =
       try
         val rows = connect(transactor):
-          sql"select id, registered_at from plant where status = 'Active' order by rowid".query[AttentionPlantRow].run()
+          sql"select id, registered_at from plant where status = ${PlantStatus.Active} order by rowid".query[AttentionPlantRow].run()
         rows.traverse(row => parseTimestamp(row.registeredAt).map(AttentionPlant(PlantId(row.id), _)))
           .fold(ListAttentionPlantsResult.ReadFailed.apply, ListAttentionPlantsResult.Read.apply)
       catch case error: SqlException => ListAttentionPlantsResult.ReadFailed(error)
@@ -114,10 +121,9 @@ object SqlitePlantStore:
                 substrate = ${details.substrate}
             where id = ${plant.id} and status = ${details.status}"""
 
-  private given DbCodec[Species]     = DbCodec[String].biMap(Species.apply, _.value)
-  private given DbCodec[Nickname]    = DbCodec[String].biMap(Nickname.apply, _.value)
-  private given DbCodec[Location]    = DbCodec[String].biMap(Location.apply, _.value)
-  private given DbCodec[PlantStatus] = DbCodec[String].biMap(PlantStatus.valueOf, _.productPrefix)
+  private given DbCodec[Species]  = DbCodec[String].biMap(Species.apply, _.value)
+  private given DbCodec[Nickname] = DbCodec[String].biMap(Nickname.apply, _.value)
+  private given DbCodec[Location] = DbCodec[String].biMap(Location.apply, _.value)
 
   private given DbCodec[Substrate] = DbCodec[String].biMap(
     json => decodeOrThrowCorruption(decode[Substrate](json).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))),

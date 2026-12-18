@@ -7,7 +7,6 @@ import gardening.adapters.prometheus.*
 import gardening.adapters.sqlite.*
 import gardening.adapters.system.{SystemClock, UuidIdGenerator}
 import gardening.capabilities.Logger
-import gardening.domain.plants.PlantStatus
 import gardening.ports.*
 import gardening.usecases.*
 import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
@@ -32,13 +31,14 @@ object Programs:
     val journal        = SqlitePhotoWriteJournal.make(resources.transactor)
     val operationStore = SqliteOperationStore.make(resources.transactor)
     val photoFiles     = FilePhotoContentStore.make(config.storage.photosDir)
-    val substrateStore = SqliteSubstrateStore.make(resources.transactor)
+    val components     = SqliteSubstrateComponentStore.make(resources.transactor)
+    val mixes          = SqliteSubstrateMixStore.make(resources.transactor)
     val pesticideStore = SqlitePesticideStore.make(resources.transactor)
     val thumbnails     = ImagePhotoThumbnailGenerator.make(config.photo.maxThumbnailSize)
 
     PhotoWriteReconciler.make(using photoStore, photoFiles, journal).reconcile().discard
 
-    given plantsMetrics: PlantManagerMetricsApi = PrometheusPlantManagerMetrics.make(registry)
+    given plantsMetrics: PlantManagerMetricsApi = PrometheusPlantManagerMetrics.make(registry, plantStore)
     given OperationLedgerMetricsApi             = PrometheusOperationLedgerMetrics.make(registry, plantsMetrics.incrementSubstrateComponent)
     given PlantAttentionMonitorMetricsApi       = PrometheusPlantAttentionMonitorMetrics.make(registry)
     given SubstrateCatalogMetricsApi            = PrometheusSubstrateCatalogMetrics.make(registry)
@@ -51,17 +51,15 @@ object Programs:
       val interval = config.attention.recomputeInterval
       repeat(Schedule.fixedInterval(interval).withInitialDelay(interval)):
         attention.refreshAll().discard
-    val substrateCatalog = SubstrateCatalog.make(using substrateStore, UuidIdGenerator)
+    val substrateCatalog = SubstrateCatalog.make(using components, mixes, UuidIdGenerator)
     val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
     val refreshAttention = () => attention.refreshAll().discard
     val plants           = PlantManager.make(using plantStore, dormancyStore, substrateCatalog, UuidIdGenerator, SystemClock, refreshAttention)
-    plants.list(PlantStatus.Active).discard
-    plants.list(PlantStatus.Archived).discard
-    val photos     = PhotoManager.make(using photoStore, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock)
-    val operations = OperationLedger.make(using operationStore, substrateCatalog, pesticideCatalog, UuidIdGenerator)
+    val photos           = PhotoManager.make(using photoStore, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock)
+    val operations       = OperationLedger.make(using operationStore, operationStore, substrateCatalog, pesticideCatalog, UuidIdGenerator)
     substrateCatalog.getSubstrateComponents.discard
     pesticideCatalog.list.discard
-    PlantApi.serverEndpoints(using plants) ++
+    PlantApi.serverEndpoints(using plants, plantStore) ++
       AttentionApi.serverEndpoints(using attention, feedHeartbeats) ++
       OperationApi.serverEndpoints(using operations) ++
       SubstrateApi.serverEndpoints(using substrateCatalog) ++

@@ -2,7 +2,8 @@ package gardening.adapters.http
 
 import cats.syntax.either.*
 import gardening.domain.*
-import gardening.ports.SubstrateStore.*
+import gardening.ports.SubstrateComponentStore.*
+import gardening.ports.SubstrateMixStore.*
 import gardening.usecases.SubstrateCatalog
 import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult}
 import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}

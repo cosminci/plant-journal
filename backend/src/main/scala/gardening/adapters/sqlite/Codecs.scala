@@ -3,6 +3,7 @@ package gardening.adapters.sqlite
 import cats.syntax.either.*
 import com.augustnagro.magnum.DbCodec
 import gardening.domain.*
+import gardening.domain.plants.PlantStatus
 import io.circe.{Codec, Decoder, Encoder}
 import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.numeric.Interval
@@ -16,6 +17,8 @@ private[sqlite] object Codecs:
     value => PlantId(decodeOrThrowCorruption(Option(value).toRight(RuntimeException("missing stored plant id")))),
     _.value
   )
+
+  given DbCodec[PlantStatus] = DbCodec[String].biMap(PlantStatus.valueOf, _.productPrefix)
 
   given storedInstant: DbCodec[Instant] = DbCodec[String].biMap(
     value => decodeOrThrowCorruption(Try(Instant.parse(value)).toEither.leftMap(RuntimeException(s"invalid stored timestamp: $value", _))),

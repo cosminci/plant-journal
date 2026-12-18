@@ -16,17 +16,19 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
   test("should add an active pesticide with a generated identifier"):
     val data      = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
     val pesticide = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
-    val refs      = Refs()
-    val catalog   = buildPesticideCatalog(refs, addResult = AddPesticideResult.Added(pesticide))
+    val store     = ScriptedPesticideStore(addition = AddPesticideResult.Added(pesticide))
+    val catalog   = buildPesticideCatalog(store)
 
-    assertEquals(catalog.add(data), AddPesticideResult.Added(pesticide))
-    assertEquals(refs.added.get(), Vector(pesticide))
-    assertEquals(refs.updated.get(), Vector.empty)
+    val result = catalog.add(data)
+
+    assertEquals(result, AddPesticideResult.Added(pesticide))
+    assertEquals(store.added.get(), Vector(pesticide))
+    assertEquals(store.updated.get(), Vector.empty)
 
   test("should list pesticides"):
     val data      = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
     val pesticide = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
-    val catalog   = buildPesticideCatalog(listResult = ListPesticidesResult.Listed(Vector(pesticide)))
+    val catalog   = buildPesticideCatalog(ScriptedPesticideStore(listed = ListPesticidesResult.Listed(Vector(pesticide))))
 
     assertEquals(catalog.list, ListPesticidesResult.Listed(Vector(pesticide)))
 
@@ -36,108 +38,102 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
     val revised     = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("3g/L").some)
     val cases       = List((before = withoutInfo, after = previous), (before = previous, after = previous), (before = previous, after = revised))
     cases.foreach: scenario =>
-      val refs     = Refs()
       val existing = Pesticide(PesticideId(buildUuid(32)), scenario.before, PesticideStatus.Active)
       val edited   = existing.copy(data = scenario.after)
-      val catalog  = buildPesticideCatalog(refs, readResult = ReadPesticideResult.Found(existing))
+      val store    = ScriptedPesticideStore(stored = ReadPesticideResult.Found(existing))
+      val catalog  = buildPesticideCatalog(store)
 
-      assertEquals(catalog.edit(existing.id, scenario.after), ChangePesticideResult.Updated(edited))
-      assertEquals(refs.updated.get(), Vector(edited))
+      val result = catalog.edit(existing.id, scenario.after)
+
+      assertEquals(result, ChangePesticideResult.Updated(edited))
+      assertEquals(store.updated.get(), Vector(edited))
 
   test("should archive an active pesticide"):
     val data     = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, PesticideInfo("2g/L").some)
     val existing = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
     val archived = existing.copy(status = PesticideStatus.Archived)
-    val refs     = Refs()
-    val catalog  = buildPesticideCatalog(refs, readResult = ReadPesticideResult.Found(existing))
+    val store    = ScriptedPesticideStore(stored = ReadPesticideResult.Found(existing))
+    val catalog  = buildPesticideCatalog(store)
 
-    assertEquals(catalog.archive(existing.id), ChangePesticideResult.Updated(archived))
-    assertEquals(refs.updated.get(), Vector(archived))
+    val result = catalog.archive(existing.id)
+
+    assertEquals(result, ChangePesticideResult.Updated(archived))
+    assertEquals(store.updated.get(), Vector(archived))
 
   test("should report unknown and archived selected pesticides as unavailable"):
     val data      = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
     val active    = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
     val archived  = Pesticide(PesticideId(buildUuid(33)), data, PesticideStatus.Archived)
     val unknownId = PesticideId(buildUuid(34))
-    val catalog   = buildPesticideCatalog(listResult = ListPesticidesResult.Listed(Vector(active, archived)))
+    val catalog   = buildPesticideCatalog(ScriptedPesticideStore(listed = ListPesticidesResult.Listed(Vector(active, archived))))
 
     val findResult = catalog.findUnavailable(Set(active.id, archived.id, unknownId))
 
-    assertEquals(findResult, FindUnavailablePesticidesResult.Found(Set(archived.id, unknownId)))
+    assertEquals(findResult, FindUnavailablePesticidesResult.Checked(Set(archived.id, unknownId)))
 
   test("should reject editing or archiving a missing pesticide without writing"):
     val id      = PesticideId(buildUuid(32))
     val data    = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
-    val refs    = Refs()
-    val catalog = buildPesticideCatalog(refs)
+    val store   = ScriptedPesticideStore()
+    val catalog = buildPesticideCatalog(store)
 
     assertEquals(catalog.edit(id, data), ChangePesticideResult.PesticideMissing)
     assertEquals(catalog.archive(id), ChangePesticideResult.PesticideMissing)
-    assertEquals(refs.updated.get(), Vector.empty)
+    assertEquals(store.updated.get(), Vector.empty)
 
   test("should reject editing or re-archiving an already-archived pesticide without writing"):
     val data     = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
     val archived = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Archived)
-    val refs     = Refs()
-    val catalog  = buildPesticideCatalog(refs, readResult = ReadPesticideResult.Found(archived))
+    val store    = ScriptedPesticideStore(stored = ReadPesticideResult.Found(archived))
+    val catalog  = buildPesticideCatalog(store)
 
     assertEquals(catalog.edit(archived.id, data), ChangePesticideResult.PesticideArchived)
     assertEquals(catalog.archive(archived.id), ChangePesticideResult.PesticideArchived)
-    assertEquals(refs.updated.get(), Vector.empty)
+    assertEquals(store.updated.get(), Vector.empty)
 
-  test("should preserve pesticide catalog read and write failures"):
-    val data           = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
-    val pesticide      = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
-    val storageFailure = RuntimeException("storage unavailable")
-    val writeFailure   = RuntimeException("write unavailable")
-    val refs           = Refs()
-    val catalog        = buildPesticideCatalog(
-      refs,
-      listResult = ListPesticidesResult.Failure(storageFailure),
-      addResult = AddPesticideResult.Failure(storageFailure),
-      readResult = ReadPesticideResult.Failure(storageFailure)
-    )
-    val writeFailingCatalog =
-      buildPesticideCatalog(
-        refs,
-        readResult = ReadPesticideResult.Found(pesticide),
-        updateResult = UpdatePesticideResult.Failure(writeFailure)
-      )
-
-    assertEquals(catalog.list, ListPesticidesResult.Failure(storageFailure))
-    assertEquals(catalog.add(data), AddPesticideResult.Failure(storageFailure))
-    assertEquals(catalog.edit(pesticide.id, data), ChangePesticideResult.Failure(storageFailure))
-    assertEquals(catalog.archive(pesticide.id), ChangePesticideResult.Failure(storageFailure))
-    assertEquals(writeFailingCatalog.edit(pesticide.id, data), ChangePesticideResult.Failure(writeFailure))
-    assertEquals(writeFailingCatalog.archive(pesticide.id), ChangePesticideResult.Failure(writeFailure))
-    assertEquals(refs.added.get(), Vector(pesticide))
-    assertEquals(refs.updated.get(), Vector(pesticide, pesticide.copy(status = PesticideStatus.Archived)))
-
-  test("should preserve a catalog read failure when finding unavailable pesticides"):
-    val failure = RuntimeException("storage unavailable")
+  test("should preserve pesticide catalog read and add failures"):
+    val data    = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
     val id      = PesticideId(buildUuid(32))
-    val catalog = buildPesticideCatalog(listResult = ListPesticidesResult.Failure(failure))
+    val failure = RuntimeException("storage unavailable")
+    val store   = ScriptedPesticideStore(
+      listed = ListPesticidesResult.Failure(failure),
+      stored = ReadPesticideResult.Failure(failure),
+      addition = AddPesticideResult.Failure(failure)
+    )
+    val catalog = buildPesticideCatalog(store)
 
-    assertEquals(catalog.findUnavailable(Set(id)), FindUnavailablePesticidesResult.Failure(failure))
+    assertEquals(catalog.list, ListPesticidesResult.Failure(failure))
+    assertEquals(catalog.findUnavailable(Set(id)), FindUnavailablePesticidesResult.ReadFailed(failure))
+    assertEquals(catalog.add(data), AddPesticideResult.Failure(failure))
+    assertEquals(catalog.edit(id, data), ChangePesticideResult.Failure(failure))
+    assertEquals(catalog.archive(id), ChangePesticideResult.Failure(failure))
+    assertEquals(store.updated.get(), Vector.empty)
 
-  final private case class Refs():
+  test("should preserve pesticide catalog update failures"):
+    val data      = PesticideData(PesticideName("Sulfur"), PesticideType.Fungicide, none)
+    val pesticide = Pesticide(PesticideId(buildUuid(32)), data, PesticideStatus.Active)
+    val failure   = RuntimeException("write unavailable")
+    val store     = ScriptedPesticideStore(stored = ReadPesticideResult.Found(pesticide), revision = UpdatePesticideResult.Failure(failure))
+    val catalog   = buildPesticideCatalog(store)
+
+    assertEquals(catalog.edit(pesticide.id, data), ChangePesticideResult.Failure(failure))
+    assertEquals(catalog.archive(pesticide.id), ChangePesticideResult.Failure(failure))
+    assertEquals(store.updated.get(), Vector(pesticide, pesticide.copy(status = PesticideStatus.Archived)))
+
+  final private class ScriptedPesticideStore(
+      listed: ListPesticidesResult = ListPesticidesResult.Listed(Vector.empty),
+      stored: ReadPesticideResult = ReadPesticideResult.Missing,
+      addition: AddPesticideResult = AddPesticideResult.Failure(RuntimeException("unexpected add")),
+      revision: UpdatePesticideResult = UpdatePesticideResult.Updated
+  ) extends PesticideStore:
     val added   = AtomicReference(Vector.empty[Pesticide])
     val updated = AtomicReference(Vector.empty[Pesticide])
 
-  private def buildPesticideCatalog(
-      refs: Refs = Refs(),
-      listResult: ListPesticidesResult = ListPesticidesResult.Listed(Vector.empty),
-      addResult: AddPesticideResult = AddPesticideResult.Failure(RuntimeException("unexpected add")),
-      readResult: ReadPesticideResult = ReadPesticideResult.Missing,
-      updateResult: UpdatePesticideResult = UpdatePesticideResult.Updated
-  ) =
-    val store = new PesticideStore:
-      override def list: ListPesticidesResult                 = listResult
-      override def read(id: PesticideId): ReadPesticideResult = readResult
-      override def add(value: Pesticide): AddPesticideResult  =
-        refs.added.updateAndGet(_ :+ value).pipe(_ => addResult)
-      override def update(value: Pesticide): UpdatePesticideResult =
-        refs.updated.updateAndGet(_ :+ value).pipe(_ => updateResult)
-    given PesticideCatalogMetricsApi with
-      def setPesticideDisplayNames(pesticides: Vector[(PesticideId, String)]): Unit = ()
+    def list: ListPesticidesResult                      = listed
+    def read(id: PesticideId): ReadPesticideResult      = stored
+    def add(value: Pesticide): AddPesticideResult       = added.updateAndGet(_ :+ value).pipe(_ => addition)
+    def update(value: Pesticide): UpdatePesticideResult = updated.updateAndGet(_ :+ value).pipe(_ => revision)
+
+  private def buildPesticideCatalog(store: PesticideStore) =
+    given PesticideCatalogMetricsApi = _ => ()
     PesticideCatalog.make(using store, () => buildUuid(32))

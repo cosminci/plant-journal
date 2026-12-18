@@ -10,6 +10,8 @@ The service does not depend on a scraper. See [Grafana provisioning](../grafana/
 
 - Join current display names from the info series onto identifier-based series. Do not group historical events by a mutable name.
 
+- Plant count and plant info series read the journal at each scrape. A failed read omits the affected series from that scrape.
+
 - Event counters reset at process restart and do not reconstruct journal history. Plot increases over a time interval.
 
 - The attention feed gauge measures recent heartbeats. Use it as an activity signal, not an exact connection count.

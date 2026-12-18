@@ -10,5 +10,5 @@ trait PesticideReader:
 
 object PesticideReader:
   enum FindUnavailablePesticidesResult:
-    case Found(unavailable: Set[PesticideId])
-    case Failure(reason: Throwable)
+    case Checked(unavailable: Set[PesticideId])
+    case ReadFailed(reason: Throwable)

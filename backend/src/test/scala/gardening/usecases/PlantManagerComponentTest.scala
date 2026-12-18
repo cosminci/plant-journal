@@ -6,14 +6,15 @@ import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
-import gardening.ports.PlantStore.*
+import gardening.ports.PlantStore.{AddPlantResult, ReadPlantResult, UpdatePlantResult}
 import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
 import gardening.usecases.PlantManager.*
 import gardening.usecases.SubstrateComponentReader.FindUnavailableComponentsResult
 import io.github.iltotore.iron.{autoRefine, *}
+import ox.discard
 
 import java.time.{Instant, LocalDate}
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 import scala.language.experimental.captureChecking
 import scala.util.chaining.scalaUtilChainingOps
 
@@ -26,14 +27,15 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val registeredAt = Instant.EPOCH
     val id           = buildUuid(1)
     val expected     = Plant(PlantId(id.toString), details, registeredAt)
-    val refs         = Refs()
-    val manager      = buildPlantManager(refs)
+    val store        = ScriptedPlantStore()
+    val refresh      = RecordedRefresh()
+    val manager      = buildPlantManager(store, refreshAttention = refresh)
 
     val createResult = manager.create(details.species, details.maybeNickname, details.location, substrate)
 
     assertEquals(createResult, CreatePlantResult.Created(expected))
-    assertEquals(refs.createdPlants.get(), Vector(expected))
-    assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+    assertEquals(store.added.get(), Vector(expected))
+    assertEquals(refresh.runs.get(), 0)
 
   private val perlite          = SubstrateComponentId(buildUuid(3))
   private val initialSubstrate = Substrate.of(List(SubstratePart(perlite, share = 100))).getOrElse(fail("invalid test substrate"))
@@ -46,59 +48,26 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val species   = Species("Monstera deliciosa")
     val location  = Location("Living room")
     val expected  = plant.copy(details = plant.details.copy(species, maybeNickname = None, location, substrate))
-    val refs      = Refs()
-    val manager   = buildPlantManager(refs)
+    val store     = ScriptedPlantStore()
+    val refresh   = RecordedRefresh()
+    val manager   = buildPlantManager(store, refreshAttention = refresh)
 
     val editResult = manager.edit(plant.id, species, maybeNickname = None, location, substrate)
 
     assertEquals(editResult, EditPlantResult.Edited(expected))
-    assertEquals(refs.updatedPlants.get(), Vector(expected))
-    assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+    assertEquals(store.updated.get(), Vector(expected))
+    assertEquals(refresh.runs.get(), 0)
 
   test("should archive an active plant even if its substrate is unavailable and refresh attention after saving"):
-    val refs    = Refs()
-    val manager = buildPlantManager(refs, componentCheck = FindUnavailableComponentsResult.Checked(Set(perlite)))
+    val store   = ScriptedPlantStore()
+    val refresh = RecordedRefresh()
+    val manager = buildPlantManager(store, components = FindUnavailableComponentsResult.Checked(Set(perlite)), refreshAttention = refresh)
 
     val archiveResult = manager.archive(plant.id)
 
     assertEquals(archiveResult, ArchivePlantResult.Archived)
-    assertEquals(refs.archivedPlants.get(), Vector(plant.id))
-    assertEquals(refs.attentionRefreshes.get(), Vector(()))
-
-  test("should list active and archived plants"):
-    val otherActive      = plant.copy(id = PlantId(buildUuid(2).toString))
-    val archived         = plant.copy(id = PlantId(buildUuid(9).toString), details = plant.details.copy(status = PlantStatus.Archived))
-    val activePlants     = Vector(plant, otherActive)
-    val archivedPlants   = Vector(archived)
-    val plantListResults = Map(
-      PlantStatus.Active   -> ListPlantsResult.Listed(activePlants),
-      PlantStatus.Archived -> ListPlantsResult.Listed(archivedPlants)
-    )
-    val manager = buildPlantManager(plants = PlantReplies(lists = plantListResults))
-
-    val activePlantsResult   = manager.list(PlantStatus.Active)
-    val archivedPlantsResult = manager.list(PlantStatus.Archived)
-
-    assertEquals(activePlantsResult, ListPlantsResult.Listed(activePlants))
-    assertEquals(archivedPlantsResult, ListPlantsResult.Listed(archivedPlants))
-
-  test("should report a failed archived plant read"):
-    val failure          = RuntimeException("archived read failed")
-    val plantListResults = Map(PlantStatus.Archived -> ListPlantsResult.ReadFailed(failure))
-    val manager          = buildPlantManager(plants = PlantReplies(lists = plantListResults))
-
-    val archivedPlantsResult = manager.list(PlantStatus.Archived)
-
-    assertEquals(archivedPlantsResult, ListPlantsResult.ReadFailed(failure))
-
-  private val countFailure = RuntimeException("count unavailable")
-  List(CountArchivedPlantsResult.Counted(4L), CountArchivedPlantsResult.ReadFailed(countFailure)).foreach: expected =>
-    test(s"should return $expected from the archived count independently of plant lists"):
-      val manager = buildPlantManager(plants = PlantReplies(countArchived = expected))
-
-      val countArchivedResult = manager.countArchived
-
-      assertEquals(countArchivedResult, expected)
+    assertEquals(store.archived.get(), Vector(plant.id))
+    assertEquals(refresh.runs.get(), 1)
 
   test("should read an empty dormancy history for a plant without periods"):
     val manager = buildPlantManager()
@@ -107,21 +76,23 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
 
     assertEquals(historyResult, ReadDormancyHistoryResult.Listed(Vector.empty))
 
+  private val generatedId = buildUuid(1)
+
   test("should start dormancy on the day the previous period ended"):
     val start    = LocalDate.of(1970, 1, 1)
     val end      = start.plusDays(1)
     val previous = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), startedAt = start, maybeEndedAt = end.some)
     val opened   = DormancyPeriod(DormancyPeriodId(generatedId.toString), startedAt = end, maybeEndedAt = None)
     val now      = DormancyDay.toMidnightInstant(end)
-    val history  = ListDormancyPeriodsResult.Read(Vector(previous))
-    val refs     = Refs()
-    val manager  = buildPlantManager(refs, dormancy = DormancyReplies(history = history), now = now)
+    val dormancy = ScriptedDormancyStore(history = ListDormancyPeriodsResult.Read(Vector(previous)))
+    val refresh  = RecordedRefresh()
+    val manager  = buildPlantManager(dormancy = dormancy, refreshAttention = refresh, now = now)
 
     val result = manager.editDormancy(plant.id, DormancyEdit.Start)
 
     assertEquals(result, EditDormancyResult.Edited(Vector(previous, opened)))
-    assertEquals(refs.periodInserts.get(), Vector(plant.id -> opened))
-    assertEquals(refs.attentionRefreshes.get(), Vector(()))
+    assertEquals(dormancy.inserted.get(), Vector(plant.id -> opened))
+    assertEquals(refresh.runs.get(), 1)
 
   test("should end dormancy on the day it started"):
     val start    = LocalDate.of(1970, 1, 1)
@@ -130,15 +101,15 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val current  = DormancyPeriod(DormancyPeriodId(buildUuid(3).toString), startedAt = end, maybeEndedAt = None)
     val closed   = current.copy(maybeEndedAt = end.some)
     val now      = DormancyDay.toMidnightInstant(end)
-    val history  = ListDormancyPeriodsResult.Read(Vector(previous, current))
-    val refs     = Refs()
-    val manager  = buildPlantManager(refs, dormancy = DormancyReplies(history = history), now = now)
+    val dormancy = ScriptedDormancyStore(history = ListDormancyPeriodsResult.Read(Vector(previous, current)))
+    val refresh  = RecordedRefresh()
+    val manager  = buildPlantManager(dormancy = dormancy, refreshAttention = refresh, now = now)
 
     val result = manager.editDormancy(plant.id, DormancyEdit.End)
 
     assertEquals(result, EditDormancyResult.Edited(Vector(previous, closed)))
-    assertEquals(refs.periodUpdates.get(), Vector(plant.id -> NonEmptyList.one(closed)))
-    assertEquals(refs.attentionRefreshes.get(), Vector(()))
+    assertEquals(dormancy.updated.get(), Vector(plant.id -> NonEmptyList.one(closed)))
+    assertEquals(refresh.runs.get(), 1)
 
   test("should preserve a period ID when correcting its dates"):
     val start     = LocalDate.of(1970, 1, 2)
@@ -146,15 +117,15 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     val corrected = original.copy(startedAt = start.minusDays(1))
     val updates   = NonEmptyList.one(corrected)
     val now       = DormancyDay.toMidnightInstant(start)
-    val history   = ListDormancyPeriodsResult.Read(Vector(original))
-    val refs      = Refs()
-    val manager   = buildPlantManager(refs, dormancy = DormancyReplies(history = history), now = now)
+    val dormancy  = ScriptedDormancyStore(history = ListDormancyPeriodsResult.Read(Vector(original)))
+    val refresh   = RecordedRefresh()
+    val manager   = buildPlantManager(dormancy = dormancy, refreshAttention = refresh, now = now)
 
     val result = manager.editDormancy(plant.id, DormancyEdit.CorrectDates(updates))
 
     assertEquals(result, EditDormancyResult.Edited(Vector(corrected)))
-    assertEquals(refs.periodUpdates.get(), Vector(plant.id -> updates))
-    assertEquals(refs.attentionRefreshes.get(), Vector(()))
+    assertEquals(dormancy.updated.get(), Vector(plant.id -> updates))
+    assertEquals(refresh.runs.get(), 1)
 
   final private case class CatalogCheckCase(check: FindUnavailableComponentsResult, registration: CreatePlantResult, edit: EditPlantResult)
   private val leca           = SubstrateComponentId(buildUuid(7))
@@ -170,30 +141,31 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     test(s"should return ${scenario.registration} and ${scenario.edit} without writing a plant"):
       val substrate = Substrate.of(List(SubstratePart(leca, share = 100))).getOrElse(fail("invalid test substrate"))
       val details   = plant.details
-      val refs      = Refs()
-      val manager   = buildPlantManager(refs, componentCheck = scenario.check)
+      val store     = ScriptedPlantStore()
+      val manager   = buildPlantManager(store, components = scenario.check)
 
       val createResult = manager.create(details.species, details.maybeNickname, details.location, substrate)
       val editResult   = manager.edit(plant.id, details.species, details.maybeNickname, details.location, substrate)
 
       assertEquals(createResult, scenario.registration)
       assertEquals(editResult, scenario.edit)
-      assertEquals(refs.createdPlants.get(), Vector.empty)
-      assertEquals(refs.updatedPlants.get(), Vector.empty)
+      assertEquals(store.added.get(), Vector.empty)
+      assertEquals(store.updated.get(), Vector.empty)
 
   test("should report a failed registration write"):
     val failure  = RuntimeException("plant store unavailable")
     val details  = plant.details
     val now      = Instant.EPOCH
     val expected = Plant(PlantId(generatedId.toString), details, now)
-    val refs     = Refs()
-    val manager  = buildPlantManager(refs, plants = PlantReplies(add = AddPlantResult.AddFailed(failure)))
+    val store    = ScriptedPlantStore(addition = AddPlantResult.AddFailed(failure))
+    val refresh  = RecordedRefresh()
+    val manager  = buildPlantManager(store, refreshAttention = refresh)
 
     val createResult = manager.create(details.species, details.maybeNickname, details.location, details.substrate)
 
     assertEquals(createResult, CreatePlantResult.CreateFailed(failure))
-    assertEquals(refs.createdPlants.get(), Vector(expected))
-    assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+    assertEquals(store.added.get(), Vector(expected))
+    assertEquals(refresh.runs.get(), 0)
 
   final private case class PlantReadCase(plantReadResult: ReadPlantResult, edit: EditPlantResult)
   private val plantOffline  = RuntimeException("plant store unavailable")
@@ -206,58 +178,65 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     test(s"should return ${scenario.edit} without writing an edit"):
       val substrate = Substrate.of(List(SubstratePart(leca, share = 100))).getOrElse(fail("invalid test substrate"))
       val details   = plant.details
-      val refs      = Refs()
-      val manager   = buildPlantManager(refs, plants = PlantReplies(read = scenario.plantReadResult))
+      val store     = ScriptedPlantStore(stored = scenario.plantReadResult)
+      val refresh   = RecordedRefresh()
+      val manager   = buildPlantManager(store, refreshAttention = refresh)
 
       val editResult = manager.edit(plant.id, details.species, details.maybeNickname, details.location, substrate)
 
       assertEquals(editResult, scenario.edit)
-      assertEquals(refs.updatedPlants.get(), Vector.empty)
-      assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+      assertEquals(store.updated.get(), Vector.empty)
+      assertEquals(refresh.runs.get(), 0)
 
-  final private case class PlantWriteCase(write: UpdatePlantResult, edit: EditPlantResult, archive: ArchivePlantResult)
-  private val updateFailed = PlantWriteCase(
-    UpdatePlantResult.UpdateFailed(plantOffline),
-    EditPlantResult.EditFailed(plantOffline),
-    ArchivePlantResult.ArchiveFailed(plantOffline)
-  )
   List(
-    PlantWriteCase(UpdatePlantResult.PlantMissing, EditPlantResult.PlantMissing, ArchivePlantResult.PlantMissing),
-    PlantWriteCase(UpdatePlantResult.TransitionRejected, EditPlantResult.PlantArchived, ArchivePlantResult.PlantArchived),
-    updateFailed
-  ).foreach: scenario =>
-    test(s"should report ${scenario.write} after attempting edits and archives without refreshing attention"):
+    UpdatePlantResult.PlantMissing               -> EditPlantResult.PlantMissing,
+    UpdatePlantResult.TransitionRejected         -> EditPlantResult.PlantArchived,
+    UpdatePlantResult.UpdateFailed(plantOffline) -> EditPlantResult.EditFailed(plantOffline)
+  ).foreach: (revision, expected) =>
+    test(s"should return $expected when the store reports $revision for an edit"):
       val details = plant.details.copy(location = Location("Kitchen"))
       val edited  = plant.copy(details = details)
-      val refs    = Refs()
-      val manager = buildPlantManager(refs, plants = PlantReplies(write = scenario.write))
+      val store   = ScriptedPlantStore(revision = revision)
+      val refresh = RecordedRefresh()
+      val manager = buildPlantManager(store, refreshAttention = refresh)
 
-      val editResult    = manager.edit(plant.id, details.species, details.maybeNickname, details.location, details.substrate)
+      val editResult = manager.edit(plant.id, details.species, details.maybeNickname, details.location, details.substrate)
+
+      assertEquals(editResult, expected)
+      assertEquals(store.updated.get(), Vector(edited))
+      assertEquals(refresh.runs.get(), 0)
+
+  List(
+    PlantStore.ArchivePlantResult.PlantMissing                -> ArchivePlantResult.PlantMissing,
+    PlantStore.ArchivePlantResult.PlantArchived               -> ArchivePlantResult.PlantArchived,
+    PlantStore.ArchivePlantResult.ArchiveFailed(plantOffline) -> ArchivePlantResult.ArchiveFailed(plantOffline)
+  ).foreach: (archival, expected) =>
+    test(s"should return $expected without refreshing attention when the store reports $archival"):
+      val store   = ScriptedPlantStore(archival = archival)
+      val refresh = RecordedRefresh()
+      val manager = buildPlantManager(store, refreshAttention = refresh)
+
       val archiveResult = manager.archive(plant.id)
 
-      assertEquals(editResult, scenario.edit)
-      assertEquals(archiveResult, scenario.archive)
-      assertEquals(refs.updatedPlants.get(), Vector(edited))
-      assertEquals(refs.archivedPlants.get(), Vector(plant.id))
-      assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+      assertEquals(archiveResult, expected)
+      assertEquals(store.archived.get(), Vector(plant.id))
+      assertEquals(refresh.runs.get(), 0)
 
   test("should keep an archived plant's history readable but reject starting dormancy"):
-    val start   = LocalDate.of(1970, 1, 1)
-    val period  = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), startedAt = start, maybeEndedAt = start.some)
-    val refs    = Refs()
-    val manager =
-      buildPlantManager(
-        refs,
-        plants = PlantReplies(read = ReadPlantResult.Found(archivedPlant)),
-        dormancy = DormancyReplies(history = ListDormancyPeriodsResult.Read(Vector(period)))
-      )
+    val start    = LocalDate.of(1970, 1, 1)
+    val period   = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), startedAt = start, maybeEndedAt = start.some)
+    val store    = ScriptedPlantStore(stored = ReadPlantResult.Found(archivedPlant))
+    val dormancy = ScriptedDormancyStore(history = ListDormancyPeriodsResult.Read(Vector(period)))
+    val refresh  = RecordedRefresh()
+    val manager  = buildPlantManager(store, dormancy, refreshAttention = refresh)
 
     val historyResult = manager.readDormancyHistory(plant.id)
     val editResult    = manager.editDormancy(plant.id, DormancyEdit.Start)
 
     assertEquals(historyResult, ReadDormancyHistoryResult.Listed(Vector(period)))
     assertEquals(editResult, EditDormancyResult.PlantArchived)
-    assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+    assertEquals(dormancy.inserted.get(), Vector.empty)
+    assertEquals(refresh.runs.get(), 0)
 
   private val registrationDay = LocalDate.of(1970, 1, 1)
   private val openPeriod      = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), startedAt = registrationDay, maybeEndedAt = None)
@@ -267,16 +246,16 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     InvalidTransition(DormancyEdit.End, periods = Vector.empty[DormancyPeriod], condition = "no period is open")
   ).foreach: scenario =>
     test(s"should reject ${scenario.edit} when ${scenario.condition}"):
-      val refs    = Refs()
-      val history = ListDormancyPeriodsResult.Read(scenario.periods)
-      val manager = buildPlantManager(refs, dormancy = DormancyReplies(history = history))
+      val dormancy = ScriptedDormancyStore(history = ListDormancyPeriodsResult.Read(scenario.periods))
+      val refresh  = RecordedRefresh()
+      val manager  = buildPlantManager(dormancy = dormancy, refreshAttention = refresh)
 
       val result = manager.editDormancy(plant.id, scenario.edit)
 
       assertEquals(result, EditDormancyResult.InvalidDates)
-      assertEquals(refs.periodInserts.get(), Vector.empty)
-      assertEquals(refs.periodUpdates.get(), Vector.empty)
-      assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+      assertEquals(dormancy.inserted.get(), Vector.empty)
+      assertEquals(dormancy.updated.get(), Vector.empty)
+      assertEquals(refresh.runs.get(), 0)
 
   private val nextDay        = registrationDay.plusDays(1)
   private val previousPeriod = DormancyPeriod(DormancyPeriodId(buildUuid(3).toString), startedAt = registrationDay, maybeEndedAt = nextDay.some)
@@ -291,15 +270,15 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
     InvalidCorrection(reason = "that closes a period", updates = NonEmptyList.one(currentPeriod.copy(maybeEndedAt = nextDay.some)))
   ).foreach: scenario =>
     test(s"should reject a dormancy correction ${scenario.reason} without writing or refreshing attention"):
-      val history = ListDormancyPeriodsResult.Read(Vector(previousPeriod, currentPeriod))
-      val refs    = Refs()
-      val manager = buildPlantManager(refs, dormancy = DormancyReplies(history = history), now = DormancyDay.toMidnightInstant(nextDay))
+      val dormancy = ScriptedDormancyStore(history = ListDormancyPeriodsResult.Read(Vector(previousPeriod, currentPeriod)))
+      val refresh  = RecordedRefresh()
+      val manager  = buildPlantManager(dormancy = dormancy, refreshAttention = refresh, now = DormancyDay.toMidnightInstant(nextDay))
 
       val result = manager.editDormancy(plant.id, DormancyEdit.CorrectDates(scenario.updates))
 
       assertEquals(result, EditDormancyResult.InvalidDates)
-      assertEquals(refs.periodUpdates.get(), Vector.empty)
-      assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+      assertEquals(dormancy.updated.get(), Vector.empty)
+      assertEquals(refresh.runs.get(), 0)
 
   final private case class UnreadablePlant(plantReadResult: ReadPlantResult, history: ReadDormancyHistoryResult, edit: EditDormancyResult)
   private val missingPlant = UnreadablePlant(ReadPlantResult.RecordMissing, ReadDormancyHistoryResult.PlantMissing, EditDormancyResult.PlantMissing)
@@ -310,109 +289,103 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
   )
   List(missingPlant, failedPlantRead).foreach: scenario =>
     test(s"should report ${scenario.history} and ${scenario.edit} without starting dormancy"):
-      val refs    = Refs()
-      val manager = buildPlantManager(refs, plants = PlantReplies(read = scenario.plantReadResult))
+      val store    = ScriptedPlantStore(stored = scenario.plantReadResult)
+      val dormancy = ScriptedDormancyStore()
+      val refresh  = RecordedRefresh()
+      val manager  = buildPlantManager(store, dormancy, refreshAttention = refresh)
 
       val historyResult = manager.readDormancyHistory(plant.id)
       val editResult    = manager.editDormancy(plant.id, DormancyEdit.Start)
 
       assertEquals(historyResult, scenario.history)
       assertEquals(editResult, scenario.edit)
-      assertEquals(refs.periodInserts.get(), Vector.empty)
-      assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+      assertEquals(dormancy.inserted.get(), Vector.empty)
+      assertEquals(refresh.runs.get(), 0)
 
   test("should report a failed period read for both history and dormancy edits"):
-    val offline = RuntimeException("dormancy store offline")
-    val refs    = Refs()
-    val manager = buildPlantManager(refs, dormancy = DormancyReplies(history = ListDormancyPeriodsResult.ReadFailed(offline)))
+    val offline  = RuntimeException("dormancy store offline")
+    val dormancy = ScriptedDormancyStore(history = ListDormancyPeriodsResult.ReadFailed(offline))
+    val refresh  = RecordedRefresh()
+    val manager  = buildPlantManager(dormancy = dormancy, refreshAttention = refresh)
 
     val historyResult = manager.readDormancyHistory(plant.id)
     val editResult    = manager.editDormancy(plant.id, DormancyEdit.Start)
 
     assertEquals(historyResult, ReadDormancyHistoryResult.ReadFailed(offline))
     assertEquals(editResult, EditDormancyResult.EditFailed(offline))
-    assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+    assertEquals(dormancy.inserted.get(), Vector.empty)
+    assertEquals(refresh.runs.get(), 0)
 
   test("should report a failed insert when starting dormancy without refreshing attention"):
-    val offline = RuntimeException("dormancy store offline")
-    val period  = DormancyPeriod(DormancyPeriodId(generatedId.toString), startedAt = LocalDate.of(1970, 1, 1), maybeEndedAt = None)
-    val refs    = Refs()
-    val manager = buildPlantManager(refs, dormancy = DormancyReplies(insert = WriteDormancyResult.WriteFailed(offline)))
+    val offline  = RuntimeException("dormancy store offline")
+    val period   = DormancyPeriod(DormancyPeriodId(generatedId.toString), startedAt = LocalDate.of(1970, 1, 1), maybeEndedAt = None)
+    val dormancy = ScriptedDormancyStore(insertion = WriteDormancyResult.WriteFailed(offline))
+    val refresh  = RecordedRefresh()
+    val manager  = buildPlantManager(dormancy = dormancy, refreshAttention = refresh)
 
     val result = manager.editDormancy(plant.id, DormancyEdit.Start)
 
     assertEquals(result, EditDormancyResult.EditFailed(offline))
-    assertEquals(refs.periodInserts.get(), Vector(plant.id -> period))
-    assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+    assertEquals(dormancy.inserted.get(), Vector(plant.id -> period))
+    assertEquals(refresh.runs.get(), 0)
 
   test("should report a failed period update when ending dormancy without refreshing attention"):
-    val offline = RuntimeException("dormancy store offline")
-    val day     = LocalDate.of(1970, 1, 1)
-    val period  = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), startedAt = day, maybeEndedAt = None)
-    val updates = NonEmptyList.one(period.copy(maybeEndedAt = day.some))
-    val history = ListDormancyPeriodsResult.Read(Vector(period))
-    val refs    = Refs()
-    val manager = buildPlantManager(refs, dormancy = DormancyReplies(history = history, update = WriteDormancyResult.WriteFailed(offline)))
+    val offline  = RuntimeException("dormancy store offline")
+    val day      = LocalDate.of(1970, 1, 1)
+    val period   = DormancyPeriod(DormancyPeriodId(buildUuid(2).toString), startedAt = day, maybeEndedAt = None)
+    val updates  = NonEmptyList.one(period.copy(maybeEndedAt = day.some))
+    val history  = ListDormancyPeriodsResult.Read(Vector(period))
+    val dormancy = ScriptedDormancyStore(history = history, revision = WriteDormancyResult.WriteFailed(offline))
+    val refresh  = RecordedRefresh()
+    val manager  = buildPlantManager(dormancy = dormancy, refreshAttention = refresh)
 
     val result = manager.editDormancy(plant.id, DormancyEdit.End)
 
     assertEquals(result, EditDormancyResult.EditFailed(offline))
-    assertEquals(refs.periodUpdates.get(), Vector(plant.id -> updates))
-    assertEquals(refs.attentionRefreshes.get(), Vector.empty)
+    assertEquals(dormancy.updated.get(), Vector(plant.id -> updates))
+    assertEquals(refresh.runs.get(), 0)
 
-  final private case class Refs():
-    val createdPlants      = AtomicReference(Vector.empty[Plant])
-    val updatedPlants      = AtomicReference(Vector.empty[Plant])
-    val archivedPlants     = AtomicReference(Vector.empty[PlantId])
-    val periodInserts      = AtomicReference(Vector.empty[(PlantId, DormancyPeriod)])
-    val periodUpdates      = AtomicReference(Vector.empty[(PlantId, NonEmptyList[DormancyPeriod])])
-    val attentionRefreshes = AtomicReference(Vector.empty[Unit])
+  final private class ScriptedPlantStore(
+      stored: ReadPlantResult = ReadPlantResult.Found(plant),
+      addition: AddPlantResult = AddPlantResult.Added,
+      revision: UpdatePlantResult = UpdatePlantResult.Updated,
+      archival: PlantStore.ArchivePlantResult = PlantStore.ArchivePlantResult.Archived
+  ) extends PlantStore:
+    val added    = AtomicReference(Vector.empty[Plant])
+    val updated  = AtomicReference(Vector.empty[Plant])
+    val archived = AtomicReference(Vector.empty[PlantId])
 
-  final private case class PlantReplies(
-      add: AddPlantResult = AddPlantResult.Added,
-      lists: Map[PlantStatus, ListPlantsResult] = Map.empty,
-      countArchived: CountArchivedPlantsResult = CountArchivedPlantsResult.ReadFailed(RuntimeException("unexpected archived count")),
-      read: ReadPlantResult = ReadPlantResult.Found(plant),
-      write: UpdatePlantResult = UpdatePlantResult.Updated
-  )
+    def add(plant: Plant): AddPlantResult                      = added.updateAndGet(_ :+ plant).pipe(_ => addition)
+    def read(plant: PlantId): ReadPlantResult                  = stored
+    def update(plant: Plant): UpdatePlantResult                = updated.updateAndGet(_ :+ plant).pipe(_ => revision)
+    def archive(plant: PlantId): PlantStore.ArchivePlantResult = archived.updateAndGet(_ :+ plant).pipe(_ => archival)
 
-  final private case class DormancyReplies(
+  final private class ScriptedDormancyStore(
       history: ListDormancyPeriodsResult = ListDormancyPeriodsResult.Read(Vector.empty),
-      insert: WriteDormancyResult = WriteDormancyResult.Written,
-      update: WriteDormancyResult = WriteDormancyResult.Written
-  )
+      insertion: WriteDormancyResult = WriteDormancyResult.Written,
+      revision: WriteDormancyResult = WriteDormancyResult.Written
+  ) extends DormancyStore:
+    val inserted = AtomicReference(Vector.empty[(PlantId, DormancyPeriod)])
+    val updated  = AtomicReference(Vector.empty[(PlantId, NonEmptyList[DormancyPeriod])])
 
-  private val generatedId = buildUuid(1)
+    def listPeriods(plant: PlantId): ListDormancyPeriodsResult                    = history
+    def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult =
+      inserted.updateAndGet(_ :+ (plant -> period)).pipe(_ => insertion)
+    def updatePeriods(plant: PlantId, updates: NonEmptyList[DormancyPeriod]): WriteDormancyResult =
+      updated.updateAndGet(_ :+ (plant -> updates)).pipe(_ => revision)
+
+  final private class RecordedRefresh extends (() => Unit):
+    val runs = AtomicInteger(0)
+
+    def apply(): Unit = runs.incrementAndGet().discard
 
   private def buildPlantManager(
-      refs: Refs = Refs(),
-      plants: PlantReplies = PlantReplies(),
-      componentCheck: FindUnavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set.empty),
-      dormancy: DormancyReplies = DormancyReplies(),
+      store: PlantStore = ScriptedPlantStore(),
+      dormancy: DormancyStore = ScriptedDormancyStore(),
+      components: FindUnavailableComponentsResult = FindUnavailableComponentsResult.Checked(Set.empty),
+      refreshAttention: () => Unit = RecordedRefresh(),
       now: Instant = Instant.EPOCH
   ) =
-    val plantStore = new PlantStore:
-      def add(plant: Plant): AddPlantResult =
-        refs.createdPlants.updateAndGet(_ :+ plant).pipe(_ => plants.add)
-      def list(status: PlantStatus): ListPlantsResult =
-        plants.lists.getOrElse(status, fail(s"unexpected plant list: $status"))
-      def countArchived: CountArchivedPlantsResult = plants.countArchived
-      def read(plant: PlantId): ReadPlantResult    = plants.read
-      def update(plant: Plant): UpdatePlantResult  =
-        refs.updatedPlants.updateAndGet(_ :+ plant).pipe(_ => plants.write)
-      def archive(plant: PlantId): UpdatePlantResult =
-        refs.archivedPlants.updateAndGet(_ :+ plant).pipe(_ => plants.write)
-    val substrateCatalog: SubstrateComponentReader = _ => componentCheck
-    val dormancyStore                              = new DormancyStore:
-      def listPeriods(plant: PlantId): ListDormancyPeriodsResult                    = dormancy.history
-      def insertPeriod(plant: PlantId, period: DormancyPeriod): WriteDormancyResult =
-        refs.periodInserts.updateAndGet(_ :+ (plant -> period)).pipe(_ => dormancy.insert)
-      def updatePeriods(plant: PlantId, updates: NonEmptyList[DormancyPeriod]): WriteDormancyResult =
-        refs.periodUpdates.updateAndGet(_ :+ (plant -> updates)).pipe(_ => dormancy.update)
-    val refreshAttention = () =>
-      val _ = refs.attentionRefreshes.updateAndGet(_ :+ ())
-    given PlantManagerMetricsApi with
-      def setPlantsCount(status: PlantStatus, count: Long): Unit                              = ()
-      def incrementSubstrateComponent(component: SubstrateComponentId): Unit                  = ()
-      def setPlantsDisplayNames(status: PlantStatus, plants: Vector[(PlantId, String)]): Unit = ()
-    PlantManager.make(using plantStore, dormancyStore, substrateCatalog, () => generatedId, () => now, refreshAttention)
+    val reader: SubstrateComponentReader = _ => components
+    given PlantManagerMetricsApi         = _ => ()
+    PlantManager.make(using store, dormancy, reader, () => generatedId, () => now, refreshAttention)

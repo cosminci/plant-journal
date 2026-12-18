@@ -45,10 +45,10 @@ object PesticideCatalog:
 
     override def findUnavailable(selected: Set[PesticideId]): FindUnavailablePesticidesResult =
       store.list match
-        case ListPesticidesResult.Failure(reason)    => FindUnavailablePesticidesResult.Failure(reason)
+        case ListPesticidesResult.Failure(reason)    => FindUnavailablePesticidesResult.ReadFailed(reason)
         case ListPesticidesResult.Listed(pesticides) =>
           val active = pesticides.iterator.filter(_.status === PesticideStatus.Active).map(_.id).toSet
-          FindUnavailablePesticidesResult.Found(selected.diff(active))
+          FindUnavailablePesticidesResult.Checked(selected.diff(active))
 
     override def add(data: PesticideData): AddPesticideResult =
       store.add(Pesticide(PesticideId(ids.nextId()), data, PesticideStatus.Active)).tap:

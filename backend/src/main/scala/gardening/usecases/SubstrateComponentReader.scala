@@ -6,7 +6,7 @@ import SubstrateComponentReader.FindUnavailableComponentsResult
 import language.experimental.captureChecking
 
 trait SubstrateComponentReader:
-  def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult
+  def findUnavailable(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult
 
 object SubstrateComponentReader:
   enum FindUnavailableComponentsResult:

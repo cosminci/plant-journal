@@ -6,8 +6,6 @@ import gardening.domain.operations.*
 import OperationStore.*
 
 trait OperationStore:
-  def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult
-  def getOperationDateRange(plant: PlantId): GetOperationDateRangeResult
   def getLatestRepot(plant: PlantId): GetLatestRepotResult
   def getOperation(operation: OperationId): GetOperationResult
   def addOperation(operation: Operation, maybePlantSubstrate: Option[Substrate]): AddOperationResult
@@ -16,18 +14,9 @@ trait OperationStore:
 
 object OperationStore:
 
-  enum GetOperationDateRangeResult:
-    case Read(range: OperationDateRange)
-    case PlantMissing
-    case ReadFailed(reason: Throwable)
-
   enum GetOperationResult:
     case Read(operation: Operation)
     case RecordMissing
-    case ReadFailed(reason: Throwable)
-
-  enum GetOperationsResult:
-    case Read(page: OperationPage)
     case ReadFailed(reason: Throwable)
 
   enum GetLatestRepotResult:

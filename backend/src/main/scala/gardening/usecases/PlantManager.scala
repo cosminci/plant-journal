@@ -10,7 +10,7 @@ import gardening.domain.plants.*
 import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import gardening.ports.PlantStore.*
 import gardening.ports.{DormancyStore, PlantManagerMetricsApi, PlantStore}
-import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
+import gardening.usecases.SubstrateComponentReader.FindUnavailableComponentsResult
 import monocle.syntax.all.*
 
 import java.time.LocalDate
@@ -62,26 +62,26 @@ object PlantManager:
   def make(using
       store: PlantStore^,
       dormancy: DormancyStore^,
-      substrateCatalog: SubstrateCatalog^,
+      substrateCatalog: SubstrateComponentReader^,
       ids: IdGenerator^,
       clock: Clock^,
-      lock: ExclusiveLock^,
       refreshAttention: () => Unit
   )(using
       log: Logger^,
       metrics: PlantManagerMetricsApi^
-  ): PlantManager^{store, dormancy, substrateCatalog, ids, clock, lock, refreshAttention, log, metrics} =
+  ): PlantManager^{store, dormancy, substrateCatalog, ids, clock, refreshAttention, log, metrics} =
     new LivePlantManager
 
   final private class LivePlantManager(using
       store: PlantStore^,
       dormancy: DormancyStore^,
-      substrateCatalog: SubstrateCatalog^,
+      substrateCatalog: SubstrateComponentReader^,
       ids: IdGenerator^,
       clock: Clock^,
-      lock: ExclusiveLock^,
       refreshAttention: () => Unit
   )(using log: Logger^, metrics: PlantManagerMetricsApi^) extends PlantManager:
+
+    private val lock = ExclusiveLock.make()
 
     override def create(species: Species, maybeNickname: Option[Nickname], location: Location, substrate: Substrate): CreatePlantResult =
       findUnavailableComponents(substrate) match
@@ -199,17 +199,11 @@ object PlantManager:
 
     override def archive(plant: PlantId): ArchivePlantResult =
       val archiveResult = lock.exclusively:
-        store.read(plant) match
-          case ReadPlantResult.RecordMissing                                                             => ArchivePlantResult.PlantMissing
-          case ReadPlantResult.ReadFailed(reason)                                                        => ArchivePlantResult.ArchiveFailed(reason)
-          case ReadPlantResult.Found(storedPlant) if storedPlant.details.status === PlantStatus.Archived => ArchivePlantResult.PlantArchived
-          case ReadPlantResult.Found(storedPlant)                                                        =>
-            val archived = storedPlant.focus(_.details.status).replace(PlantStatus.Archived)
-            store.update(archived) match
-              case UpdatePlantResult.Updated              => ArchivePlantResult.Archived
-              case UpdatePlantResult.PlantMissing         => ArchivePlantResult.PlantMissing
-              case UpdatePlantResult.TransitionRejected   => ArchivePlantResult.PlantArchived
-              case UpdatePlantResult.UpdateFailed(reason) => ArchivePlantResult.ArchiveFailed(reason)
+        store.archive(plant) match
+          case UpdatePlantResult.Updated              => ArchivePlantResult.Archived
+          case UpdatePlantResult.PlantMissing         => ArchivePlantResult.PlantMissing
+          case UpdatePlantResult.TransitionRejected   => ArchivePlantResult.PlantArchived
+          case UpdatePlantResult.UpdateFailed(reason) => ArchivePlantResult.ArchiveFailed(reason)
       archiveResult.tap:
         case ArchivePlantResult.Archived =>
           log.info(s"plant archived ${plant.value}")

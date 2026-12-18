@@ -1,8 +1,9 @@
 package gardening.adapters.sqlite
 
+import cats.syntax.option.*
 import com.augustnagro.magnum.Transactor
 import gardening.TestIds.buildUuid
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
+import gardening.adapters.sqlite.SqliteHelpers.{corruptionMessage, execute, makeReadOnly}
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.ports.PhotoWriteJournal
@@ -113,9 +114,9 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       execute(resource.dataSource, command, key, "Add", plantId.value, date.toString, invalidPhotoId)
 
       resource.journal.findByKey(key) match
-        case PhotoJournalFindResult.FindFailed(DatabaseCorruption(reason)) =>
-          assertEquals(reason.getMessage, s"invalid stored photo write intent photo id: $invalidPhotoId")
-        case other => fail(s"expected FindFailed(DatabaseCorruption), got $other")
+        case PhotoJournalFindResult.FindFailed(error) =>
+          assertEquals(corruptionMessage(error), s"invalid stored photo id: $invalidPhotoId".some)
+        case other => fail(s"expected FindFailed(corruption), got $other")
 
   test("should report a corrupt stored photo id as a list failure"):
     Using.resource(openJournalResource): resource =>
@@ -124,9 +125,9 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       execute(resource.dataSource, command, key, "Add", plantId.value, date.toString, invalidPhotoId)
 
       resource.journal.list() match
-        case PhotoJournalListResult.ListFailed(DatabaseCorruption(reason)) =>
-          assertEquals(reason.getMessage, s"invalid stored photo write intent photo id: $invalidPhotoId")
-        case other => fail(s"expected ListFailed(DatabaseCorruption), got $other")
+        case PhotoJournalListResult.ListFailed(error) =>
+          assertEquals(corruptionMessage(error), s"invalid stored photo id: $invalidPhotoId".some)
+        case other => fail(s"expected ListFailed(corruption), got $other")
 
   test("should report an add photo write intent missing its plant_id as a read failure"):
     Using.resource(openJournalResource): resource =>
@@ -134,9 +135,9 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       execute(resource.dataSource, command, key, "Add", date.toString, photoId.value.toString)
 
       resource.journal.findByKey(key) match
-        case PhotoJournalFindResult.FindFailed(DatabaseCorruption(reason)) =>
-          assertEquals(reason.getMessage, s"add photo write intent $key is missing plant_id")
-        case other => fail(s"expected FindFailed(DatabaseCorruption), got $other")
+        case PhotoJournalFindResult.FindFailed(error) =>
+          assertEquals(corruptionMessage(error), "missing stored plant id".some)
+        case other => fail(s"expected FindFailed(corruption), got $other")
 
   test("should report a corrupt stored capturedAt as a read failure"):
     Using.resource(openJournalResource): resource =>
@@ -144,9 +145,9 @@ class SqlitePhotoWriteJournalSeamIntegrationTest extends FunSuite:
       execute(resource.dataSource, "update photo_write_intent set captured_at = ? where key = ?", "not-an-instant", key)
 
       resource.journal.findByKey(key) match
-        case PhotoJournalFindResult.FindFailed(DatabaseCorruption(reason)) =>
-          assertEquals(reason.getMessage, "invalid stored photo write intent capturedAt: not-an-instant")
-        case other => fail(s"expected FindFailed(DatabaseCorruption), got $other")
+        case PhotoJournalFindResult.FindFailed(error) =>
+          assertEquals(corruptionMessage(error), "invalid stored timestamp: not-an-instant".some)
+        case other => fail(s"expected FindFailed(corruption), got $other")
 
   final private case class JournalResource(connection: SqliteConnection, dataSource: DataSource, journal: PhotoWriteJournal) extends AutoCloseable:
     override def close(): Unit = connection.close()

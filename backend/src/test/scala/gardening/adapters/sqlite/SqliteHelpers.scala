@@ -13,6 +13,9 @@ object SqliteHelpers:
     val _         = statement.execute("PRAGMA query_only = ON")
     statement.close()
 
+  def corruptionMessage(error: Throwable): Option[String] =
+    Option(error.getCause).collect { case DatabaseCorruption(reason) => reason.getMessage }
+
   def execute(dataSource: DataSource, sql: String, parameters: String*): Unit =
     val connection = dataSource.getConnection()
     try

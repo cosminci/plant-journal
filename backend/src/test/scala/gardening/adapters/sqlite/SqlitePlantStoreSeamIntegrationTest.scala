@@ -3,7 +3,7 @@ package gardening.adapters.sqlite
 import cats.syntax.option.*
 import com.augustnagro.magnum.Transactor
 import gardening.TestIds.buildUuid
-import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
+import gardening.adapters.sqlite.SqliteHelpers.{corruptionMessage, execute, makeReadOnly}
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
@@ -82,8 +82,8 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       assertEquals(archivedPlantsBeforeResult, ListPlantsResult.Listed(Vector(archivedPlant)))
       assertEquals(activePlantsAfterResult, ListPlantsResult.Listed(Vector(activePlant)))
       archivedPlantsAfterResult match
-        case ListPlantsResult.ReadFailed(DatabaseCorruption(reason)) =>
-          assertEquals(reason.getMessage, "invalid stored substrate: DecodingFailure at : Empty")
+        case ListPlantsResult.ReadFailed(error) =>
+          assertEquals(corruptionMessage(error), "invalid stored substrate: DecodingFailure at : Empty".some)
         case other => fail(s"expected ReadFailed, got $other")
 
   test("should count zero archived plants in an empty store"):
@@ -107,7 +107,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       assertEquals(countArchivedResult, CountArchivedPlantsResult.Counted(1L))
       assertEquals(activePlantsResult, ListPlantsResult.Listed(Vector(Plant(PlantId("active"), defaultPlantDetails, Instant.EPOCH))))
 
-  test("should persist an active plant's archived status and retain readable operation history"):
+  test("should archive only an active plant's status and retain readable operation history"):
     Using.resource(openStoreResource): resource =>
       val dataSource = resource.dataSource
       seedPlant(dataSource, id = "p1")
@@ -118,8 +118,9 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val addResult      = operationStore.addOperation(operation, maybePlantSubstrate = None)
 
       val archivedPlant       = Plant(plantId, defaultPlantDetails.copy(status = PlantStatus.Archived), Instant.EPOCH)
-      val archiveResult       = plantStore.update(archivedPlant)
-      val unknownPlantResult  = plantStore.update(archivedPlant.copy(id = PlantId("unknown")))
+      val archiveResult       = plantStore.archive(plantId)
+      val rearchiveResult     = plantStore.archive(plantId)
+      val unknownPlantResult  = plantStore.archive(PlantId("unknown"))
       val staleUpdateResult   = plantStore.update(Plant(plantId, defaultPlantDetails, Instant.EPOCH))
       val countArchivedResult = plantStore.countArchived
       val operationsResult    = operationStore.getOperations(plantId, fullWindow)
@@ -128,6 +129,7 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val expectedOperationsResult = GetOperationsResult.Read(OperationPage(Vector(operation), hasNextPage = false))
       assertEquals(addResult, AddOperationResult.Logged(operation.id))
       assertEquals(archiveResult, UpdatePlantResult.Updated)
+      assertEquals(rearchiveResult, UpdatePlantResult.TransitionRejected)
       assertEquals(unknownPlantResult, UpdatePlantResult.PlantMissing)
       assertEquals(staleUpdateResult, UpdatePlantResult.TransitionRejected)
       assertEquals(countArchivedResult, CountArchivedPlantsResult.Counted(1L))
@@ -144,8 +146,8 @@ class SqlitePlantStoreSeamIntegrationTest extends FunSuite:
       val readResult = plantStore.read(PlantId("duplicate-components"))
 
       readResult match
-        case ReadPlantResult.ReadFailed(DatabaseCorruption(reason)) =>
-          assertEquals(reason.getMessage, "invalid stored substrate: DecodingFailure at : DuplicateComponent")
+        case ReadPlantResult.ReadFailed(error) =>
+          assertEquals(corruptionMessage(error), "invalid stored substrate: DecodingFailure at : DuplicateComponent".some)
         case other => fail(s"expected ReadFailed, got $other")
 
   test("should update every editable plant detail"):

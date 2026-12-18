@@ -5,9 +5,9 @@ import gardening.capabilities.{IdGenerator, TestImplicits}
 import gardening.domain.*
 import gardening.ports.PesticideStore.*
 import gardening.ports.{PesticideCatalogMetricsApi, PesticideStore}
-import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
+import gardening.usecases.PesticideReader.FindUnavailablePesticidesResult
 
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.chaining.scalaUtilChainingOps
 
@@ -129,8 +129,7 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
       listResult: ListPesticidesResult = ListPesticidesResult.Listed(Vector.empty),
       addResult: AddPesticideResult = AddPesticideResult.Failure(RuntimeException("unexpected add")),
       readResult: ReadPesticideResult = ReadPesticideResult.Missing,
-      updateResult: UpdatePesticideResult = UpdatePesticideResult.Updated,
-      nextId: UUID = buildUuid(32)
+      updateResult: UpdatePesticideResult = UpdatePesticideResult.Updated
   ) =
     val store = new PesticideStore:
       override def list: ListPesticidesResult                 = listResult
@@ -141,4 +140,4 @@ class PesticideCatalogComponentTest extends munit.FunSuite with TestImplicits:
         refs.updated.updateAndGet(_ :+ value).pipe(_ => updateResult)
     given PesticideCatalogMetricsApi with
       def setPesticideDisplayNames(pesticides: Vector[(PesticideId, String)]): Unit = ()
-    PesticideCatalog.make(using store, () => nextId)
+    PesticideCatalog.make(using store, () => buildUuid(32))

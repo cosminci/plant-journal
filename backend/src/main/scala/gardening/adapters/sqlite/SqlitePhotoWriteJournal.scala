@@ -2,7 +2,6 @@ package gardening.adapters.sqlite
 
 import cats.syntax.either.*
 import cats.syntax.eq.*
-import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.plants.*
@@ -12,6 +11,8 @@ import gardening.ports.PhotoWriteJournal.*
 import java.time.Instant
 import java.util.UUID
 import scala.util.Try
+
+import Codecs.given
 
 object SqlitePhotoWriteJournal:
 
@@ -23,7 +24,7 @@ object SqlitePhotoWriteJournal:
       try
         val count = transact(transactor):
           sql"""insert into photo_write_intent (key, operation, status, plant_id, captured_at, photo_id)
-                values ($idempotencyKey, 'Add', 'Pending', ${plant.value}, ${sqliteInstant.format(capturedAt)}, ${photo.value.toString})
+                values ($idempotencyKey, 'Add', ${PhotoWriteIntentStatus.Pending}, $plant, $capturedAt, $photo)
                 on conflict(key) do nothing"""
             .update.run()
         if count === 0 then RecordAddResult.KeyExists else RecordAddResult.Recorded
@@ -34,14 +35,14 @@ object SqlitePhotoWriteJournal:
       try
         transact(transactor):
           sql"""insert into photo_write_intent (key, operation, status, photo_id)
-                values ($key, 'Remove', 'Pending', $key)""".update.run()
+                values ($key, 'Remove', ${PhotoWriteIntentStatus.Pending}, $photo)""".update.run()
         RecordRemoveResult.Recorded(key)
       catch case error: SqlException => RecordRemoveResult.RecordFailed(error)
 
     override def markDone(key: String): PhotoJournalWriteResult =
       try
         val rowsUpdated = transact(transactor):
-          sql"update photo_write_intent set status = 'Done' where key = $key".update.run()
+          sql"update photo_write_intent set status = ${PhotoWriteIntentStatus.Done} where key = $key".update.run()
         toJournalWriteResult(rowsUpdated)
       catch case error: SqlException => PhotoJournalWriteResult.RecordFailed(error)
 
@@ -57,70 +58,27 @@ object SqlitePhotoWriteJournal:
 
     override def findByKey(key: String): PhotoJournalFindResult =
       try
-        val maybeIntentRow = connect(transactor):
-          sql"select key, operation, status, photo_id, plant_id, captured_at from photo_write_intent where key = $key"
-            .query[PhotoWriteIntentRow].run().headOption
-        maybeIntentRow match
-          case None      => PhotoJournalFindResult.NotFound
-          case Some(row) => PhotoJournalFindResult.Found(decodeOrThrowCorruption(toIntent(row)))
-      catch
-        case error: SqlException       => PhotoJournalFindResult.FindFailed(error)
-        case error: DatabaseCorruption => PhotoJournalFindResult.FindFailed(error)
+        connect(transactor)(readIntents(sql"key = $key").headOption) match
+          case None         => PhotoJournalFindResult.NotFound
+          case Some(intent) => PhotoJournalFindResult.Found(intent)
+      catch case error: SqlException => PhotoJournalFindResult.FindFailed(error)
 
     override def list(): PhotoJournalListResult =
-      try
-        val rows = connect(transactor):
-          sql"select key, operation, status, photo_id, plant_id, captured_at from photo_write_intent".query[PhotoWriteIntentRow].run()
-        PhotoJournalListResult.Listed(decodeOrThrowCorruption(rows.traverse(toIntent)))
-      catch
-        case error: SqlException       => PhotoJournalListResult.ListFailed(error)
-        case error: DatabaseCorruption => PhotoJournalListResult.ListFailed(error)
+      try PhotoJournalListResult.Listed(connect(transactor)(readIntents(sql"true")))
+      catch case error: SqlException => PhotoJournalListResult.ListFailed(error)
 
-    private def toIntent(row: PhotoWriteIntentRow) =
-      parseWriteStatus(row.status).flatMap:
-        status =>
-          row.operation match
-            case "Add"    => toAddIntent(row, status)
-            case "Remove" => toRemoveIntent(row, status)
-            // A CHECK constraint on this column makes every other stored value unreachable.
-            // $COVERAGE-OFF$
-            case other => RuntimeException(s"invalid stored photo write intent operation: $other").asLeft
-            // $COVERAGE-ON$
+    private def readIntents(filter: Frag)(using DbCon): Vector[PhotoWriteIntent] =
+      sql"select key, status, plant_id, captured_at, photo_id from photo_write_intent where operation = 'Add' and $filter"
+        .query[PhotoWriteIntent.Add].run() ++
+        sql"select key, status, photo_id from photo_write_intent where operation = 'Remove' and $filter"
+          .query[PhotoWriteIntent.Remove].run()
 
-    private def toAddIntent(row: PhotoWriteIntentRow, status: PhotoWriteIntentStatus) =
-      for
-        plantId    <- requireColumn(row.maybePlantId, s"add photo write intent ${row.key} is missing plant_id").map(PlantId.apply)
-        capturedAt <- requireColumn(row.maybeCapturedAt, s"add photo write intent ${row.key} is missing captured_at").flatMap(parseCapturedAt)
-        photoId    <- requireColumn(row.maybePhotoId, s"add photo write intent ${row.key} is missing photo_id").flatMap(parsePhotoId)
-      yield PhotoWriteIntent.Add(row.key, status, plantId, capturedAt, photoId)
+  private given DbCodec[PhotoWriteIntentStatus] = DbCodec[String].biMap(PhotoWriteIntentStatus.valueOf, _.productPrefix)
 
-    private def toRemoveIntent(row: PhotoWriteIntentRow, status: PhotoWriteIntentStatus) =
-      requireColumn(row.maybePhotoId, s"remove photo write intent ${row.key} is missing photo_id")
-        .flatMap(parsePhotoId)
-        .map(PhotoWriteIntent.Remove(row.key, status, _))
+  private given DbCodec[PhotoId] = DbCodec[String].biMap(decodePhotoId, _.value.toString)
 
-    private def requireColumn(maybeColumnValue: Option[String], message: String) =
-      maybeColumnValue.toRight(RuntimeException(message))
+  private def decodePhotoId(value: String) =
+    PhotoId(decodeOrThrowCorruption(Try(UUID.fromString(value)).toEither.leftMap(_ => RuntimeException(s"invalid stored photo id: $value"))))
 
-    private def parseWriteStatus(value: String) = value match
-      case "Pending" => PhotoWriteIntentStatus.Pending.asRight
-      case "Done"    => PhotoWriteIntentStatus.Done.asRight
-      // A CHECK constraint on this column makes every other stored value unreachable.
-      // $COVERAGE-OFF$
-      case other => RuntimeException(s"invalid stored photo write intent status: $other").asLeft
-      // $COVERAGE-ON$
-
-    private def parsePhotoId(value: String) =
-      Try(PhotoId(UUID.fromString(value))).toEither.left.map(_ => RuntimeException(s"invalid stored photo write intent photo id: $value"))
-
-    private def parseCapturedAt(value: String) =
-      Try(Instant.parse(value)).toEither.left.map(_ => RuntimeException(s"invalid stored photo write intent capturedAt: $value"))
-
-  private case class PhotoWriteIntentRow(
-      key: String,
-      operation: String,
-      status: String,
-      maybePhotoId: Option[String],
-      maybePlantId: Option[String],
-      maybeCapturedAt: Option[String]
-  ) derives DbCodec
+  private given DbCodec[PhotoWriteIntent.Add]    = DbCodec.derived
+  private given DbCodec[PhotoWriteIntent.Remove] = DbCodec.derived

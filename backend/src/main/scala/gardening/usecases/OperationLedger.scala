@@ -6,12 +6,10 @@ import cats.syntax.option.*
 import gardening.capabilities.{ExclusiveLock, IdGenerator, Logger}
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.domain.plants.*
 import gardening.ports.OperationStore.*
-import gardening.ports.PlantStore.ReadPlantResult
-import gardening.ports.{OperationLedgerMetricsApi, OperationStore, PlantStore}
-import gardening.usecases.PesticideCatalog.FindUnavailablePesticidesResult
-import gardening.usecases.SubstrateCatalog.FindUnavailableComponentsResult
+import gardening.ports.{OperationLedgerMetricsApi, OperationStore}
+import gardening.usecases.PesticideReader.FindUnavailablePesticidesResult
+import gardening.usecases.SubstrateComponentReader.FindUnavailableComponentsResult
 
 import java.time.Instant
 import scala.util.chaining.scalaUtilChainingOps
@@ -43,25 +41,23 @@ object OperationLedger:
 
   def make(using
       store: OperationStore^,
-      plantStore: PlantStore^,
-      substrateCatalog: SubstrateCatalog^,
-      pesticideCatalog: PesticideCatalog^,
-      ids: IdGenerator^,
-      lock: ExclusiveLock^
+      substrateCatalog: SubstrateComponentReader^,
+      pesticideCatalog: PesticideReader^,
+      ids: IdGenerator^
   )(using
       log: Logger^,
       metrics: OperationLedgerMetricsApi^
-  ): OperationLedger^{store, plantStore, substrateCatalog, pesticideCatalog, ids, lock, log, metrics} =
+  ): OperationLedger^{store, substrateCatalog, pesticideCatalog, ids, log, metrics} =
     new LiveOperationLedger
 
   final private class LiveOperationLedger(using
       store: OperationStore^,
-      plantStore: PlantStore^,
-      substrateCatalog: SubstrateCatalog^,
-      pesticideCatalog: PesticideCatalog^,
-      ids: IdGenerator^,
-      lock: ExclusiveLock^
+      substrateCatalog: SubstrateComponentReader^,
+      pesticideCatalog: PesticideReader^,
+      ids: IdGenerator^
   )(using log: Logger^, metrics: OperationLedgerMetricsApi^) extends OperationLedger:
+
+    private val lock = ExclusiveLock.make()
 
     override def getOperations(plant: PlantId, window: OperationWindow): GetOperationsResult =
       store.getOperations(plant, window).tap:
@@ -74,13 +70,7 @@ object OperationLedger:
         case _                                              => ()
 
     override def logOperation(plant: PlantId, date: Instant, details: OperationDetails): LogOperationResult = lock.exclusively:
-      plantStore.read(plant) match
-        case ReadPlantResult.RecordMissing      => LogOperationResult.PlantMissing
-        case ReadPlantResult.ReadFailed(reason) =>
-          LogOperationResult.LoggingFailed(reason).tap(_ => log.error("log operation", reason))
-        case ReadPlantResult.Found(storedPlant) if storedPlant.details.status === PlantStatus.Archived => LogOperationResult.PlantArchived
-        case _: ReadPlantResult.Found                                                                  =>
-          logAfterValidatingDetails(Operation(OperationId(ids.nextId().toString), plant, date, details))
+      logAfterValidatingDetails(Operation(OperationId(ids.nextId().toString), plant, date, details))
 
     private def logAfterValidatingDetails(operation: Operation) =
       validateOperationDetails(operation.details, maybePrevious = None) match
@@ -94,6 +84,8 @@ object OperationLedger:
           log.info(s"operation logged ${operation.id.value} for plant ${operation.plantId.value}")
           recordOperationMetrics(operation.plantId, operation.details)
           LogOperationResult.Logged(id)
+        case AddOperationResult.PlantMissing          => LogOperationResult.PlantMissing
+        case AddOperationResult.PlantArchived         => LogOperationResult.PlantArchived
         case AddOperationResult.LoggingFailed(reason) => reportOperationLoggingFailure(reason)
 
     private def reportOperationLoggingFailure(reason: Throwable) =

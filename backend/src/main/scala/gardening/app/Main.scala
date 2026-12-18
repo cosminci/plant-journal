@@ -43,14 +43,8 @@ object Main:
     val serverResult = Using.resource(AppResources.acquire(SqliteLocation.File(config.storage.dbPath), config.storage.lockTimeout)): resources =>
       supervisedError(EitherMode[Throwable]()):
         val _         = Flyway.configure().dataSource(resources.dataSource).load().migrate()
-        val programs  = Programs.make(resources, config, registry)
         val endpoints = List(HealthApi.serverEndpoint, prometheusMetrics.metricsEndpoint) ++
-          PlantApi.serverEndpoints(using programs.plants) ++
-          AttentionApi.serverEndpoints(using programs.plantAttentionMonitor, feedHeartbeats) ++
-          OperationApi.serverEndpoints(using programs.operations) ++
-          SubstrateApi.serverEndpoints(using programs.substrateCatalog) ++
-          PhotoApi.serverEndpoints(config.photo.maxUploadSize)(using programs.photos) ++
-          PesticideApi.serverEndpoints(using programs.pesticideCatalog) :+
+          Programs.serverEndpoints(resources, config, registry, feedHeartbeats) :+
           StaticSite.endpoint(config.server.staticDir)
 
         val metricsInterceptor = prometheusMetrics.metricsInterceptor(Seq(AttentionApi.attentionFeedEndpoint))

@@ -61,7 +61,7 @@ flowchart LR
   Browser -->|join by identity| Garden["Garden / cemetery"]
 ```
 
-- Journal mutations and plant edits are serialized. A repot that changes the plant's substrate commits both changes together.
+- Operation-history mutations are serialized, and so are plant and dormancy edits. A repot that changes the plant's substrate commits both changes together. An operation commits only while its plant is active, and archiving changes only the plant's status.
 
 - The garden shows care history during dormancy but suppresses watering attention, even if the latest projection still contains the plant.
 

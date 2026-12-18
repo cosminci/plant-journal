@@ -9,12 +9,12 @@ import gardening.ports.{SubstrateCatalogMetricsApi, SubstrateStore}
 import java.util.UUID
 import scala.util.chaining.scalaUtilChainingOps
 
-import SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult, FindUnavailableComponentsResult}
+import SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult}
+import SubstrateComponentReader.FindUnavailableComponentsResult
 import language.experimental.captureChecking
 
-trait SubstrateCatalog:
+trait SubstrateCatalog extends SubstrateComponentReader:
   def getSubstrateComponents: GetSubstrateComponentsResult
-  def findUnavailableComponents(selected: Set[SubstrateComponentId]): FindUnavailableComponentsResult
   def addSubstrateComponent(data: SubstrateComponentData): AddSubstrateComponentResult
   def editSubstrateComponent(id: SubstrateComponentId, data: SubstrateComponentData): ChangeSubstrateComponentResult
   def archiveSubstrateComponent(id: SubstrateComponentId): ChangeSubstrateComponentResult
@@ -34,10 +34,6 @@ object SubstrateCatalog:
     case Added(entry: SubstrateMix)
     case DuplicateSubstrate
     case AddFailed(reason: Throwable)
-
-  enum FindUnavailableComponentsResult:
-    case Checked(unavailable: Set[SubstrateComponentId])
-    case ReadFailed(reason: Throwable)
 
   def make(using
       store: SubstrateStore^,

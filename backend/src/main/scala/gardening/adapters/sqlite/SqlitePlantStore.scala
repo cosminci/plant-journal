@@ -28,12 +28,8 @@ object SqlitePlantStore:
 
     override def add(plant: Plant): AddPlantResult =
       try
-        val details = plant.details
         transact(transactor):
-          sql"""insert into plant (id, species, nickname, location, substrate, status, registered_at)
-                values (${plant.id.value}, ${details.species.value}, ${details.maybeNickname.map(_.value)},
-                        ${details.location.value}, ${details.substrate.asJson.noSpaces}, ${details.status.productPrefix},
-                        ${sqliteInstant.format(plant.registeredAt)})""".update.run()
+          sql"insert into plant (id, species, nickname, location, substrate, status, registered_at) values ($plant)".update.run()
         AddPlantResult.Added
       catch case error: SqlException => AddPlantResult.AddFailed(error)
 
@@ -42,11 +38,9 @@ object SqlitePlantStore:
         val rows = connect(transactor):
           val query =
             sql"select id, species, nickname, location, substrate, status, registered_at from plant where status = ${status.productPrefix} order by rowid"
-          query.query[PlantRow].run()
-        ListPlantsResult.Listed(decodeOrThrowCorruption(rows.traverse(toPlant)))
-      catch
-        case error: SqlException       => ListPlantsResult.ReadFailed(error)
-        case error: DatabaseCorruption => ListPlantsResult.ReadFailed(error)
+          query.query[Plant].run()
+        ListPlantsResult.Listed(rows)
+      catch case error: SqlException => ListPlantsResult.ReadFailed(error)
 
     override def countArchived: CountArchivedPlantsResult =
       try
@@ -66,35 +60,27 @@ object SqlitePlantStore:
 
     override def read(plant: PlantId): ReadPlantResult =
       try
-        connect(transactor)(selectPlant(plant.value).query[PlantRow].run().headOption) match
-          case None      => ReadPlantResult.RecordMissing
-          case Some(row) => ReadPlantResult.Found(decodeOrThrowCorruption(toPlant(row)))
-      catch
-        case error: SqlException       => ReadPlantResult.ReadFailed(error)
-        case error: DatabaseCorruption => ReadPlantResult.ReadFailed(error)
+        connect(transactor)(selectPlant(plant).query[Plant].run().headOption) match
+          case None        => ReadPlantResult.RecordMissing
+          case Some(found) => ReadPlantResult.Found(found)
+      catch case error: SqlException => ReadPlantResult.ReadFailed(error)
 
     override def update(plant: Plant): UpdatePlantResult =
+      writePlant(plant.id, updatePlantRow(plant))
+
+    override def archive(plant: PlantId): UpdatePlantResult =
+      writePlant(plant, sql"update plant set status = ${PlantStatus.Archived} where id = $plant and status = ${PlantStatus.Active}")
+
+    private def writePlant(plant: PlantId, write: Frag) =
       try
         transact(transactor):
-          if updatePlantRow(plant).update.run() === 1 then UpdatePlantResult.Updated
-          else if sql"select 1 from plant where id = ${plant.id.value}".query[Int].run().nonEmpty then UpdatePlantResult.TransitionRejected
+          if write.update.run() === 1 then UpdatePlantResult.Updated
+          else if sql"select 1 from plant where id = $plant".query[Int].run().nonEmpty then UpdatePlantResult.TransitionRejected
           else UpdatePlantResult.PlantMissing
       catch case error: SqlException => UpdatePlantResult.UpdateFailed(error)
 
-    private def selectPlant(id: String) =
+    private def selectPlant(id: PlantId) =
       sql"select id, species, nickname, location, substrate, status, registered_at from plant where id = $id"
-
-    private def toPlant(row: PlantRow) =
-      for
-        registeredAt <- parseTimestamp(row.registeredAt)
-        substrate    <- decode[Substrate](row.substrate).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))
-        // The schema check constrains every stored status to a PlantStatus name.
-        // $COVERAGE-OFF$
-        status <- PlantStatus.values.find(_.productPrefix === row.status).toRight(RuntimeException(s"invalid state: ${row.status}"))
-      // $COVERAGE-ON$
-      yield
-        val details = PlantDetails(Species(row.species), row.maybeNickname.map(Nickname.apply), Location(row.location), substrate, status)
-        Plant(PlantId(row.id), details, registeredAt)
 
     override def listActivePlants(): ListAttentionPlantsResult =
       try
@@ -122,21 +108,23 @@ object SqlitePlantStore:
     private def updatePlantRow(plant: Plant) =
       val details = plant.details
       sql"""update plant
-            set species = ${details.species.value},
-                nickname = ${details.maybeNickname.map(_.value)},
-                location = ${details.location.value},
-                substrate = ${details.substrate.asJson.noSpaces},
-                status = ${details.status.productPrefix}
-            where id = ${plant.id.value} and (status = ${details.status.productPrefix} or (status = 'Active' and ${details.status.productPrefix} = 'Archived'))"""
+            set species = ${details.species},
+                nickname = ${details.maybeNickname},
+                location = ${details.location},
+                substrate = ${details.substrate}
+            where id = ${plant.id} and status = ${details.status}"""
 
-  private case class PlantRow(
-      id: String,
-      species: String,
-      maybeNickname: Option[String],
-      location: String,
-      substrate: String,
-      status: String,
-      registeredAt: String
-  ) derives DbCodec
+  private given DbCodec[Species]     = DbCodec[String].biMap(Species.apply, _.value)
+  private given DbCodec[Nickname]    = DbCodec[String].biMap(Nickname.apply, _.value)
+  private given DbCodec[Location]    = DbCodec[String].biMap(Location.apply, _.value)
+  private given DbCodec[PlantStatus] = DbCodec[String].biMap(PlantStatus.valueOf, _.productPrefix)
+
+  private given DbCodec[Substrate] = DbCodec[String].biMap(
+    json => decodeOrThrowCorruption(decode[Substrate](json).leftMap(r => RuntimeException(s"invalid stored substrate: ${r.getMessage}", r))),
+    _.asJson.noSpaces
+  )
+
+  private given DbCodec[PlantDetails] = DbCodec.derived
+  private given DbCodec[Plant]        = DbCodec.derived
 
   private case class AttentionPlantRow(id: String, registeredAt: String) derives DbCodec

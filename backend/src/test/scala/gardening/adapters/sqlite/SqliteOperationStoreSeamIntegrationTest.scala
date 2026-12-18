@@ -8,7 +8,6 @@ import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
 import gardening.ports.OperationStore.*
-import gardening.ports.PlantStore
 import gardening.ports.PlantStore.{ReadPlantResult, UpdatePlantResult}
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
@@ -298,7 +297,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val plantStore          = SqlitePlantStore.make(database.transactor)
       val addResults          = operations.map(operation => store.addOperation(operation, maybePlantSubstrate = None))
       val otherPlantAddResult = store.addOperation(otherOperation, maybePlantSubstrate = None)
-      val archiveResult       = archivePlant(plantStore, plantId)
+      val archiveResult       = plantStore.archive(plantId)
       execute(source, "update operation set payload = '{\"malformed\":true}' where id = ?", "a-5")
 
       val rangeResult        = store.getOperationDateRange(plantId)
@@ -322,7 +321,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val store         = SqliteOperationStore.make(database.transactor)
       val plantStore    = SqlitePlantStore.make(database.transactor)
       val addResult     = store.addOperation(operation, maybePlantSubstrate = None)
-      val archiveResult = archivePlant(plantStore, plantId)
+      val archiveResult = plantStore.archive(plantId)
 
       val rangeResult = store.getOperationDateRange(plantId)
 
@@ -346,7 +345,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       val plantStore     = SqlitePlantStore.make(database.transactor)
       val firstAddResult = store.addOperation(first, maybePlantSubstrate = None)
       val lastAddResult  = store.addOperation(last, maybePlantSubstrate = None)
-      val archiveResult  = archivePlant(plantStore, plantId)
+      val archiveResult  = plantStore.archive(plantId)
       execute(source, "update operation set date = '2026-01-01T00:00:00Z' where id = ?", first.id.value)
       execute(source, "update operation set date = '2026-01-01T00:00:00.001Z' where id = ?", last.id.value)
 
@@ -455,19 +454,23 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
         case other                             => fail(s"expected EditFailed, got $other")
       assertEquals(readResult, GetOperationResult.Read(original))
 
-  test("should report a logging failure when the referenced plant is unknown"):
-    val care      = OperationDetails.Care(actions = Set(ActionType.Watered), pesticides = Set.empty, MoistureLevel.Wet, maybeNote = None)
-    val operation = Operation(OperationId("care"), PlantId("no-such-plant"), date = Instant.parse("2026-01-01T00:00:00Z"), care)
+  test("should record nothing for a missing or archived plant"):
+    val plantId = PlantId("ficus")
+    val repot   = OperationDetails.Repot(buildSubstrate(SubstrateComponentId(buildUuid(4))), maybeNote = None)
+    val cases   = List[(maybeSeededStatus: Option[PlantStatus], expectedAdd: AddOperationResult, expectedRange: GetOperationDateRangeResult)](
+      (none, AddOperationResult.PlantMissing, GetOperationDateRangeResult.PlantMissing),
+      (PlantStatus.Archived.some, AddOperationResult.PlantArchived, GetOperationDateRangeResult.Read(OperationDateRange.Empty))
+    )
+    cases.foreach: scenario =>
+      Using.resource(openDatabase): database =>
+        migrate(database.dataSource)
+        scenario.maybeSeededStatus.foreach(status => seedPlant(database.dataSource, plantId, status = status))
+        val store = SqliteOperationStore.make(database.transactor)
 
-    Using.resource(openDatabase): database =>
-      migrate(database.dataSource)
-      val store = SqliteOperationStore.make(database.transactor)
+        val addResult = store.addOperation(Operation(OperationId("repot"), plantId, Instant.EPOCH, repot), maybePlantSubstrate = repot.substrate.some)
 
-      val addResult = store.addOperation(operation, maybePlantSubstrate = None)
-
-      addResult match
-        case AddOperationResult.LoggingFailed(_) => ()
-        case other                               => fail(s"expected LoggingFailed, got $other")
+        assertEquals(addResult, scenario.expectedAdd)
+        assertEquals(store.getOperationDateRange(plantId), scenario.expectedRange)
 
   test("should report a logging failure when an operation id already exists"):
     val plantId   = PlantId("fern")
@@ -501,16 +504,15 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       migrate(source)
       seedPlant(source, plantId)
 
-      val unknownKind =
-        intercept[SQLException](insertStoredOperation(source, unknownId, plantId, storedDate, kind = "Unknown", payload = "{}"))
-      val malformedCare =
-        intercept[SQLException](insertStoredOperation(source, malformedCareId, plantId, storedDate, kind = "Care", payload = "not-json"))
-      val malformedRepot =
-        intercept[SQLException](insertStoredOperation(source, malformedRepotId, plantId, laterStoredDate, kind = "Repot", payload = "not-json"))
+      val rejected = Vector(
+        StoredOperation(unknownId, plantId, storedDate, kind = "Unknown", payload = "{}"),
+        StoredOperation(malformedCareId, plantId, storedDate, kind = "Care", payload = "not-json"),
+        StoredOperation(malformedRepotId, plantId, laterStoredDate, kind = "Repot", payload = "not-json")
+      )
 
-      assert(unknownKind.getMessage.contains("CHECK constraint failed"))
-      assert(malformedCare.getMessage.contains("CHECK constraint failed"))
-      assert(malformedRepot.getMessage.contains("CHECK constraint failed"))
+      rejected.foreach: row =>
+        val failure = intercept[SQLException](insertStoredOperation(source, row))
+        assert(failure.getMessage.contains("CHECK constraint failed"), s"expected SQLite to reject ${row.id.value}")
 
   test("should fail when stored operation data is corrupt"):
     val plantId   = PlantId("fern")
@@ -568,7 +570,7 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       seedPlant(source, plantId)
       val store   = SqliteOperationStore.make(database.transactor)
       val payload = """{"actions":[],"moisture":"Wet","note":null}"""
-      insertStoredOperation(source, operationId, plantId, date = "today", kind = "Care", payload = payload)
+      insertStoredOperation(source, StoredOperation(operationId, plantId, date = "today", kind = "Care", payload = payload))
 
       val editResult = store.updateOperation(operationId, care, maybePlantSubstrate = None)
 
@@ -678,11 +680,6 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       sqliteInstant.format(Instant.EPOCH)
     )
 
-  private def archivePlant(store: PlantStore, plantId: PlantId) =
-    val substrate       = buildSubstrate(SubstrateComponentId(buildUuid(3)))
-    val archivedDetails = PlantDetails(Species("Ficus lyrata"), maybeNickname = None, Location("Balcony"), substrate, PlantStatus.Archived)
-    store.update(Plant(plantId, archivedDetails, registeredAt = Instant.EPOCH))
-
   private def readStoredKind(source: DataSource, operation: OperationId) =
     Using.Manager { use =>
       val connection = use(source.getConnection())
@@ -693,9 +690,11 @@ class SqliteOperationStoreSeamIntegrationTest extends FunSuite:
       result.getString(1)
     }.fold(reason => fail("could not read stored operation kind", reason), identity)
 
-  private def insertStoredOperation(source: DataSource, operation: OperationId, plant: PlantId, date: String, kind: String, payload: String): Unit =
+  final private case class StoredOperation(id: OperationId, plant: PlantId, date: String, kind: String, payload: String)
+
+  private def insertStoredOperation(source: DataSource, row: StoredOperation): Unit =
     val statement = "insert into operation (id, plant_id, date, kind, payload, is_watering) values (?, ?, ?, ?, ?, 0)"
-    execute(source, statement, operation.value, plant.value, date, kind, payload)
+    execute(source, statement, row.id.value, row.plant.value, row.date, row.kind, row.payload)
 
   private def rejectSubstrateUpdates(source: DataSource): Unit =
     execute(source, "create trigger reject_substrate before update of substrate on plant begin select raise(abort, 'rejected'); end")

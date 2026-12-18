@@ -5,7 +5,8 @@ import gardening.TestIds.buildUuid
 import gardening.domain.*
 import gardening.ports.PesticideStore.{AddPesticideResult, ListPesticidesResult}
 import gardening.usecases.PesticideCatalog
-import gardening.usecases.PesticideCatalog.{ChangePesticideResult, FindUnavailablePesticidesResult}
+import gardening.usecases.PesticideCatalog.ChangePesticideResult
+import gardening.usecases.PesticideReader.FindUnavailablePesticidesResult
 import io.circe.parser.parse
 import sttp.client3.testing.SttpBackendStub
 import sttp.client3.{Response, SttpBackend, basicRequest}

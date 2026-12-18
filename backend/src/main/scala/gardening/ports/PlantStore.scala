@@ -13,6 +13,7 @@ trait PlantStore:
   def countArchived: CountArchivedPlantsResult
   def read(plant: PlantId): ReadPlantResult
   def update(plant: Plant): UpdatePlantResult
+  def archive(plant: PlantId): UpdatePlantResult
 
 object PlantStore:
 

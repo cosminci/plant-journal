@@ -91,10 +91,12 @@ object SqliteOperationStore:
     override def addOperation(operation: Operation, maybePlantSubstrate: Option[Substrate]): AddOperationResult =
       try
         transact(transactor):
-          val _ = insertOperationRow(operation).update.run()
-          maybePlantSubstrate.foreach: substrate =>
-            val _ = updatePlantSubstrate(operation.plantId.value, substrate).update.run()
-        Logged(operation.id)
+          if insertOperationRow(operation).update.run() === 1 then
+            maybePlantSubstrate.foreach: substrate =>
+              val _ = updatePlantSubstrate(operation.plantId.value, substrate).update.run()
+            Logged(operation.id)
+          else if sql"select 1 from plant where id = ${operation.plantId.value}".query[Int].run().nonEmpty then AddOperationResult.PlantArchived
+          else AddOperationResult.PlantMissing
       catch case e: SqlException => LoggingFailed(e)
 
     private def insertOperationRow(operation: Operation) =
@@ -102,7 +104,8 @@ object SqliteOperationStore:
       val storedDate               = sqliteInstant.format(operation.date)
       val watering                 = isWatering(operation.details)
       sql"""insert into operation (id, plant_id, date, kind, payload, is_watering)
-            values (${operation.id.value}, ${operation.plantId.value}, $storedDate, $operationKind, $payload, $watering)"""
+            select ${operation.id.value}, id, $storedDate, $operationKind, $payload, $watering
+            from plant where id = ${operation.plantId.value} and status = 'Active'"""
 
     private def updatePlantSubstrate(plantId: String, substrate: Substrate) =
       sql"update plant set substrate = ${substrate.asJson.noSpaces} where id = $plantId"

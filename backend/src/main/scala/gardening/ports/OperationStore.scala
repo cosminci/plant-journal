@@ -37,6 +37,7 @@ object OperationStore:
 
   enum AddOperationResult:
     case Logged(id: OperationId)
+    case PlantMissing, PlantArchived
     case LoggingFailed(reason: Throwable)
 
   enum RemoveOperationResult:

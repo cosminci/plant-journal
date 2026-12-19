@@ -37,22 +37,22 @@ class PhotoApiSeamIntegrationTest extends munit.FunSuite:
   // (as this suite used to) is dominated by Netty's graceful-shutdown wait, and multiplying that by
   // one test per scenario made this suite the single largest cost in the whole build.
   test("should handle photo upload status codes and side effects over a live server"):
-    val date                                                    = Instant.parse("2026-01-01T00:00:00Z")
-    val plantId                                                 = PlantId("p1")
-    val photoUuid                                               = buildUuid(21)
-    val photo                                                   = PlantPhoto(PhotoId(photoUuid), plantId, date)
-    val jpegBytes                                               = Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)
-    val pngBytes                                                = Array[Byte](0x89.toByte, 0x50, 0x4e, 0x47)
-    val webpBytes                                               = Array[Byte](0x52, 0x49, 0x46, 0x46)
-    val jpegContent                                             = PhotoContent(ByteVector(jpegBytes), Jpeg)
-    val pngContent                                              = PhotoContent(ByteVector(pngBytes), Png)
-    val addedJson                                               = s"""{"id":"$photoUuid","capturedAt":"$date"}"""
-    val refs                                                    = Refs()
-    val plantMissingKey                                         = "plant-missing"
-    val storeFailureKey                                         = "store-failure"
-    val uploadInProgressKey                                     = "upload-in-progress"
-    val keyConflictKey                                          = "key-conflict"
-    val addResultsByIdempotencyKey: Map[String, AddPhotoResult] = Map(
+    val date                       = Instant.parse("2026-01-01T00:00:00Z")
+    val plantId                    = PlantId("p1")
+    val photoUuid                  = buildUuid(21)
+    val photo                      = PlantPhoto(PhotoId(photoUuid), plantId, date)
+    val jpegBytes                  = Array[Byte](0xff.toByte, 0xd8.toByte, 0x01)
+    val pngBytes                   = Array[Byte](0x89.toByte, 0x50, 0x4e, 0x47)
+    val webpBytes                  = Array[Byte](0x52, 0x49, 0x46, 0x46)
+    val jpegContent                = PhotoContent(ByteVector(jpegBytes), Jpeg)
+    val pngContent                 = PhotoContent(ByteVector(pngBytes), Png)
+    val addedJson                  = s"""{"id":"$photoUuid","capturedAt":"$date"}"""
+    val refs                       = Refs()
+    val plantMissingKey            = "plant-missing"
+    val storeFailureKey            = "store-failure"
+    val uploadInProgressKey        = "upload-in-progress"
+    val keyConflictKey             = "key-conflict"
+    val addResultsByIdempotencyKey = Map(
       "upload-1"          -> AddPhotoResult.Added(photo),
       "png-upload"        -> AddPhotoResult.Added(photo),
       "jpg-alias-upload"  -> AddPhotoResult.Added(photo),

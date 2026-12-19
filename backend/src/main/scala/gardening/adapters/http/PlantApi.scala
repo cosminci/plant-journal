@@ -57,7 +57,7 @@ object PlantApi:
   )
 
   final private case class JsonPatchFormat() extends CodecFormat:
-    override val mediaType: MediaType = MediaType.unsafeApply("application", "json-patch+json")
+    override val mediaType = MediaType.unsafeApply("application", "json-patch+json")
 
   private given Schema[PlantPatchOperation] = Schema.derived
 
@@ -95,7 +95,7 @@ object PlantApi:
     .in(dormancyPatchBody).errorOut(dormancyPatchErrors)
     .out(dormancyHistoryBody).summary("Edit dormancy periods")
 
-  private[http] val publicEndpoints: List[AnyEndpoint] =
+  private[http] val publicEndpoints =
     List(createPlantEndpoint, getPlantsEndpoint, getArchivedCountEndpoint, patchPlantEndpoint, getDormancyEndpoint, patchDormancyEndpoint)
 
   def serverEndpoints(using plants: PlantManager, roster: PlantListReader)(using log: Logger): List[ServerEndpoint[Any, Identity]] =

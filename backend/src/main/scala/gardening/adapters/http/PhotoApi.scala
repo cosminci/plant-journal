@@ -141,8 +141,7 @@ object PhotoApi:
         case _: PhotoReadResult.ReadFailed  => ApiError("photo content could not be read").asLeft
   )
 
-  private[http] def readUpload(file: File): Either[ApiError, Array[Byte]] =
-    Either.catchOnly[IOException](Files.readAllBytes(file.toPath)).leftMap(_ => addFailed)
+  private[http] def readUpload(file: File) = Either.catchOnly[IOException](Files.readAllBytes(file.toPath)).leftMap(_ => addFailed)
 
   private def sniffPhotoMediaType(bytes: Array[Byte]) =
     def prefixMatches(signature: Int*) =

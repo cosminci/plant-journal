@@ -20,13 +20,13 @@ private[http] object Codecs:
   given TapirConfiguration =
     buildTapirConfiguration(encodeFieldName)
 
-  private[http] def buildCirceConfiguration(fieldName: String => String): CirceConfiguration =
+  private[http] def buildCirceConfiguration(fieldName: String => String) =
     CirceConfiguration.default
       .withTransformMemberNames(fieldName)
       .withTransformConstructorNames(lowerCamel)
       .withDiscriminator("kind")
 
-  private[http] def buildTapirConfiguration(fieldName: String => String): TapirConfiguration =
+  private[http] def buildTapirConfiguration(fieldName: String => String) =
     TapirConfiguration.default.copy(
       toEncodedName = fieldName,
       discriminator = "kind".some,

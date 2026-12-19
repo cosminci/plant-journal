@@ -114,7 +114,7 @@ object PlantManager:
             case ListDormancyPeriodsResult.Read(periods)      => ReadDormancyHistoryResult.Listed(periods)
             case ListDormancyPeriodsResult.ReadFailed(reason) => reportDormancyReadFailure(reason)
 
-    private def reportDormancyReadFailure(reason: Throwable): ReadDormancyHistoryResult =
+    private def reportDormancyReadFailure(reason: Throwable) =
       log.error("read dormancy", reason)
       ReadDormancyHistoryResult.ReadFailed(reason)
 

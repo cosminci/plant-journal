@@ -6,7 +6,7 @@ import scala.concurrent.duration.*
 
 object SqliteHelpers:
 
-  val lockTimeout: FiniteDuration = 5.seconds
+  val lockTimeout = 5.seconds
 
   def makeReadOnly(connection: Connection): Unit =
     val statement = connection.createStatement()

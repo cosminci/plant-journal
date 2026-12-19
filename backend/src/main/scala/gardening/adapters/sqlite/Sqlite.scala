@@ -38,10 +38,9 @@ object Sqlite:
         case _: SqliteLocation.File     => none[Connection]
       SqliteConnection(dataSource, transactor, maybeKeepAlive)
 
-  private def urlFor(location: SqliteLocation): String =
-    location match
-      case SqliteLocation.InMemory(name) => s"jdbc:sqlite:file:$name?mode=memory&cache=shared"
-      case SqliteLocation.File(path)     => s"jdbc:sqlite:$path"
+  private def urlFor(location: SqliteLocation) = location match
+    case SqliteLocation.InMemory(name) => s"jdbc:sqlite:file:$name?mode=memory&cache=shared"
+    case SqliteLocation.File(path)     => s"jdbc:sqlite:$path"
 
   private def configureConnection(storageLockTimeout: FiniteDuration)(connection: Connection): Unit =
     val statement = connection.createStatement()

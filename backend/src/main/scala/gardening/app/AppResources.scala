@@ -1,17 +1,15 @@
 package gardening.app
 
-import com.augustnagro.magnum.Transactor
 import gardening.adapters.sqlite.{Sqlite, SqliteConnection, SqliteLocation}
 
-import javax.sql.DataSource
 import scala.concurrent.duration.FiniteDuration
 
 // Delegates acquisition and release to the SQLite adapter.
 // $COVERAGE-OFF$
 final class AppResources private (connection: SqliteConnection) extends AutoCloseable:
 
-  val dataSource: DataSource = connection.dataSource
-  val transactor: Transactor = connection.transactor
+  val dataSource = connection.dataSource
+  val transactor = connection.transactor
 
   override def close(): Unit = connection.close()
 

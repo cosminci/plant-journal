@@ -67,7 +67,7 @@ object SqlitePhotoWriteJournal:
       try PhotoJournalListResult.Listed(connect(transactor)(readIntents(sql"true")))
       catch case error: SqlException => PhotoJournalListResult.ListFailed(error)
 
-    private def readIntents(filter: Frag)(using DbCon): Vector[PhotoWriteIntent] =
+    private def readIntents(filter: Frag)(using DbCon) =
       sql"select key, status, plant_id, captured_at, photo_id from photo_write_intent where operation = 'Add' and $filter"
         .query[PhotoWriteIntent.Add].run() ++
         sql"select key, status, photo_id from photo_write_intent where operation = 'Remove' and $filter"

@@ -6,10 +6,10 @@ import gardening.TestIds.buildUuid
 import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
-import gardening.ports.PhotoContentStore.PhotoReadResult
-import gardening.ports.PhotoStore.ListPhotosResult
-import gardening.usecases.PhotoManager
-import gardening.usecases.PhotoManager.{AddPhotoResult, RemovePhotoResult}
+import gardening.usecases.photos.PhotoContentStore.PhotoReadResult
+import gardening.usecases.photos.PhotoManager
+import gardening.usecases.photos.PhotoManager.{AddPhotoResult, RemovePhotoResult}
+import gardening.usecases.photos.PhotoStore.ListPhotosResult
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import ox.supervised

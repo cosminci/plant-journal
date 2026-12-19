@@ -7,11 +7,11 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.PlantStatus
-import gardening.ports.OperationHistoryReader.*
-import gardening.ports.OperationStore.*
-import gardening.ports.OperationStore.AddOperationResult.*
-import gardening.ports.OperationStore.EditOperationResult.*
-import gardening.ports.{OperationHistoryReader, OperationStore}
+import gardening.usecases.operations.OperationHistoryReader.*
+import gardening.usecases.operations.OperationStore.*
+import gardening.usecases.operations.OperationStore.AddOperationResult.*
+import gardening.usecases.operations.OperationStore.EditOperationResult.*
+import gardening.usecases.operations.{OperationHistoryReader, OperationStore}
 import io.circe.*
 import io.circe.parser.decode
 import io.circe.syntax.*

@@ -5,7 +5,7 @@ import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.PlantId
 import gardening.domain.plants.*
-import gardening.ports.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
+import gardening.usecases.photos.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

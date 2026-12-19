@@ -5,8 +5,8 @@ import cats.syntax.eq.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.PhotoWriteJournal
-import gardening.ports.PhotoWriteJournal.*
+import gardening.usecases.photos.PhotoWriteJournal
+import gardening.usecases.photos.PhotoWriteJournal.*
 
 import java.time.Instant
 import java.util.UUID

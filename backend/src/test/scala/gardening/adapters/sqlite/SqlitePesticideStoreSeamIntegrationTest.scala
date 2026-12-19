@@ -5,8 +5,8 @@ import com.augustnagro.magnum.Transactor
 import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.*
-import gardening.ports.PesticideStore
-import gardening.ports.PesticideStore.*
+import gardening.usecases.pesticides.PesticideStore
+import gardening.usecases.pesticides.PesticideStore.*
 import org.flywaydb.core.Flyway
 
 import java.util.UUID

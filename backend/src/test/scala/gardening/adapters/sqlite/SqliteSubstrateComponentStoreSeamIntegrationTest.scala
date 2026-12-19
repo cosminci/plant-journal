@@ -5,8 +5,8 @@ import com.augustnagro.magnum.Transactor
 import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.*
-import gardening.ports.SubstrateComponentStore
-import gardening.ports.SubstrateComponentStore.*
+import gardening.usecases.substrates.SubstrateComponentStore
+import gardening.usecases.substrates.SubstrateComponentStore.*
 import org.flywaydb.core.Flyway
 
 import java.util.UUID

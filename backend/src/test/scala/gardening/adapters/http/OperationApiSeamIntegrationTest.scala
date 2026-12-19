@@ -4,10 +4,10 @@ import cats.syntax.option.*
 import gardening.TestIds.buildUuid
 import gardening.domain.*
 import gardening.domain.operations.*
-import gardening.ports.OperationHistoryReader.*
-import gardening.ports.OperationStore.*
-import gardening.usecases.OperationLedger
-import gardening.usecases.OperationLedger.{DeleteOperationResult, LogOperationResult}
+import gardening.usecases.operations.OperationHistoryReader.*
+import gardening.usecases.operations.OperationLedger
+import gardening.usecases.operations.OperationLedger.{DeleteOperationResult, LogOperationResult}
+import gardening.usecases.operations.OperationStore.*
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import sttp.client3.*

@@ -5,9 +5,9 @@ import gardening.adapters.sqlite.SqliteHelpers.execute
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
-import gardening.ports.OperationHistoryReader.*
-import gardening.ports.OperationStore.AddOperationResult
-import gardening.ports.PlantStore.ArchivePlantResult
+import gardening.usecases.operations.OperationHistoryReader.*
+import gardening.usecases.operations.OperationStore.AddOperationResult
+import gardening.usecases.plants.PlantStore.ArchivePlantResult
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

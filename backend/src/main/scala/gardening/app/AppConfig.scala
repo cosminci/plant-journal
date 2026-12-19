@@ -1,6 +1,6 @@
 package gardening.app
 
-import gardening.usecases.PlantAttentionMonitor
+import gardening.usecases.attention.PlantAttentionMonitor
 import io.github.iltotore.iron.pureconfig.given
 import pureconfig.*
 import pureconfig.error.FailureReason

@@ -1,7 +1,7 @@
 package gardening.adapters.http
 
 import gardening.domain.attention.*
-import gardening.usecases.PlantAttentionMonitor
+import gardening.usecases.attention.PlantAttentionMonitor
 import io.circe.derivation.ConfiguredCodec
 import io.circe.{Codec, Decoder, Encoder}
 import io.github.iltotore.iron.*

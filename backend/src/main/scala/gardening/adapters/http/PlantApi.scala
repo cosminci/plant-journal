@@ -7,10 +7,9 @@ import cats.syntax.option.*
 import gardening.capabilities.Logger
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.PlantListReader
-import gardening.ports.PlantListReader.{CountArchivedPlantsResult, ListPlantsResult}
-import gardening.usecases.PlantManager
-import gardening.usecases.PlantManager.*
+import gardening.usecases.plants.PlantListReader.{CountArchivedPlantsResult, ListPlantsResult}
+import gardening.usecases.plants.PlantManager.*
+import gardening.usecases.plants.{PlantListReader, PlantManager}
 import io.circe.*
 import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
 import sttp.model.{MediaType, StatusCode}

@@ -7,9 +7,11 @@ import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.operations.*
 import gardening.domain.plants.PlantStatus
-import gardening.ports.OperationStore.AddOperationResult
-import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
-import gardening.ports.{OperationStore, PlantAttentionReader, PlantStore}
+import gardening.usecases.attention.PlantAttentionReader
+import gardening.usecases.attention.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.usecases.operations.OperationStore
+import gardening.usecases.operations.OperationStore.AddOperationResult
+import gardening.usecases.plants.PlantStore
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

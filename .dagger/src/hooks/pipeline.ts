@@ -37,6 +37,7 @@ function buildLocalSetupCheck(source: Directory): Container {
       "pip",
       "install",
       "--no-cache-dir",
+      "--root-user-action=ignore",
       "-r",
       "scripts/requirements-pipeline.txt",
     ])

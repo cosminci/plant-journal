@@ -21,6 +21,19 @@ val squantsV       = "1.8.3"
 val pureconfigV    = "0.17.10"
 val thumbnailatorV = "0.4.21"
 
+Global / excludeLintKeys ++= Set(
+  Debian / executableScriptName,
+  Debian / sourceDirectory,
+  Rpm / daemonStdoutLogFile,
+  Rpm / executableScriptName,
+  Rpm / name,
+  Rpm / sourceDirectory,
+  Universal / executableScriptName,
+  UniversalDocs / name,
+  UniversalSrc / name,
+  rpmScriptsDirectory
+)
+
 // Match the packaged runtime's JVM flags (see image.ts): SQLite JDBC loads a native library, and
 // Scala 3's LazyVals runtime still uses sun.misc.Unsafe. Without these, every JVM launched outside
 // the packaged image (sbt's forked `run`, the forked test JVM) prints the JDK 24+ "restricted

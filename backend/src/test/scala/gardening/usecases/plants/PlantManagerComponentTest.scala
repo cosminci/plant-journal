@@ -4,9 +4,11 @@ import cats.data.NonEmptyList
 import cats.syntax.option.*
 import gardening.capabilities.{IdGenerator, TestImplicits}
 import gardening.domain.*
+import gardening.domain.attention.AttentionProjection
 import gardening.domain.plants.*
 import gardening.usecases.DormancyStore
 import gardening.usecases.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.usecases.attention.PlantAttentionMonitor
 import gardening.usecases.plants.PlantManager.*
 import gardening.usecases.plants.PlantStore.{AddPlantResult, ReadPlantResult, UpdatePlantResult}
 import gardening.usecases.plants.{PlantManagerMetricsApi, PlantStore}
@@ -397,6 +399,10 @@ class PlantManagerComponentTest extends munit.FunSuite with TestImplicits:
       def updatePeriods(plant: PlantId, updates: NonEmptyList[DormancyPeriod]): WriteDormancyResult =
         refs.periodUpdates.updateAndGet(_ :+ (plant -> updates)).pipe(_ => dormancy.updatePeriods)
     val components: SubstrateComponentReader = requested => componentChecks.getOrElse(requested, fail(s"unexpected component check of $requested"))
-    val refreshAttention                     = () => refs.attentionRefreshes.incrementAndGet().discard
-    given PlantManagerMetricsApi             = _ => ()
-    PlantManager.make(using plantStore, dormancyStore, components, ids, () => now, refreshAttention)
+    val attention                            = new PlantAttentionMonitor:
+      def current: AttentionProjection                               = AttentionProjection(Instant.EPOCH, Vector.empty)
+      def refreshAll(): PlantAttentionMonitor.RefreshAttentionResult =
+        refs.attentionRefreshes.incrementAndGet().discard
+        PlantAttentionMonitor.RefreshAttentionResult.Refreshed(current)
+    given PlantManagerMetricsApi = _ => ()
+    PlantManager.make(using plantStore, dormancyStore, attention, components, ids, () => now)

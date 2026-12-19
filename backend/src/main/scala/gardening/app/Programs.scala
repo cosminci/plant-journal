@@ -57,8 +57,7 @@ object Programs:
         attention.refreshAll().discard
     val substrateCatalog = SubstrateCatalog.make(using components, mixes, UuidIdGenerator)
     val pesticideCatalog = PesticideCatalog.make(using pesticideStore, UuidIdGenerator)
-    val refreshAttention = () => attention.refreshAll().discard
-    val plants           = PlantManager.make(using plantStore, dormancyStore, substrateCatalog, UuidIdGenerator, SystemClock, refreshAttention)
+    val plants           = PlantManager.make(using plantStore, dormancyStore, attention, substrateCatalog, UuidIdGenerator, SystemClock)
     val photos           = PhotoManager.make(using photoStore, photoFiles, journal, thumbnails, UuidIdGenerator, SystemClock)
     val operations       = OperationLedger.make(using operationStore, operationStore, substrateCatalog, pesticideCatalog, UuidIdGenerator)
     substrateCatalog.getSubstrateComponents.discard

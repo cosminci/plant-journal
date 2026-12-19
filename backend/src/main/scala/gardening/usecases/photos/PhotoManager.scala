@@ -8,7 +8,7 @@ import gardening.domain.plants.*
 import gardening.usecases.photos.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
 import gardening.usecases.photos.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
 import gardening.usecases.photos.PhotoThumbnailGenerator.ThumbnailDerivationResult
-import gardening.usecases.photos.PhotoWriteJournal.{PhotoJournalFindResult, PhotoJournalWriteResult}
+import gardening.usecases.photos.PhotoWriteJournal.*
 
 import scala.util.chaining.scalaUtilChainingOps
 

@@ -22,6 +22,8 @@ Refresh container image pins with `dagger lock update` during maintenance.
 
 Dependabot patch and minor updates can squash-merge automatically after required checks pass. Major and unclassified updates stay manual.
 
+Require `Verify changed components` from GitHub Actions on the default branch. Keep the pinned `dependabot/fetch-metadata` action on the Actions allowlist.
+
 ## Actions cache
 
 ```mermaid

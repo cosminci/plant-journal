@@ -10,9 +10,10 @@ jobs:
   automerge:
     name: Enable auto-merge for Dependabot
     if: >-
-      github.actor == 'dependabot[bot]' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      github.event.pull_request.commits == 1 &&
       !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -20,19 +21,36 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      # Never checks out PR code: this runs with base-repo write permissions.
       - name: Verify Dependabot update metadata
         id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-      # Auto-merge only completes once the required "Verify changed components" check passes.
+
+      - name: Check each dependency update
+        id: eligibility
+        env:
+          DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+        run: |
+          eligible=$(jq -nc --argjson dependencies "$DEPENDENCIES" '
+            $dependencies | type == "array" and length > 0 and all(.[];
+              .updateType == "version-update:semver-patch" or .updateType == "version-update:semver-minor")
+          ')
+          printf 'eligible=%s\n' "$eligible" >> "$GITHUB_OUTPUT"
+
       - name: Enable squash auto-merge
-        if: >-
-          github.event.pull_request.number != 105 &&
-          github.event.pull_request.number != 52 &&
-          (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-minor')
+        if: steps.eligibility.outputs.eligible == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: gh pr merge --auto --squash --match-head-commit "$PR_HEAD" "$PR_URL"
+        run: |
+          check='Verify changed components'
+          branch=$(jq -rn --arg branch "$BASE_BRANCH" '$branch | @uri')
+          rules=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/rules/branches/$branch")
+          if ! jq -e --arg check "$check" 'any(.[][]; .type == "required_status_checks" and
+            any(.parameters.required_status_checks[]; .context == $check and .integration_id == 15368))
+          ' <<< "$rules" >/dev/null; then
+            printf 'Auto-merge requires the GitHub Actions check "%s" on %s.\n' "$check" "$BASE_BRANCH" >&2
+            exit 1
+          fi
+          gh pr merge --auto --squash --match-head-commit "$PR_HEAD" "$PR_URL"

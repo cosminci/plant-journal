@@ -328,13 +328,13 @@ class PlantAttentionMonitorComponentTest extends munit.FunSuite with TestImplici
     private def -(duration: FiniteDuration) = instant.minus(duration.toJava)
 
   extension [Monitor](result: StartAttentionResult[Monitor])
-    private def started: Monitor = result match
+    private def started = result match
       case StartAttentionResult.Started(monitor)    => monitor
       case StartAttentionResult.StartFailed(reason) => fail(s"expected attention monitor to start: $reason")
 
   private val minSampleCount: MinimumWateringSamples = 5
   private val historySize: WateringSampleSize        = 20
-  private val overdueGracePeriod: FiniteDuration     = 24.hours
+  private val overdueGracePeriod                     = 24.hours
 
   private given PlantAttentionMonitorMetricsApi with
     def setWateringUrgencyRatio(plant: PlantId, ratio: Double): Unit      = ()

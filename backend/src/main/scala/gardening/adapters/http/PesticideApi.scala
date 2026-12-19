@@ -49,8 +49,7 @@ object PesticideApi:
   private val archivePesticideEndpoint = endpoint.post.in("pesticides" / path[String]("pesticideId") / "archive")
     .errorOut(archiveErrors).out(jsonBody[Pesticide]).summary("Archive a pesticide")
 
-  private[http] val publicEndpoints: List[AnyEndpoint] =
-    List(listPesticidesEndpoint, addPesticideEndpoint, editPesticideEndpoint, archivePesticideEndpoint)
+  private[http] val publicEndpoints = List(listPesticidesEndpoint, addPesticideEndpoint, editPesticideEndpoint, archivePesticideEndpoint)
 
   def serverEndpoints(using catalog: PesticideCatalog): List[ServerEndpoint[Any, Identity]] =
     List(

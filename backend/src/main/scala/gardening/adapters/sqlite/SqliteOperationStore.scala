@@ -137,7 +137,7 @@ object SqliteOperationStore:
       sql"""update operation set payload = $payload, is_watering = $watering
             where id = $operationId and kind = $operationKind returning id, plant_id, date, kind, payload"""
 
-    private def isWatering(details: OperationDetails): Int = details match
+    private def isWatering(details: OperationDetails) = details match
       case care: OperationDetails.Care => if care.actions.contains(ActionType.Watered) then 1 else 0
       case _: OperationDetails.Repot   => 0
 

@@ -40,16 +40,14 @@ object AttentionApi:
 
   private val getAttentionEndpoint = endpoint.get.in("attention").out(jsonBody[AttentionProjection]).summary("Read plant attention")
 
-  private type WebsocketEndpoint = Endpoint[Unit, Unit, Unit, Flow[String] => Flow[AttentionProjection], OxStreams & WebSockets]
-  val attentionFeedEndpoint: WebsocketEndpoint = endpoint.get
+  val attentionFeedEndpoint = endpoint.get
     .in("attention" / "feed")
     .out(webSocketBody[String, CodecFormat.TextPlain, AttentionProjection, CodecFormat.Json](OxStreams))
     .summary("Push plant attention updates")
 
-  private[http] val publicEndpoints: List[AnyEndpoint] = List(getAttentionEndpoint)
+  private[http] val publicEndpoints = List(getAttentionEndpoint)
 
-  private[http] def httpServerEndpoint(using attention: PlantAttentionMonitor): ServerEndpoint[Any, Identity] =
-    getAttentionEndpoint.handleSuccess(_ => attention.current)
+  private[http] def httpServerEndpoint(using attention: PlantAttentionMonitor) = getAttentionEndpoint.handleSuccess(_ => attention.current)
 
   def serverEndpoints(using
       attention: PlantAttentionMonitor,

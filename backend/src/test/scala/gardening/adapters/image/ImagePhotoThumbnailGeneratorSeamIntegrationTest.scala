@@ -94,24 +94,22 @@ class ImagePhotoThumbnailGeneratorSeamIntegrationTest extends FunSuite:
       case _: ThumbnailDerivationResult.DerivationFailed => ()
       case _: ThumbnailDerivationResult.Derived          => fail("expected derivation to fail for undecodable content")
 
-  private def buildSolidImage(width: Int, height: Int, color: Color): BufferedImage =
-    BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).tap { image =>
-      val graphics = image.createGraphics()
-      graphics.setColor(color)
-      graphics.fillRect(0, 0, width, height)
-      graphics.dispose()
-    }
+  private def buildSolidImage(width: Int, height: Int, color: Color) = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).tap { image =>
+    val graphics = image.createGraphics()
+    graphics.setColor(color)
+    graphics.fillRect(0, 0, width, height)
+    graphics.dispose()
+  }
 
-  private def buildNoisyImage(width: Int, height: Int): BufferedImage =
-    BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).tap { image =>
-      val random = Random(42)
-      for
-        x <- 0 until width
-        y <- 0 until height
-      do image.setRGB(x, y, random.nextInt())
-    }
+  private def buildNoisyImage(width: Int, height: Int) = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).tap { image =>
+    val random = Random(42)
+    for
+      x <- 0 until width
+      y <- 0 until height
+    do image.setRGB(x, y, random.nextInt())
+  }
 
-  private def encode(image: BufferedImage, format: String): PhotoContent =
+  private def encode(image: BufferedImage, format: String) =
     val output    = ByteArrayOutputStream()
     val _         = ImageIO.write(image, format, output)
     val mediaType = format match

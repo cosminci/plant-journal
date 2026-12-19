@@ -6,8 +6,8 @@ import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.{corruptionMessage, execute, makeReadOnly}
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.PhotoWriteJournal
-import gardening.ports.PhotoWriteJournal.*
+import gardening.usecases.photos.PhotoWriteJournal
+import gardening.usecases.photos.PhotoWriteJournal.*
 import munit.FunSuite
 import org.flywaydb.core.Flyway
 

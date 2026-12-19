@@ -5,8 +5,8 @@ import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.{corruptionMessage, execute}
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.PlantListReader
-import gardening.ports.PlantListReader.*
+import gardening.usecases.plants.PlantListReader
+import gardening.usecases.plants.PlantListReader.*
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

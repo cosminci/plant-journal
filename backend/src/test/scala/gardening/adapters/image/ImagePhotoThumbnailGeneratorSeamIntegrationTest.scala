@@ -1,7 +1,7 @@
 package gardening.adapters.image
 
 import gardening.domain.plants.*
-import gardening.ports.PhotoThumbnailGenerator.ThumbnailDerivationResult
+import gardening.usecases.photos.PhotoThumbnailGenerator.ThumbnailDerivationResult
 import munit.FunSuite
 import scodec.bits.ByteVector
 import squants.information.InformationConversions.*

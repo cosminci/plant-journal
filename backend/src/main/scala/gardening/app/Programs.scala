@@ -7,9 +7,13 @@ import gardening.adapters.prometheus.*
 import gardening.adapters.sqlite.*
 import gardening.adapters.system.{SystemClock, UuidIdGenerator}
 import gardening.capabilities.Logger
-import gardening.ports.*
-import gardening.usecases.*
-import gardening.usecases.PlantAttentionMonitor.StartAttentionResult
+import gardening.usecases.attention.*
+import gardening.usecases.attention.PlantAttentionMonitor.StartAttentionResult
+import gardening.usecases.operations.*
+import gardening.usecases.pesticides.*
+import gardening.usecases.photos.*
+import gardening.usecases.plants.*
+import gardening.usecases.substrates.*
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import ox.*
 import ox.scheduling.{Schedule, repeat}

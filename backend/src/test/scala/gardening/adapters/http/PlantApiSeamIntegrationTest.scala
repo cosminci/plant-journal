@@ -5,10 +5,9 @@ import cats.syntax.option.*
 import gardening.capabilities.TestImplicits
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.PlantListReader
-import gardening.ports.PlantListReader.{CountArchivedPlantsResult, ListPlantsResult}
-import gardening.usecases.PlantManager
-import gardening.usecases.PlantManager.*
+import gardening.usecases.plants.PlantListReader.{CountArchivedPlantsResult, ListPlantsResult}
+import gardening.usecases.plants.PlantManager.*
+import gardening.usecases.plants.{PlantListReader, PlantManager}
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import sttp.client3.testing.SttpBackendStub

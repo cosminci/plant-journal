@@ -4,8 +4,8 @@ import cats.syntax.either.*
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
-import gardening.ports.SubstrateMixStore
-import gardening.ports.SubstrateMixStore.*
+import gardening.usecases.substrates.SubstrateMixStore
+import gardening.usecases.substrates.SubstrateMixStore.*
 import io.circe.parser.decode
 import io.circe.syntax.*
 

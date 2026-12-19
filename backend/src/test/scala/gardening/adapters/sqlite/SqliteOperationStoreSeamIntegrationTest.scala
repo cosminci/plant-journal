@@ -7,8 +7,8 @@ import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
-import gardening.ports.OperationStore.*
-import gardening.ports.PlantStore.ReadPlantResult
+import gardening.usecases.operations.OperationStore.*
+import gardening.usecases.plants.PlantStore.ReadPlantResult
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

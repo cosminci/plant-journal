@@ -7,9 +7,10 @@ import gardening.adapters.sqlite.SqliteHelpers.{corruptionMessage, makeReadOnly}
 import gardening.domain.*
 import gardening.domain.operations.*
 import gardening.domain.plants.*
-import gardening.ports.OperationStore.{AddOperationResult, GetOperationResult}
-import gardening.ports.PlantStore.*
-import gardening.ports.{OperationStore, PlantStore}
+import gardening.usecases.operations.OperationStore
+import gardening.usecases.operations.OperationStore.{AddOperationResult, GetOperationResult}
+import gardening.usecases.plants.PlantStore
+import gardening.usecases.plants.PlantStore.*
 import io.github.iltotore.iron.autoRefine
 import munit.FunSuite
 import org.flywaydb.core.Flyway

@@ -5,8 +5,8 @@ import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.plants.*
-import gardening.ports.PhotoStore
-import gardening.ports.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
+import gardening.usecases.photos.PhotoStore
+import gardening.usecases.photos.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
 import org.sqlite.{SQLiteErrorCode, SQLiteException}
 
 import java.time.Instant

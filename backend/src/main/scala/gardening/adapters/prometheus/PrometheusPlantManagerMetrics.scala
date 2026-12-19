@@ -2,8 +2,8 @@ package gardening.adapters.prometheus
 
 import gardening.domain.SubstrateComponentId
 import gardening.domain.plants.PlantStatus
-import gardening.ports.PlantListReader.{CountArchivedPlantsResult, ListPlantsResult}
-import gardening.ports.{PlantListReader, PlantManagerMetricsApi}
+import gardening.usecases.plants.PlantListReader.{CountArchivedPlantsResult, ListPlantsResult}
+import gardening.usecases.plants.{PlantListReader, PlantManagerMetricsApi}
 import io.prometheus.metrics.core.metrics.{Counter, GaugeWithCallback}
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import ox.discard

@@ -6,7 +6,7 @@ import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.execute
 import gardening.domain.PlantId
 import gardening.domain.plants.{DormancyPeriod, DormancyPeriodId}
-import gardening.ports.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.usecases.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
 import munit.FunSuite
 import org.flywaydb.core.Flyway
 

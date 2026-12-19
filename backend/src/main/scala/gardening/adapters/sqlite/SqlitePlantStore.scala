@@ -7,10 +7,11 @@ import com.augustnagro.magnum.*
 import gardening.domain.*
 import gardening.domain.attention.*
 import gardening.domain.plants.*
-import gardening.ports.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
-import gardening.ports.PlantListReader.*
-import gardening.ports.PlantStore.*
-import gardening.ports.{PlantAttentionReader, PlantListReader, PlantStore}
+import gardening.usecases.attention.PlantAttentionReader
+import gardening.usecases.attention.PlantAttentionReader.{ListAttentionPlantsResult, ReadWateringsResult}
+import gardening.usecases.plants.PlantListReader.*
+import gardening.usecases.plants.PlantStore.*
+import gardening.usecases.plants.{PlantListReader, PlantStore}
 import io.circe.parser.decode
 import io.circe.syntax.*
 import io.github.iltotore.iron.*

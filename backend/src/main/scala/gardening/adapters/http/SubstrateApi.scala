@@ -2,10 +2,10 @@ package gardening.adapters.http
 
 import cats.syntax.either.*
 import gardening.domain.*
-import gardening.ports.SubstrateComponentStore.*
-import gardening.ports.SubstrateMixStore.*
-import gardening.usecases.SubstrateCatalog
-import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult}
+import gardening.usecases.substrates.SubstrateCatalog
+import gardening.usecases.substrates.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult}
+import gardening.usecases.substrates.SubstrateComponentStore.*
+import gardening.usecases.substrates.SubstrateMixStore.*
 import io.circe.derivation.{ConfiguredCodec, ConfiguredEnumCodec}
 import io.circe.{Codec, Decoder, Encoder}
 import sttp.model.StatusCode

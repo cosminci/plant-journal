@@ -3,8 +3,8 @@ package gardening.adapters.sqlite
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
-import gardening.ports.PesticideStore
-import gardening.ports.PesticideStore.*
+import gardening.usecases.pesticides.PesticideStore
+import gardening.usecases.pesticides.PesticideStore.*
 
 import scala.util.Try
 

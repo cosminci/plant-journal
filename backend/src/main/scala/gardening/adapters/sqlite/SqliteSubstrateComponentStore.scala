@@ -3,8 +3,8 @@ package gardening.adapters.sqlite
 import cats.syntax.traverse.*
 import com.augustnagro.magnum.*
 import gardening.domain.*
-import gardening.ports.SubstrateComponentStore
-import gardening.ports.SubstrateComponentStore.*
+import gardening.usecases.substrates.SubstrateComponentStore
+import gardening.usecases.substrates.SubstrateComponentStore.*
 
 import scala.util.Try
 

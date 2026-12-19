@@ -3,11 +3,11 @@ package gardening.adapters.http
 import cats.syntax.option.*
 import gardening.TestIds.buildUuid
 import gardening.domain.*
-import gardening.ports.SubstrateComponentStore.*
-import gardening.ports.SubstrateMixStore.*
-import gardening.usecases.SubstrateCatalog
-import gardening.usecases.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult}
-import gardening.usecases.SubstrateComponentReader.FindUnavailableComponentsResult
+import gardening.usecases.substrates.SubstrateCatalog
+import gardening.usecases.substrates.SubstrateCatalog.{AddSubstrateMixResult, ChangeSubstrateComponentResult}
+import gardening.usecases.substrates.SubstrateComponentReader.FindUnavailableComponentsResult
+import gardening.usecases.substrates.SubstrateComponentStore.*
+import gardening.usecases.substrates.SubstrateMixStore.*
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import sttp.client3.testing.SttpBackendStub

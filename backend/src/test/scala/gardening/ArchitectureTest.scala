@@ -13,9 +13,8 @@ class ArchitectureTest extends FunSuite:
 
   test("should respect backend dependency boundaries"):
     val forbidden = Vector(
-      "domain"       -> Vector("capabilities", "ports", "usecases", "adapters", "app"),
-      "capabilities" -> Vector("domain", "ports", "usecases", "adapters", "app"),
-      "ports"        -> Vector("capabilities", "usecases", "adapters", "app"),
+      "domain"       -> Vector("capabilities", "usecases", "adapters", "app"),
+      "capabilities" -> Vector("domain", "usecases", "adapters", "app"),
       "usecases"     -> Vector("adapters", "app"),
       "adapters"     -> Vector("app")
     )
@@ -27,4 +26,5 @@ class ArchitectureTest extends FunSuite:
         .dependOnClassesThat()
         .resideInAnyPackage(dependencies.map(dependency => s"gardening.$dependency..")*)
         .check(classes)
+    slices().matching("gardening.usecases.(*)..").should().beFreeOfCycles().check(classes)
     slices().matching("gardening.adapters.(*)..").should().notDependOnEachOther().check(classes)

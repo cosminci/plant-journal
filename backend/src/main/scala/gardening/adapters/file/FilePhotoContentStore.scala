@@ -1,8 +1,8 @@
 package gardening.adapters.file
 
 import gardening.domain.plants.*
-import gardening.ports.PhotoContentStore
-import gardening.ports.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
+import gardening.usecases.photos.PhotoContentStore
+import gardening.usecases.photos.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
 import scodec.bits.ByteVector
 
 import java.io.IOException

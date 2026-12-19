@@ -3,8 +3,8 @@ package gardening.adapters.http
 import cats.syntax.option.*
 import gardening.domain.*
 import gardening.domain.attention.*
-import gardening.usecases.PlantAttentionMonitor
-import gardening.usecases.PlantAttentionMonitor.RefreshAttentionResult
+import gardening.usecases.attention.PlantAttentionMonitor
+import gardening.usecases.attention.PlantAttentionMonitor.RefreshAttentionResult
 import io.circe.parser.parse
 import io.github.iltotore.iron.autoRefine
 import ox.flow.Flow

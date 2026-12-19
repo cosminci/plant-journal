@@ -3,7 +3,7 @@ package gardening.adapters.file
 import gardening.TestIds.buildUuid
 import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
-import gardening.ports.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
+import gardening.usecases.photos.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
 import munit.FunSuite
 import scodec.bits.ByteVector
 

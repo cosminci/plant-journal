@@ -5,8 +5,8 @@ import com.augustnagro.magnum.Transactor
 import gardening.TestIds.buildUuid
 import gardening.adapters.sqlite.SqliteHelpers.{execute, makeReadOnly}
 import gardening.domain.*
-import gardening.ports.SubstrateMixStore
-import gardening.ports.SubstrateMixStore.*
+import gardening.usecases.substrates.SubstrateMixStore
+import gardening.usecases.substrates.SubstrateMixStore.*
 import io.github.iltotore.iron.autoRefine
 import org.flywaydb.core.Flyway
 

@@ -3,10 +3,10 @@ package gardening.adapters.http
 import cats.syntax.option.*
 import gardening.TestIds.buildUuid
 import gardening.domain.*
-import gardening.ports.PesticideStore.{AddPesticideResult, ListPesticidesResult}
-import gardening.usecases.PesticideCatalog
-import gardening.usecases.PesticideCatalog.ChangePesticideResult
-import gardening.usecases.PesticideReader.FindUnavailablePesticidesResult
+import gardening.usecases.pesticides.PesticideCatalog
+import gardening.usecases.pesticides.PesticideCatalog.ChangePesticideResult
+import gardening.usecases.pesticides.PesticideReader.FindUnavailablePesticidesResult
+import gardening.usecases.pesticides.PesticideStore.{AddPesticideResult, ListPesticidesResult}
 import io.circe.parser.parse
 import sttp.client3.testing.SttpBackendStub
 import sttp.client3.{Response, SttpBackend, basicRequest}

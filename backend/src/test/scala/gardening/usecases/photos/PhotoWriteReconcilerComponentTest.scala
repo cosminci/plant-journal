@@ -6,7 +6,7 @@ import gardening.domain.plants.*
 import gardening.domain.plants.PhotoMediaType.*
 import gardening.usecases.photos.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
 import gardening.usecases.photos.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
-import gardening.usecases.photos.PhotoWriteJournal.{PhotoJournalFindResult, PhotoJournalListResult, PhotoJournalWriteResult}
+import gardening.usecases.photos.PhotoWriteJournal.*
 import gardening.usecases.photos.PhotoWriteReconciler.{IntentOutcome, ReconcileResult}
 import gardening.usecases.photos.{PhotoContentStore, PhotoStore, PhotoWriteJournal}
 import scodec.bits.ByteVector

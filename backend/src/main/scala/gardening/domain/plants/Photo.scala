@@ -27,11 +27,3 @@ enum PhotoVariant:
   case Original, Thumbnail
 
 final case class PhotoContent(bytes: ByteVector, mediaType: PhotoMediaType)
-
-enum PhotoWriteIntentStatus:
-  case Pending, Done
-
-enum PhotoWriteIntent(val key: String, val status: PhotoWriteIntentStatus):
-  case Add(override val key: String, override val status: PhotoWriteIntentStatus, plantId: PlantId, capturedAt: Instant, photoId: PhotoId)
-      extends PhotoWriteIntent(key, status)
-  case Remove(override val key: String, override val status: PhotoWriteIntentStatus, photoId: PhotoId) extends PhotoWriteIntent(key, status)

@@ -9,11 +9,13 @@ import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.usecases.DormancyStore
 import gardening.usecases.DormancyStore.{ListDormancyPeriodsResult, WriteDormancyResult}
+import gardening.usecases.attention.PlantAttentionMonitor
 import gardening.usecases.plants.PlantStore.{AddPlantResult, ReadPlantResult, UpdatePlantResult}
 import gardening.usecases.plants.{PlantManagerMetricsApi, PlantStore}
 import gardening.usecases.substrates.SubstrateComponentReader
 import gardening.usecases.substrates.SubstrateComponentReader.FindUnavailableComponentsResult
 import monocle.syntax.all.*
+import ox.discard
 
 import java.time.LocalDate
 import scala.util.chaining.scalaUtilChainingOps
@@ -62,23 +64,23 @@ object PlantManager:
   def make(using
       store: PlantStore^,
       dormancy: DormancyStore^,
+      attention: PlantAttentionMonitor^,
       components: SubstrateComponentReader^,
       ids: IdGenerator^,
-      clock: Clock^,
-      refreshAttention: () => Unit
+      clock: Clock^
   )(using
       log: Logger^,
       metrics: PlantManagerMetricsApi^
-  ): PlantManager^{store, dormancy, components, ids, clock, refreshAttention, log, metrics} =
+  ): PlantManager^{store, dormancy, attention, components, ids, clock, log, metrics} =
     new LivePlantManager
 
   final private class LivePlantManager(using
       store: PlantStore^,
       dormancy: DormancyStore^,
+      attention: PlantAttentionMonitor^,
       components: SubstrateComponentReader^,
       ids: IdGenerator^,
-      clock: Clock^,
-      refreshAttention: () => Unit
+      clock: Clock^
   )(using log: Logger^, metrics: PlantManagerMetricsApi^) extends PlantManager:
 
     private val lock = ExclusiveLock.make()
@@ -129,7 +131,7 @@ object PlantManager:
       dormancyEditResult.tap:
         case _: EditDormancyResult.Edited =>
           log.info(s"dormancy edited ${plant.value}")
-          refreshAttention()
+          attention.refreshAll().discard
         case _ => ()
 
     private def reportDormancyEditFailure(reason: Throwable) =
@@ -192,7 +194,7 @@ object PlantManager:
       archiveResult.tap:
         case ArchivePlantResult.Archived =>
           log.info(s"plant archived ${plant.value}")
-          refreshAttention()
+          attention.refreshAll().discard
         case ArchivePlantResult.ArchiveFailed(reason) => log.error("archive plant", reason)
         case _                                        => ()
 

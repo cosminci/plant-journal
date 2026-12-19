@@ -1,11 +1,10 @@
 package gardening.usecases.photos
 
 import gardening.capabilities.Logger
-import gardening.domain.*
 import gardening.domain.plants.*
 import gardening.usecases.photos.PhotoContentStore.{PhotoReadResult, PhotoWriteResult}
 import gardening.usecases.photos.PhotoStore.{DeletePhotoResult, InsertPhotoResult}
-import gardening.usecases.photos.PhotoWriteJournal.{PhotoJournalListResult, PhotoJournalWriteResult}
+import gardening.usecases.photos.PhotoWriteJournal.*
 import gardening.usecases.photos.{PhotoContentStore, PhotoStore, PhotoWriteJournal}
 
 import language.experimental.captureChecking

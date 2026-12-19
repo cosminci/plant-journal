@@ -8,7 +8,7 @@ import gardening.usecases.photos.PhotoContentStore.{PhotoReadResult, PhotoWriteR
 import gardening.usecases.photos.PhotoManager.{AddPhotoResult, RemovePhotoResult}
 import gardening.usecases.photos.PhotoStore.{DeletePhotoResult, InsertPhotoResult, ListPhotosResult}
 import gardening.usecases.photos.PhotoThumbnailGenerator.ThumbnailDerivationResult
-import gardening.usecases.photos.PhotoWriteJournal.{PhotoJournalFindResult, PhotoJournalListResult, PhotoJournalWriteResult}
+import gardening.usecases.photos.PhotoWriteJournal.*
 import io.github.iltotore.iron.autoRefine
 import scodec.bits.ByteVector
 

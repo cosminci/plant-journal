@@ -17,6 +17,14 @@ trait PhotoWriteJournal:
 
 object PhotoWriteJournal:
 
+  enum PhotoWriteIntentStatus:
+    case Pending, Done
+
+  enum PhotoWriteIntent(val key: String, val status: PhotoWriteIntentStatus):
+    case Add(override val key: String, override val status: PhotoWriteIntentStatus, plantId: PlantId, capturedAt: Instant, photoId: PhotoId)
+        extends PhotoWriteIntent(key, status)
+    case Remove(override val key: String, override val status: PhotoWriteIntentStatus, photoId: PhotoId) extends PhotoWriteIntent(key, status)
+
   enum RecordAddResult:
     case Recorded, KeyExists
     case RecordFailed(reason: Throwable)

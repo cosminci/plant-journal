@@ -17,8 +17,8 @@ import sttp.tapir.server.ServerEndpoint
 
 object PesticideApi:
 
-  private given CirceConfiguration = Codecs.pesticideCirceConfiguration
-  private given TapirConfiguration = Codecs.pesticideTapirConfiguration
+  private given CirceConfiguration = Codecs.buildCirceConfiguration(encodePesticideFieldName)
+  private given TapirConfiguration = Codecs.buildTapirConfiguration(encodePesticideFieldName)
 
   private val recordMissing     = ApiError("pesticide not found")
   private val invalidId         = ApiError("invalid pesticide id")
@@ -87,6 +87,12 @@ object PesticideApi:
     // $COVERAGE-ON$
     Encoder.encodeString.contramap(_.value.toString)
   )
+
+  private def encodePesticideFieldName(name: String) =
+    name match
+      case "kind" => "type"
+      case _      => Codecs.encodeFieldName(name)
+
   private given Codec[PesticideType]          = ConfiguredEnumCodec.derived
   private given Codec[PesticideStatus]        = ConfiguredEnumCodec.derived
   private given Codec.AsObject[PesticideData] = ConfiguredCodec.derived

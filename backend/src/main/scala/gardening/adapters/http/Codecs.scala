@@ -1,6 +1,5 @@
 package gardening.adapters.http
 
-import cats.syntax.eq.*
 import cats.syntax.option.*
 import gardening.domain.*
 import io.circe.derivation.{Configuration as CirceConfiguration, ConfiguredCodec}
@@ -21,16 +20,13 @@ private[http] object Codecs:
   given TapirConfiguration =
     buildTapirConfiguration(encodeFieldName)
 
-  val pesticideCirceConfiguration: CirceConfiguration = buildCirceConfiguration(encodePesticideFieldName)
-  val pesticideTapirConfiguration: TapirConfiguration = buildTapirConfiguration(encodePesticideFieldName)
-
-  private def buildCirceConfiguration(fieldName: String => String): CirceConfiguration =
+  private[http] def buildCirceConfiguration(fieldName: String => String): CirceConfiguration =
     CirceConfiguration.default
       .withTransformMemberNames(fieldName)
       .withTransformConstructorNames(lowerCamel)
       .withDiscriminator("kind")
 
-  private def buildTapirConfiguration(fieldName: String => String): TapirConfiguration =
+  private[http] def buildTapirConfiguration(fieldName: String => String): TapirConfiguration =
     TapirConfiguration.default.copy(
       toEncodedName = fieldName,
       discriminator = "kind".some,
@@ -80,7 +76,7 @@ private[http] object Codecs:
 
   def enumName[A <: Product](value: A): String = lowerCamel(value.productPrefix)
 
-  private def encodeFieldName(name: String) =
+  private[http] def encodeFieldName(name: String) =
     name match
       case "maybeNickname"            => "nickname"
       case "maybeNote"                => "notes"
@@ -92,6 +88,3 @@ private[http] object Codecs:
       case _                          => name
 
   def lowerCamel(name: String): String = name.substring(0, 1).toLowerCase + name.substring(1)
-
-  private def encodePesticideFieldName(name: String): String =
-    if name === "kind" then "type" else encodeFieldName(name)

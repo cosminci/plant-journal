@@ -15,6 +15,11 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    groups:
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
+      eslint:
+        patterns: ["eslint", "@eslint/js", "typescript-eslint", "eslint-plugin-solid"]
 
   - package-ecosystem: "npm"
     directory: "/contract"
@@ -25,11 +30,27 @@ updates:
     directory: "/.dagger"
     schedule:
       interval: "weekly"
+    groups:
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
+      eslint:
+        patterns: ["eslint", "@eslint/js", "typescript-eslint"]
 
   - package-ecosystem: "sbt"
     directory: "/backend"
     schedule:
       interval: "weekly"
+    groups:
+      tapir:
+        patterns: ["com.softwaremill.sttp.tapir:tapir-*"]
+      iron:
+        patterns: ["io.github.iltotore:iron*"]
+      pureconfig:
+        patterns: ["com.github.pureconfig:pureconfig-*"]
+      flyway:
+        patterns: ["org.flywaydb:flyway-*"]
+      circe:
+        patterns: ["io.circe:circe-*"]
 
   - package-ecosystem: "pip"
     directory: "/scripts"

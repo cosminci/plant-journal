@@ -24,6 +24,10 @@ Dependabot patch and minor updates can squash-merge automatically after required
 
 Require `Verify changed components` from GitHub Actions on the default branch. Keep the pinned `dependabot/fetch-metadata` action on the Actions allowlist.
 
+The auto-merge workflow needs `pull_request_target` for a write-capable token and a workflow-scoped Actions policy allowing that event, without actor restrictions. It must not check out or execute PR code.
+
+After changing the workflow or its policy, replay a Dependabot PR event and confirm that an eligible update enables auto-merge. Local checks cannot prove that GitHub accepts the event or grants the required token permissions.
+
 ## Actions cache
 
 ```mermaid

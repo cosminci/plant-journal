@@ -13,7 +13,7 @@
     "@dagger.io/dagger": "file:./clients/dagger",
     "github-slugger": "2.0.0",
     "htmlparser2": "12.0.0",
-    "markdown-it": "15.0.3",
+    "markdown-it": "15.1.0",
     "typescript": "5.9.3"
   },
   "devDependencies": {

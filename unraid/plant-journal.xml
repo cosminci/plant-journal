@@ -3,7 +3,7 @@
   <Name>plant-journal</Name>
   <Repository>ghcr.io/cosminci/plant-journal:REPLACE_WITH_PUBLISHED_VERSION</Repository>
   <Registry>https://ghcr.io</Registry>
-  <Network>bridge</Network>
+  <Network>apps</Network>
   <MyIP/>
   <Shell/>
   <Privileged>false</Privileged>
